@@ -30,3 +30,7 @@
 - 매수량 계산을 1주씩 한계 개선 매수(절대금액 오차)로 변경: `docs/plan.md` 2단계 개편, D-012 추가
 - 훅·하네스 잔여물 정리: `.claude/.log-pending`, 빈 `.mcp.json` 삭제, README의 .claude 설명 수정
 - 기술 스택 확정(D-013)과 프로세스 분리·OS 스케줄러·LLM 미사용(D-014) 반영: `docs/plan.md`(1·7단계, 추후 방향), README, CLAUDE.md 갱신
+
+## 2026-11-30
+- 개발 도구 확정과 Streamlit 전환(D-015), 모듈 분리 구조(D-016), 구현은 명시적 요청 시에만(D-017) 반영: `docs/plan.md`(Context, 1·7·8·9단계, 추후 방향), README, CLAUDE.md 갱신
+- `memory/working-rules.md` 추가, `memory/memory.md` 목록 갱신

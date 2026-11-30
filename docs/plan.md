@@ -4,8 +4,9 @@
 한국투자증권(KIS) Open API로 ISA 계좌의 ETF를 매달 초에 목표 비중에 맞춰 자동 매수한다.
 
 확정 사항
-- 스택: Python(FastAPI), SQLite + SQLAlchemy, React, OS 스케줄러
-- 구조: API 서버와 작업 명령(월초 자동매수 등) 두 프로세스로 분리한다. 같은 서비스 코드를 쓰고, 작업 명령은 OS 스케줄러가 호출한다.
+- 스택: Python, SQLite + SQLAlchemy, Streamlit, OS 스케줄러. 도구는 uv, pytest, ruff, pydantic-settings (D-015)
+- 구조: 핵심 로직, 서비스 계층, 화면(Streamlit)을 분리한다. 화면과 작업 명령(월초 자동매수 등)은 서비스 함수만 호출하며, 작업 명령은 화면과 무관하게 OS 스케줄러가 실행한다 (D-016).
+- API 서버(FastAPI)와 React 화면은 지금 만들지 않는다. 화면을 옮길 때 서비스 계층 앞에 붙인다.
 - 실행 환경: 내 PC로 시작한다. 이후 서버 이전을 검토한다.
 - LLM은 사용하지 않는다.
 - 주문: 완전 자동, 매수만으로 비중 맞춤, 모의투자 우선(실전은 명시적 전환)
@@ -26,13 +27,29 @@
 - ISA 계좌 API 주문 지원 여부 확인 완료.
 - 모의투자 앱키 발급, `.env.example` 작성은 해당 단계에서 진행한다.
 
-### 1단계: 기술 스택과 프로젝트 뼈대
+### 1단계: 프로젝트 뼈대
 설계와 구현의 기반이 되는 부분이라 가장 먼저 구성한다.
-- 확정: Python, FastAPI, SQLite + SQLAlchemy, React, OS 스케줄러
-- 제안(미확정): 패키지 관리 uv, pytest, ruff, pydantic-settings, Vite + TypeScript. HTTP 클라이언트는 참고 코드(`docs/reference/`)가 쓰는 라이브러리를 확인해 정한다.
+- 확정: Python, SQLite + SQLAlchemy, Streamlit, OS 스케줄러, uv, pytest, ruff, pydantic-settings (D-015)
+- 미확정: HTTP 클라이언트. 참고 코드(`docs/reference/`)가 쓰는 라이브러리를 확인해 정한다.
 - 설정: `.env`, `TRADING_MODE`(기본 `paper`)
-- 산출: `backend/pyproject.toml`, 빈 테스트가 통과하는 pytest, `/health` 엔드포인트, `backend/src/jobs/`(작업 명령 진입점), DB 모델 골격(목표 비중, 납입, 주문, 체결, 실행)
-- 확정 후 `.claude/rules/backend.md`, `frontend.md` 본문을 작성하고 `docs/decisions.md`에 기록한다.
+- 모듈 구조 (D-016). `backend/` 하나의 uv 프로젝트로 두고 패키지 이름은 `buycycle`이다.
+
+| 경로 | 역할 | 의존 가능 대상 |
+|---|---|---|
+| `backend/src/buycycle/config.py` | pydantic-settings 설정 | 없음 |
+| `backend/src/buycycle/core/broker/` | KIS API 클라이언트 | config |
+| `backend/src/buycycle/core/rebalance/` | 매수 계획 계산(순수 함수) | 없음 |
+| `backend/src/buycycle/core/notify/` | 텔레그램 알림 | config |
+| `backend/src/buycycle/core/db/` | SQLAlchemy 모델과 저장소 | config |
+| `backend/src/buycycle/services/` | 화면과 작업 명령이 부르는 유일한 진입점 | core, config |
+| `backend/src/buycycle/jobs/` | `run_monthly` 등 작업 명령 | services |
+| `backend/src/buycycle/ui/` | Streamlit 화면 | services |
+
+- 의존 방향은 `ui`, `jobs` → `services` → `core` 한쪽으로만 흐른다. `core`는 `services`, `ui`, `jobs`를 import하지 않고, `ui`는 `core`를 직접 부르지 않는다.
+- 서비스 함수는 Streamlit 객체가 아닌 Python 기본 타입이나 데이터 클래스를 주고받는다. 나중에 FastAPI를 붙일 때 그대로 응답 모델로 쓸 수 있게 하기 위해서다.
+- 산출: `backend/pyproject.toml`과 `uv.lock`, 빈 테스트가 통과하는 pytest, ruff 설정, 위 디렉터리 골격, DB 모델 골격(목표 비중, 납입, 주문, 체결, 실행), 서비스 함수 하나를 호출하는 최소 Streamlit 화면
+- `backend/src/api/`, `backend/src/models/`의 빈 디렉터리는 위 구조로 대체한다. `frontend/`는 이후 React로 옮길 때를 위해 비워 둔다.
+- 구현 후 `.claude/rules/backend.md` 본문(의존 방향 규칙 포함)을 작성한다.
 
 ### 2단계: 매수 계획 계산 (네트워크 없음)
 `backend/src/rebalance/plan.py`의 순수 함수 `build_plan(targets, holdings, prices, cash)`. 아래 알고리즘을 그대로 코드화한다.
@@ -83,16 +100,19 @@
 - 추가 납입: 여윳돈이 생기면 CLI/API로 금액을 등록한다. 미사용 추가 납입금은 다음 월초 실행에 합산하거나, "지금 즉시 매수"(수동매수)로 바로 계획을 만들 수 있다. 같은 안전장치와 알림을 거친다.
 
 ### 7단계: 작업 명령과 OS 스케줄러
-- `backend/src/jobs/`에 `run_monthly` 명령을 만든다. 짧게 끝나는 프로세스로, API 서버와 별개로 실행되며 5단계의 주문 실행 서비스를 호출한다.
+- `backend/src/buycycle/jobs/`에 `run_monthly` 명령을 만든다. 짧게 끝나는 프로세스로, 화면과 별개로 실행되며 5단계의 주문 실행 서비스를 호출한다.
 - OS 스케줄러(Windows 작업 스케줄러, cron, systemd 중 환경에 맞는 것)에 등록하는 방법을 문서화한다.
 - 따라잡기: 실행 시점에 이번 달 자동매수 체결 기록이 없고 첫 영업일 이후이면 실행한다. PC가 꺼져 있던 경우를 대비해 부팅/로그인 시와 하루 한 번 실행하도록 등록한다.
 - 중복 방지는 5단계의 DB 제약에 의존하므로 여러 번 호출되어도 안전하다. 같은 달에 두 번째 호출이 막히는지 검증한다.
 
-### 8단계: API
-- `backend/src/api/`: 목표 비중, 보유/비중 현황, 다음 매수 계획, 추가 납입 등록, 수동매수, 실행·체결 이력.
+### 8단계: 서비스 계층 정리
+- `backend/src/buycycle/services/`에 화면이 쓸 함수를 모은다: 목표 비중 조회·수정, 보유/비중 현황, 다음 매수 계획, 추가 납입 등록, 수동매수, 실행·체결 이력.
+- 앞 단계에서 만든 서비스 함수를 화면 기준으로 빠진 것 없이 맞추는 단계다. API 서버는 만들지 않는다.
 
-### 9단계: React 대시보드
-- `frontend/src/components/`: 목표 비중 편집, 현재 vs 목표 비중, 다음 매수 계획, 추가 납입 입력, 이력.
+### 9단계: Streamlit 대시보드
+- `backend/src/buycycle/ui/`: 목표 비중 편집, 현재 vs 목표 비중, 다음 매수 계획, 추가 납입 입력, 수동매수, 이력.
+- 화면은 서비스 함수만 호출한다. 수동매수도 서비스의 같은 안전장치와 알림을 거친다.
+- 자동매수는 화면 실행 여부와 무관하게 7단계의 작업 명령으로 동작한다.
 
 ### 10단계: 실전 전환
 - 모의투자로 최소 2회 월 사이클 검증, 상한/알림 확인 후 체크리스트를 문서화하고 전환한다.
@@ -101,5 +121,6 @@
 - 목표 비중에서 지나치게 괴리된 종목의 매도 후 재분배
 - 매수량 계산의 오차 기준을 상대 오차로 바꾸는 방안 검토
 - 텔레그램 명령(`/buy 금액` + 확인 버튼)으로 추가매수. 내 chat id만 허용한다.
+- 화면 확장이 필요해지면 서비스 계층 앞에 FastAPI를 붙이고 React(Vite + TypeScript)로 옮긴다 (D-016).
 - 항상 켜진 서버로 이전. 프론트만 Vercel에 배포하는 구성도 검토(백엔드는 SQLite와 장시간 실행 때문에 부적합)
 - ISA 연간 납입한도 검사와 납입 플래닝
