@@ -1,5 +1,6 @@
 import argparse
 import sys
+import time
 import uuid
 from collections.abc import Callable, Sequence
 from datetime import datetime
@@ -18,6 +19,7 @@ from buycycle.services.factory import (
 from buycycle.services.liquidation import LiquidationError, SellLine
 from buycycle.services.lock import LockBusyError
 from buycycle.services.messages import mode_header, percent, won
+from buycycle.services.reset import reset_paper_account
 from buycycle.services.runs import RunError, RunView
 from buycycle.services.targets import TargetError
 from buycycle.services.trading_hours import KST
@@ -76,6 +78,12 @@ def _parser() -> argparse.ArgumentParser:
         default=None,
         help="목록 확인 후 받은 확인 문자열 (예: 069500=10,360750=5). 없으면 목록만 보여 줌",
     )
+    reset = add(
+        "reset-paper",
+        "모의 계좌 정리: 전량 매도, 체결 확인 뒤 주문가능금액으로 목표 비중 매수 (모의 전용)",
+        _reset_paper,
+    )
+    reset.add_argument("--confirm", default="", help="sell-all 목록의 확인 문자열")
     return parser
 
 
@@ -180,6 +188,19 @@ def _sell_all(parts: Components, args: argparse.Namespace) -> list[str]:
     with run_lock(parts):
         results = service.sell_all(expected)
     return ["전량 매도 주문 결과", *(_sell_line(result) for result in results)]
+
+
+def _reset_paper(parts: Components, args: argparse.Namespace) -> list[str]:
+    expected = _parse_confirm(args.confirm) if args.confirm else {}
+    key = f"reset-{datetime.now(KST):%Y%m%d}"
+    with run_lock(parts):
+        return reset_paper_account(
+            create_liquidation_service(parts),
+            create_run_service(parts),
+            expected,
+            key,
+            time.sleep,
+        )
 
 
 def _parse_confirm(text: str) -> dict[str, int]:

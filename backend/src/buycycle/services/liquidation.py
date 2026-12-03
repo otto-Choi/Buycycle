@@ -93,6 +93,30 @@ class LiquidationService:
             self._notifier.send(compose(self._mode, "전량 매도 주문 결과", summary))
         return results
 
+    def wait_until_sold(
+        self, codes: set[str], sleep: Callable[[float], None], attempts: int, interval: float
+    ) -> bool:
+        for _ in range(attempts):
+            try:
+                remaining = {h.stock_code for h in self._broker.get_holdings() if h.quantity > 0}
+            except BrokerError:
+                remaining = codes
+            if not remaining & codes:
+                return True
+            sleep(interval)
+        return False
+
+    def orderable_cash(self, stock_code: str) -> int:
+        try:
+            price = self._broker.get_price(stock_code)
+            return self._broker.get_orderable_cash(stock_code, price)
+        except BrokerError as error:
+            raise LiquidationError(f"주문가능금액 조회 실패: {error}") from error
+
+    def notify(self, title: str, lines: list[str]) -> None:
+        with contextlib.suppress(NotifyError):
+            self._notifier.send(compose(self._mode, title, lines))
+
     def _require_paper(self) -> None:
         if self._mode != "paper":
             raise LiquidationError("전량 매도는 모의투자에서만 쓸 수 있습니다")
