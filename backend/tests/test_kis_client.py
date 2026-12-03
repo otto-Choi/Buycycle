@@ -313,3 +313,19 @@ def test_get_orderable_cash() -> None:
 
     assert cash == 1_500_000
     assert "ORD_UNPR=35000" in (responses.calls[0].request.url or "")
+
+
+@responses.activate
+def test_sell_market_sends_paper_sell_order() -> None:
+    responses.post(
+        PAPER_BASE_URL + ORDER_PATH,
+        json={"rt_cd": "0", "output": {"ODNO": "0000000077", "KRX_FWDG_ORD_ORGNO": "00950"}},
+    )
+
+    ack = make_client(MemoryTokenStore(valid_token())).sell_market("069500", 3)
+
+    assert ack.order_no == "0000000077"
+    request = responses.calls[0].request
+    assert request.headers["tr_id"] == "VTTC0011U"
+    body = json.loads(request.body or b"")
+    assert (body["SLL_TYPE"], body["ORD_DVSN"], body["ORD_QTY"]) == ("01", "01", "3")

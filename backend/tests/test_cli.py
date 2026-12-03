@@ -61,3 +61,10 @@ def test_check_reports_each_step(workspace: Path, capsys: pytest.CaptureFixture[
     assert out.count("[성공]") == 4
     assert "069500 현재가" in out
     assert "연결 확인" in (workspace / "output" / "notifications.log").read_text("utf-8")
+
+
+def test_sell_all_without_confirm_only_lists(
+    workspace: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    assert main(["sell-all"]) == 0
+    assert "매도할 보유 종목이 없습니다" in capsys.readouterr().out

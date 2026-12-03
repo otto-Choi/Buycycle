@@ -38,6 +38,11 @@ class Holding:
     quantity: int
     price: int
     value: int
+    orderable_quantity: int | None = None
+
+    @property
+    def sellable_quantity(self) -> int:
+        return self.quantity if self.orderable_quantity is None else self.orderable_quantity
 
 
 @dataclass(frozen=True)
@@ -50,6 +55,8 @@ class Broker(Protocol):
     def get_price(self, stock_code: str) -> int: ...
 
     def buy_market(self, stock_code: str, quantity: int) -> OrderAck: ...
+
+    def sell_market(self, stock_code: str, quantity: int) -> OrderAck: ...
 
     def get_fill(self, order_no: str, order_date: date) -> OrderFill | None: ...
 

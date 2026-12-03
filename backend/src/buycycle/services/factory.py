@@ -20,6 +20,7 @@ from buycycle.core.notify.models import Notifier
 from buycycle.core.notify.telegram import TelegramNotifier
 from buycycle.services.backup import backup_database
 from buycycle.services.buy import BuyService
+from buycycle.services.liquidation import LiquidationService
 from buycycle.services.lock import RunLock
 from buycycle.services.runs import RunPolicy, RunService
 from buycycle.services.targets import TargetService
@@ -134,6 +135,17 @@ def create_app_services(settings: Settings | None = None) -> AppServices:
         runs=create_run_service(parts),
         targets=create_target_service(parts),
         background_log=parts.settings.output_dir / "background-run.log",
+    )
+
+
+def create_liquidation_service(parts: Components) -> LiquidationService:
+    return LiquidationService(
+        parts.broker,
+        parts.notifier,
+        parts.calendar,
+        parts.settings.trading_mode,
+        parts.backup,
+        _now_kst,
     )
 
 

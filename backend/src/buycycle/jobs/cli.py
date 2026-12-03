@@ -10,10 +10,12 @@ from buycycle.services.factory import (
     Components,
     SetupError,
     build_components,
+    create_liquidation_service,
     create_run_service,
     create_target_service,
     run_lock,
 )
+from buycycle.services.liquidation import LiquidationError, SellLine
 from buycycle.services.lock import LockBusyError
 from buycycle.services.messages import mode_header, percent, won
 from buycycle.services.runs import RunError, RunView
@@ -29,7 +31,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         parts = build_components()
         lines = handler(parts, args)
         code = 0
-    except (SetupError, RunError, TargetError, LockBusyError) as error:
+    except (SetupError, RunError, TargetError, LockBusyError, LiquidationError) as error:
         parts = None
         lines = [f"오류: {error}"]
         code = 1
@@ -68,6 +70,12 @@ def _parser() -> argparse.ArgumentParser:
     resolve.add_argument("choice", choices=["carry", "rebuy"], help="carry: 이월, rebuy: 다시 매수")
     add("status", "최근 실행과 이월액 보기", _status)
     add("check", "증권사·알림 연결 확인 (주문하지 않음)", _check)
+    sell_all = add("sell-all", "모의 계좌 보유 종목 전량 시장가 매도 (모의 전용)", _sell_all)
+    sell_all.add_argument(
+        "--confirm",
+        default=None,
+        help="목록 확인 후 받은 확인 문자열 (예: 069500=10,360750=5). 없으면 목록만 보여 줌",
+    )
     return parser
 
 
@@ -152,6 +160,42 @@ def _check(parts: Components, args: argparse.Namespace) -> list[str]:
     if not ok:
         raise RunError("\n".join([header, *lines]))
     return [header, *lines]
+
+
+def _sell_all(parts: Components, args: argparse.Namespace) -> list[str]:
+    service = create_liquidation_service(parts)
+    if args.confirm is None:
+        lines = service.preview()
+        if not lines:
+            return ["매도할 보유 종목이 없습니다"]
+        total = sum(line.value for line in lines)
+        code = ",".join(f"{line.stock_code}={line.quantity}" for line in lines)
+        return [
+            f"{mode_header(parts.settings.trading_mode)} 전량 매도 예정 목록 (아직 주문하지 않음)",
+            *(f"- {line.stock_code} {line.quantity}주, 평가 {won(line.value)}" for line in lines),
+            f"평가금액 합계 {won(total)}",
+            f"진행하려면: uv run buycycle sell-all --confirm {code}",
+        ]
+    expected = _parse_confirm(args.confirm)
+    with run_lock(parts):
+        results = service.sell_all(expected)
+    return ["전량 매도 주문 결과", *(_sell_line(result) for result in results)]
+
+
+def _parse_confirm(text: str) -> dict[str, int]:
+    expected: dict[str, int] = {}
+    for part in text.split(","):
+        code, _, quantity = part.strip().partition("=")
+        if not code or not quantity.isdigit():
+            raise LiquidationError("확인 문자열 형식은 종목코드=수량,종목코드=수량 입니다")
+        expected[code] = int(quantity)
+    return expected
+
+
+def _sell_line(line: SellLine) -> str:
+    if line.order_no:
+        return f"- {line.stock_code} {line.quantity}주: 접수 (주문번호 {line.order_no})"
+    return f"- {line.stock_code} {line.quantity}주: 실패 ({line.error})"
 
 
 def _target_lines(targets: dict[str, int]) -> list[str]:

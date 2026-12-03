@@ -36,6 +36,8 @@ ORDERABLE_PATH = "/uapi/domestic-stock/v1/trading/inquire-psbl-order"
 
 PRICE_TR_ID = "FHKST01010100"
 PAPER_BUY_TR_ID = "VTTC0012U"
+PAPER_SELL_TR_ID = "VTTC0011U"
+NORMAL_SELL = "01"
 PAPER_DAILY_FILLS_TR_ID = "VTTC0081R"
 PAPER_CANCEL_TR_ID = "VTTC0013U"
 PAPER_BALANCE_TR_ID = "VTTC8434R"
@@ -95,6 +97,12 @@ class KisPaperClient:
         return price
 
     def buy_market(self, stock_code: str, quantity: int) -> OrderAck:
+        return self._market_order(PAPER_BUY_TR_ID, stock_code, quantity, "")
+
+    def sell_market(self, stock_code: str, quantity: int) -> OrderAck:
+        return self._market_order(PAPER_SELL_TR_ID, stock_code, quantity, NORMAL_SELL)
+
+    def _market_order(self, tr_id: str, stock_code: str, quantity: int, sell_type: str) -> OrderAck:
         payload = {
             "CANO": self._account.account_no,
             "ACNT_PRDT_CD": self._account.account_product_code,
@@ -103,11 +111,11 @@ class KisPaperClient:
             "ORD_QTY": str(quantity),
             "ORD_UNPR": "0",
             "EXCG_ID_DVSN_CD": "KRX",
-            "SLL_TYPE": "",
+            "SLL_TYPE": sell_type,
             "CNDT_PRIC": "",
         }
         try:
-            body = self._call("POST", ORDER_PATH, PAPER_BUY_TR_ID, json=payload)
+            body = self._call("POST", ORDER_PATH, tr_id, json=payload)
         except _KisTransportError as error:
             raise OrderStatusUnknownError(f"주문 응답을 받지 못했습니다: {error}") from error
         except _KisError as error:
@@ -190,6 +198,7 @@ class KisPaperClient:
                     quantity=quantity,
                     price=_to_int(row.get("prpr")),
                     value=_to_int(row.get("evlu_amt")),
+                    orderable_quantity=_to_int(row.get("ord_psbl_qty")),
                 )
             )
         return holdings

@@ -27,6 +27,7 @@ class FakeBroker:
     cash: int = 100_000_000
     holdings: dict[str, int] = field(default_factory=dict)
     orders: dict[str, FakeOrder] = field(default_factory=dict)
+    sells: list[tuple[str, int]] = field(default_factory=list)
 
     def get_price(self, stock_code: str) -> int:
         price = self.prices.get(stock_code, self.default_price)
@@ -42,6 +43,13 @@ class FakeBroker:
         self.holdings[stock_code] = self.holdings.get(stock_code, 0) + filled
         self.cash -= filled * fill_price
         return OrderAck(order_no=order_no, org_no="00950")
+
+    def sell_market(self, stock_code: str, quantity: int) -> OrderAck:
+        price = self.get_price(stock_code)
+        self.holdings[stock_code] = self.holdings.get(stock_code, 0) - quantity
+        self.cash += quantity * price
+        self.sells.append((stock_code, quantity))
+        return OrderAck(order_no=f"S{len(self.sells):09d}", org_no="00950")
 
     def get_fill(self, order_no: str, order_date: date) -> OrderFill | None:
         order = self.orders.get(order_no)
