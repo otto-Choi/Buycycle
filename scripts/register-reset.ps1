@@ -1,4 +1,4 @@
-# 모의 계좌 정리(reset-paper)를 한 번만 실행하도록 Windows 작업 스케줄러에 등록한다.
+﻿# 모의 계좌 정리(reset-paper)를 한 번만 실행하도록 Windows 작업 스케줄러에 등록한다.
 # 사용: .\scripts\register-reset.ps1 -At "2026-12-04 09:40" -Confirm "278530=177,360750=471"
 # -Confirm에는 uv run buycycle sell-all 목록 아래에 나온 확인 문자열을 넣는다.
 # 해제: .\scripts\register-reset.ps1 -Unregister

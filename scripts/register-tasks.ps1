@@ -1,4 +1,4 @@
-# Buycycle 작업 명령을 Windows 작업 스케줄러에 등록한다.
+﻿# Buycycle 작업 명령을 Windows 작업 스케줄러에 등록한다.
 # 사용: PowerShell에서 저장소 최상단으로 이동한 뒤 .\scripts\register-tasks.ps1
 # 해제: .\scripts\register-tasks.ps1 -Unregister
 param(
