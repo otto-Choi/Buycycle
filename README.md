@@ -33,13 +33,10 @@ Buycycle/
 | `uv run poe check` | 린트, 포맷 확인, 타입 검사, 테스트를 한 번에 실행 |
 | `uv run poe format` | 코드 포맷 적용 |
 | `uv run poe fix` | 자동 수정 가능한 린트 오류 수정 |
-| `uv run poe ui` | Streamlit 화면 실행 (DB는 처음 실행할 때 자동으로 만든다) |
-| `uv run poe migrate` | DB 구조를 최신으로 올림 |
-| `uv run buycycle --help` | 작업 명령 목록 (정기·임의 매수, 정지, 확인 처리 등) |
 
 ## 처음 실행
 
-설정, 목표 비중 등록, 작업 명령, 작업 스케줄러 등록은 [운영 안내](docs/operations.md)를 따른다. 키가 없으면 `.env`에 `BROKER=fake`, `NOTIFIER=file`을 적어 흐름만 확인할 수 있다.
+구현 코드는 D-051로 모두 삭제했다. [운영 안내](docs/operations.md)는 삭제 전 코드 기준이다.
 
 ## 문서
 

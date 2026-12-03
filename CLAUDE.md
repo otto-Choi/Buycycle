@@ -17,7 +17,7 @@ Python, SQLite + SQLAlchemy, Streamlit, OS 스케줄러. uv, pytest, ruff, pydan
 
 | 규칙 | 강제 수단 |
 |------|-----------|
-| 거래 모드 기본값은 모의투자 | `backend/tests/test_config.py::test_trading_mode_defaults_to_paper` |
+| 거래 모드 기본값은 모의투자 | 규칙만. 설정 코드를 삭제해 검사 대상이 없다 (D-051) |
 | `docs/decisions.md`의 기존 항목은 고치지 않고, 번호는 D-001부터 1씩 증가 | `backend/tests/test_repo_rules.py::test_decisions_are_append_only` |
 | `.ps1`은 BOM 포함 UTF-8로 저장 | `backend/tests/test_repo_rules.py::test_powershell_scripts_are_utf8_with_bom` |
 | 린트, 포맷, mypy strict, 테스트 통과 | `uv run poe check`, CI |
