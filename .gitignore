@@ -40,3 +40,10 @@ docs/reference/
 # 실행 중 생성 파일
 data/run.lock
 output/runs/
+
+# 개인 입력과 실행 결과
+input/*
+!input/.gitkeep
+!input/*.example.*
+output/*
+!output/.gitkeep
