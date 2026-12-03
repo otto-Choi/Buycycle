@@ -55,3 +55,11 @@ PowerShell에서 저장소 최상단으로 이동한 뒤 실행한다.
 - 실행별 요약: `output/runs/YYYYMMDD-run번호.txt`
 - 작업 명령 로그: `output/jobs.log`, 화면에서 시작한 임의 매수 로그: `output/background-run.log`
 - 휴장일: KRX 달력 라이브러리. 임시 휴장일은 `input/market-holidays.txt`에 추가 (`input/market-holidays.example.txt` 참고)
+
+## 모의 계좌 정리 예약 (모의 전용)
+
+보유 종목을 모두 팔고 목표 비중대로 다시 사는 `buycycle reset-paper`를 정해진 시각에 한 번만 실행한다. 먼저 `uv run buycycle sell-all`로 목록과 확인 문자열을 본 뒤 등록한다.
+
+    .\scripts\register-reset.ps1 -At "2026-12-04 09:40" -Confirm "<확인 문자열>"
+
+보유 수량이 확인 문자열과 다르면 매도하지 않고 텔레그램으로 알린다. 해제는 `-Unregister`.
