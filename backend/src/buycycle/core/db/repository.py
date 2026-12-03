@@ -1,19 +1,13 @@
 from dataclasses import dataclass
-from datetime import UTC, datetime
+from datetime import datetime
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session, sessionmaker
 
 from buycycle.core.broker.models import CachedToken
 from buycycle.core.db.models import BuyOrderRow, KisTokenRow
-
-
-def _to_utc_naive(moment: datetime) -> datetime:
-    return moment.astimezone(UTC).replace(tzinfo=None)
-
-
-def _from_utc_naive(moment: datetime) -> datetime:
-    return moment.replace(tzinfo=UTC)
+from buycycle.core.db.timeutil import from_utc_naive as _from_utc_naive
+from buycycle.core.db.timeutil import to_utc_naive as _to_utc_naive
 
 
 class DbTokenStore:

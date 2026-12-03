@@ -36,3 +36,7 @@ data/backup/
 
 # 증권사 배포 참고 코드
 docs/reference/
+
+# 실행 중 생성 파일
+data/run.lock
+output/runs/
