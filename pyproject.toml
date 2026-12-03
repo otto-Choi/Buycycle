@@ -2,7 +2,7 @@
 name = "buycycle"
 version = "0.1.0"
 description = "KIS Open API로 ISA 계좌 ETF를 목표 비중에 맞춰 월초 자동 매수"
-requires-python = ">=3.13"
+requires-python = ">=3.13,<3.14"
 dependencies = []
 
 [build-system]
@@ -22,7 +22,7 @@ dev = [
 lint = "ruff check"
 format-check = "ruff format --check"
 typecheck = "mypy"
-imports = "lint-imports"
+imports = "lint-imports --cache-dir .cache/import-linter"
 test = "pytest"
 format = "ruff format"
 fix = "ruff check --fix"
@@ -36,6 +36,7 @@ ignore_fail = "return_non_zero"
 line-length = 100
 target-version = "py313"
 src = ["src", "tests"]
+cache-dir = ".cache/ruff"
 
 [tool.ruff.lint]
 select = ["E", "W", "F", "I", "B", "UP", "SIM", "RUF", "FIX", "ERA", "PGH"]
@@ -44,10 +45,12 @@ select = ["E", "W", "F", "I", "B", "UP", "SIM", "RUF", "FIX", "ERA", "PGH"]
 strict = true
 files = ["src", "tests"]
 mypy_path = "src"
+cache_dir = ".cache/mypy"
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 addopts = ["--strict-markers", "--strict-config"]
+cache_dir = ".cache/pytest"
 
 [tool.importlinter]
 root_package = "buycycle"

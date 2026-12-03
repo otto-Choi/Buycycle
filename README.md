@@ -13,16 +13,18 @@
 
 ```
 Buycycle/
-├── pyproject.toml             uv 프로젝트 (패키지 buycycle)
+├── README.md, CLAUDE.md       소개, 에이전트 지침
+├── pyproject.toml, uv.lock    uv 프로젝트 설정과 잠금 (패키지 buycycle, Python 3.13)
 ├── src/buycycle/              코드 (core, services, jobs, ui)
 ├── tests/                     테스트
 ├── config/                    환경 변수 파일 (.env, .env.paper, .env.live, .env.example)
-├── data/                      데이터
+├── data/                      DB와 백업
 ├── input/                     입력 파일 (targets.csv, market-holidays.txt)
-├── output/                    산출물
-├── docs/                      문서 (작업 로그, 의사결정 기록)
+├── output/                    산출물과 로그
+├── docs/                      문서 (계획, 작업 로그, 의사결정 기록)
 ├── memory/                    프로젝트 기록 (memory.md가 목차)
-└── .claude/                   Claude Code 설정 (rules, skills)
+├── .claude/, .github/         Claude Code 설정, CI
+└── .cache/, .venv/            도구 캐시, 가상환경 (git 제외)
 ```
 
 ## 개발 명령

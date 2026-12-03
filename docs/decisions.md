@@ -281,3 +281,8 @@
 - 결정: `backend/`를 없애고 `pyproject.toml`, `uv.lock`, `.python-version`, `src/`, `tests/`를 저장소 최상단에 둔다. 검사 명령(`uv run poe check`)과 CI도 최상단에서 실행한다. `.env`, `.env.paper`, `.env.live`, `.env.example`은 `config/`에 모으고, `.claude/settings.json`의 읽기 금지 목록에 `config/` 경로를 추가한다. D-016의 `backend/` 위치를 바꾼다.
 - 근거: 사용자의 요청. 프로젝트가 하나뿐이라 `backend/` 단계가 필요 없고, 흩어진 env 파일을 한곳에서 관리한다.
 - 검토한 대안: `backend/` 유지, env 폴더 이름 `env/`, `secrets/`.
+
+## D-053. 최상단에는 uv가 요구하는 파일만 두고 도구 캐시는 .cache/에 모은다 (2026-12-04)
+- 결정: ruff, mypy, pytest, import-linter 캐시를 `.cache/` 아래로 모은다(`pyproject.toml` 설정, import-linter는 `--cache-dir`). `.python-version`은 지우고 `requires-python = ">=3.13,<3.14"`로 같은 버전을 고정한다. `pyproject.toml`, `uv.lock`, `.venv/`는 uv가 프로젝트 최상단에서 찾으므로 그대로 둔다. D-052에 이어지는 정리다.
+- 근거: 사용자의 요청. `backend/`가 사라지면서 도구 캐시 폴더 4개와 버전 파일이 최상단에 흩어졌다.
+- 검토한 대안: `.venv/`를 옮기기(`UV_PROJECT_ENVIRONMENT` 환경 변수를 매번 설정해야 함), `.python-version` 유지(파일 하나가 더 남음).

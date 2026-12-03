@@ -22,9 +22,7 @@ __pycache__/
 *.pyc
 .venv/
 venv/
-.mypy_cache/
-.ruff_cache/
-.pytest_cache/
+.cache/
 
 # 로컬 DB와 백업 (접근 토큰 포함)
 data/*.db
