@@ -32,6 +32,15 @@ Buycycle/
 | `uv run poe check` | 린트, 포맷 확인, 타입 검사, 테스트를 한 번에 실행 |
 | `uv run poe format` | 코드 포맷 적용 |
 | `uv run poe fix` | 자동 수정 가능한 린트 오류 수정 |
+| `uv run poe ui` | Streamlit 화면 실행 (DB는 처음 실행할 때 자동으로 만든다) |
+| `uv run poe migrate` | DB 구조를 최신으로 올림 |
+
+## 처음 실행
+
+1. 저장소 최상단의 `.env.example`을 보고 `.env`(일반 설정)와 `.env.paper`(KIS 모의투자 키)를 만든다.
+2. 키가 아직 없으면 `.env`에 `BROKER=fake`를 적으면 가짜 증권사로 화면 흐름만 확인할 수 있다.
+3. `backend/`에서 `uv sync` 후 `uv run poe ui`를 실행하고 브라우저에서 연다.
+4. 종목코드와 금액을 넣고 시세 조회, 매수 주문, 체결 확인 순서로 누른다. 주문은 평일 9시 30분부터 15시까지만 나간다.
 
 ## 문서
 

@@ -77,6 +77,13 @@
 - `backend/src/api/`, `backend/src/models/`의 빈 디렉터리는 위 구조로 대체했다.
 - `.claude/rules/backend.md`에 의존 방향과 검사 명령 규칙을 둔다.
 
+### 1.5단계: 한 종목 매수 세로 조각 (모의투자, D-038)
+2단계 전에 ETF 한 종목의 매수 흐름을 화면에서 DB 저장까지 끝까지 만든다.
+- 흐름: 종목코드와 금액 입력 → 현재가 조회 → 정수 주 수량 계산 → 주문 직전 재조회 후 현재가 지정가 매수 → "체결 확인" 버튼으로 당일 체결 조회 → DB 반영 (D-040)
+- 구성: `core/broker/kis.py`(모의 서버 전용 클라이언트, 토큰 DB 캐시와 인증 오류 시 1회 재발급), `core/broker/fake.py`(키 없이 쓰는 가짜 증권사), `core/rebalance/quantity.py`, `core/db/`(주문·토큰 테이블과 Alembic 마이그레이션), `services/buy.py`(시간 창, 중복 요청 방지, 금액 초과 방지, 주문 전 DB 백업), `ui/app.py`
+- 설정과 키 파일: D-039
+- 남은 것(이후 단계에서 확장): 휴장일 조회(7단계), 미체결 취소와 재주문, 실행 단위 상태와 이월(5단계), 텔레그램 알림(3단계), 여러 종목 계획(2단계), "확인 필요" 주문의 처리 화면(8단계)
+
 ### 2단계: 매수 계획 계산 (네트워크 없음)
 `backend/src/buycycle/core/rebalance/plan.py`의 순수 함수 `build_plan(targets, holdings, prices, cash)`. 아래 알고리즘을 그대로 코드화한다.
 

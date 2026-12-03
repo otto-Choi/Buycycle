@@ -26,6 +26,10 @@ venv/
 .ruff_cache/
 .pytest_cache/
 
+# 로컬 DB와 백업 (접근 토큰 포함)
+data/*.db
+data/backup/
+
 # Logs
 *.log
 

@@ -1,0 +1,35 @@
+from datetime import datetime
+
+from sqlalchemy import DateTime, Integer, String
+from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
+
+
+class Base(DeclarativeBase):
+    pass
+
+
+class KisTokenRow(Base):
+    __tablename__ = "kis_tokens"
+
+    mode: Mapped[str] = mapped_column(String(8), primary_key=True)
+    access_token: Mapped[str] = mapped_column(String)
+    expires_at_utc: Mapped[datetime] = mapped_column(DateTime)
+
+
+class BuyOrderRow(Base):
+    __tablename__ = "buy_orders"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    request_key: Mapped[str] = mapped_column(String(64), unique=True)
+    mode: Mapped[str] = mapped_column(String(8))
+    stock_code: Mapped[str] = mapped_column(String(12))
+    requested_amount: Mapped[int] = mapped_column(Integer)
+    limit_price: Mapped[int] = mapped_column(Integer)
+    quantity: Mapped[int] = mapped_column(Integer)
+    order_no: Mapped[str | None] = mapped_column(String(20))
+    status: Mapped[str] = mapped_column(String(16))
+    filled_quantity: Mapped[int] = mapped_column(Integer, default=0)
+    filled_amount: Mapped[int] = mapped_column(Integer, default=0)
+    message: Mapped[str | None] = mapped_column(String)
+    created_at_utc: Mapped[datetime] = mapped_column(DateTime)
+    updated_at_utc: Mapped[datetime] = mapped_column(DateTime)

@@ -4,7 +4,12 @@ version = "0.1.0"
 description = "KIS Open API로 ISA 계좌 ETF를 목표 비중에 맞춰 월초 자동 매수"
 requires-python = ">=3.13"
 dependencies = [
+    "alembic>=1.14",
     "pydantic-settings>=2.6",
+    "requests>=2.32",
+    "sqlalchemy>=2.0",
+    "streamlit>=1.40",
+    "tzdata>=2026.6",
 ]
 
 [build-system]
@@ -16,7 +21,9 @@ dev = [
     "mypy>=1.13",
     "poethepoet>=0.31",
     "pytest>=8.3",
+    "responses>=0.25",
     "ruff>=0.8",
+    "types-requests>=2.33.0.20261030",
 ]
 
 [tool.poe.tasks]
@@ -26,6 +33,8 @@ typecheck = "mypy"
 test = "pytest"
 format = "ruff format"
 fix = "ruff check --fix"
+ui = "streamlit run src/buycycle/ui/app.py"
+migrate = "alembic upgrade head"
 
 [tool.poe.tasks.check]
 help = "린트, 포맷 확인, 타입 검사, 테스트를 순서대로 실행"
