@@ -47,3 +47,6 @@
 - 2∼8단계 구현(D-043∼D-045): 매수 계획 계산(`build_plan`)과 목표 비중 CSV·DB(이력 포함), 계획·직전·체결 알림 메시지, 실행·주문·이월 장부 테이블과 주문 실행 엔진(정지, 부분 체결 재주문, 상태 불명 확인, 금액 상한, 이월), 임의 매수와 예약·취소, 작업 명령 `buycycle`(notify-plan, run, buy, cancel, stop, resolve, status 등)과 Windows 작업 스케줄러 등록 스크립트, Streamlit 대시보드(현황, 목표 비중, 임의 매수, 이력, 단일 종목 시험 주문). `docs/operations.md` 추가
 - 모의 계좌 정리용 전량 매도 명령 `buycycle sell-all`(모의 전용, 목록 확인 후 확인 문자열로 실행, D-047)과 연결 확인 명령 `buycycle check` 추가
 - 목표 비중 정리 명령 `buycycle rebalance`(차이분만 매매가 기본, `--all`은 전량 매도 후 재매수, 장외 요청은 다음 장 예약, D-048). 중간에 만든 `reset-paper`와 1회 예약 스크립트는 이 명령으로 대체해 삭제. PowerShell 스크립트를 BOM 포함 UTF-8로 저장
+
+## 2026-12-04
+- 반복된 실수를 검사로 강제(D-049): `docs/decisions.md` 추가 전용·번호 순서와 `.ps1` BOM 검사(`backend/tests/test_repo_rules.py`), GitHub Actions에서 `uv run poe check` 실행, `CLAUDE.md`에 규칙과 강제 수단 표 추가
