@@ -5,6 +5,7 @@ description = "KIS Open API로 ISA 계좌 ETF를 목표 비중에 맞춰 월초 
 requires-python = ">=3.13"
 dependencies = [
     "alembic>=1.14",
+    "holidays>=0.110",
     "pydantic-settings>=2.6",
     "requests>=2.32",
     "sqlalchemy>=2.0",

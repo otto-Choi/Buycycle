@@ -48,9 +48,11 @@ class BuyOrderRecord:
     quoted_price: int
     quantity: int
     order_no: str | None
+    org_no: str | None
     status: str
     filled_quantity: int
     filled_amount: int
+    canceled_quantity: int
     message: str | None
     created_at: datetime
     updated_at: datetime
@@ -66,9 +68,11 @@ def _record(row: BuyOrderRow) -> BuyOrderRecord:
         quoted_price=row.quoted_price,
         quantity=row.quantity,
         order_no=row.order_no,
+        org_no=row.org_no,
         status=row.status,
         filled_quantity=row.filled_quantity,
         filled_amount=row.filled_amount,
+        canceled_quantity=row.canceled_quantity,
         message=row.message,
         created_at=_from_utc_naive(row.created_at_utc),
         updated_at=_from_utc_naive(row.updated_at_utc),
@@ -100,9 +104,11 @@ class BuyOrderRepository:
                 quoted_price=quoted_price,
                 quantity=quantity,
                 order_no=None,
+                org_no=None,
                 status=status,
                 filled_quantity=0,
                 filled_amount=0,
+                canceled_quantity=0,
                 message=None,
                 created_at_utc=_to_utc_naive(now),
                 updated_at_utc=_to_utc_naive(now),
@@ -118,8 +124,10 @@ class BuyOrderRepository:
         now: datetime,
         status: str | None = None,
         order_no: str | None = None,
+        org_no: str | None = None,
         filled_quantity: int | None = None,
         filled_amount: int | None = None,
+        canceled_quantity: int | None = None,
         message: str | None = None,
     ) -> BuyOrderRecord:
         with self._sessions.begin() as session:
@@ -128,6 +136,10 @@ class BuyOrderRepository:
                 row.status = status
             if order_no is not None:
                 row.order_no = order_no
+            if org_no is not None:
+                row.org_no = org_no
+            if canceled_quantity is not None:
+                row.canceled_quantity = canceled_quantity
             if filled_quantity is not None:
                 row.filled_quantity = filled_quantity
             if filled_amount is not None:

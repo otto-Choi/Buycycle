@@ -11,7 +11,9 @@ from buycycle.core.broker.models import (
     OrderRejectedError,
     OrderStatusUnknownError,
 )
+from buycycle.core.calendar import KrxCalendar
 from buycycle.core.db.repository import BuyOrderRepository
+from buycycle.core.notify.models import NotifyError
 from buycycle.services.backup import backup_database
 from buycycle.services.buy import BuyError, BuyService
 from buycycle.services.trading_hours import KST
@@ -25,6 +27,17 @@ class RecordingBackup:
 
     def __call__(self, now: datetime) -> None:
         self.calls.append(now)
+
+
+class RecordingNotifier:
+    def __init__(self, fail: bool = False) -> None:
+        self.messages: list[str] = []
+        self.fail = fail
+
+    def send(self, text: str) -> None:
+        if self.fail:
+            raise NotifyError("전송 실패")
+        self.messages.append(text)
 
 
 class RejectingBroker(FakeBroker):
@@ -47,12 +60,15 @@ def make_service(
     broker: FakeBroker | None = None,
     now: datetime = MARKET_OPEN,
     backup: RecordingBackup | None = None,
+    notifier: RecordingNotifier | None = None,
 ) -> BuyService:
     return BuyService(
         broker or FakeBroker(prices={"069500": 35_000}),
         BuyOrderRepository(sessions),
         "paper",
         backup or RecordingBackup(),
+        KrxCalendar(),
+        notifier or RecordingNotifier(),
         now=lambda: now,
     )
 
@@ -100,6 +116,7 @@ def test_same_request_key_orders_once(sessions: sessionmaker[Session]) -> None:
         datetime(2026, 12, 3, 9, 29, tzinfo=KST),
         datetime(2026, 12, 3, 15, 1, tzinfo=KST),
         datetime(2026, 12, 5, 10, 0, tzinfo=KST),
+        datetime(2026, 12, 25, 10, 0, tzinfo=KST),
     ],
 )
 def test_no_order_outside_window(sessions: sessionmaker[Session], moment: datetime) -> None:
@@ -169,3 +186,69 @@ def test_fill_above_requested_amount_is_noted(sessions: sessionmaker[Session]) -
 
     assert updated.filled_amount == 110_000
     assert updated.message == "입력 금액보다 10,000원 많이 체결"
+
+
+def test_notifies_before_ordering_with_mode_header(sessions: sessionmaker[Session]) -> None:
+    notifier = RecordingNotifier()
+
+    make_service(sessions, notifier=notifier).place_buy("069500", 100_000, "key")
+
+    assert notifier.messages[0].startswith("[모의투자] 곧 주문합니다")
+    assert "069500 2주" in notifier.messages[0]
+    assert "접수" in notifier.messages[1]
+
+
+def test_no_order_when_notification_fails(sessions: sessionmaker[Session]) -> None:
+    broker = FakeBroker(prices={"069500": 35_000})
+    service = make_service(sessions, broker, notifier=RecordingNotifier(fail=True))
+
+    with pytest.raises(BuyError, match="알림"):
+        service.place_buy("069500", 100_000, "key")
+
+    assert broker.orders == {}
+    assert service.list_orders() == []
+
+
+def test_cancel_unfilled_then_reorder_canceled_quantity(
+    sessions: sessionmaker[Session],
+) -> None:
+    broker = FakeBroker(prices={"069500": 10_000}, fill_ratio_percent=50)
+    service = make_service(sessions, broker)
+    order = service.place_buy("069500", 100_000, "key")
+    partial = service.refresh_fill(order.id)
+    assert partial.status == "partial" and partial.can_cancel
+
+    canceled = service.cancel_unfilled(order.id)
+
+    assert canceled.status == "canceled"
+    assert (canceled.filled_quantity, canceled.canceled_quantity) == (5, 5)
+    assert canceled.reorder_quantity == 5
+
+    broker.fill_ratio_percent = 100
+    reorder = service.reorder_canceled(order.id)
+    again = service.reorder_canceled(order.id)
+
+    assert reorder.id == again.id
+    assert (reorder.quantity, reorder.requested_amount) == (5, 50_000)
+    assert len(broker.orders) == 2
+
+
+def test_reorder_shrinks_quantity_to_remaining_amount(sessions: sessionmaker[Session]) -> None:
+    broker = FakeBroker(prices={"069500": 10_000}, fill_ratio_percent=50)
+    service = make_service(sessions, broker)
+    order = service.place_buy("069500", 100_000, "key")
+    service.cancel_unfilled(order.id)
+    broker.prices["069500"] = 12_000
+
+    reorder = service.reorder_canceled(order.id)
+
+    assert reorder.quantity == 4
+
+
+def test_cancel_refused_without_open_quantity(sessions: sessionmaker[Session]) -> None:
+    service = make_service(sessions)
+    order = service.place_buy("069500", 100_000, "key")
+    service.refresh_fill(order.id)
+
+    with pytest.raises(BuyError, match="미체결"):
+        service.cancel_unfilled(order.id)

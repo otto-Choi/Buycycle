@@ -7,11 +7,14 @@ from buycycle.services.factory import SetupError, create_buy_service
 
 
 def settings(tmp_path: Path, **overrides: str) -> Settings:
+    values: dict[str, object] = {"notifier": "file", **overrides}
     return Settings(
         _env_file=None,
         database_path=tmp_path / "buycycle.db",
         backup_dir=tmp_path / "backup",
-        **overrides,  # type: ignore[arg-type]  # 테스트마다 다른 설정 필드를 넘긴다
+        output_dir=tmp_path / "output",
+        extra_holidays_file=tmp_path / "none.txt",
+        **values,  # type: ignore[arg-type]  # 테스트마다 다른 설정 필드를 넘긴다
     )
 
 
@@ -36,3 +39,8 @@ def test_fake_broker_runs_without_keys(tmp_path: Path) -> None:
 
     assert service.quote("069500", 100_000).quantity == 10
     assert (tmp_path / "buycycle.db").exists()
+
+
+def test_missing_telegram_settings_explains_what_to_set(tmp_path: Path) -> None:
+    with pytest.raises(SetupError, match="TELEGRAM_BOT_TOKEN"):
+        create_buy_service(settings(tmp_path, broker="fake", notifier="telegram"))

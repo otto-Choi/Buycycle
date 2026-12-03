@@ -13,7 +13,9 @@ def app(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> AppTest:
     monkeypatch.setenv("TRADING_MODE", "paper")
     monkeypatch.setenv("DATABASE_PATH", str(tmp_path / "buycycle.db"))
     monkeypatch.setenv("BACKUP_DIR", str(tmp_path / "backup"))
-    monkeypatch.setattr("buycycle.services.buy.is_order_window", lambda moment: True)
+    monkeypatch.setenv("NOTIFIER", "file")
+    monkeypatch.setenv("OUTPUT_DIR", str(tmp_path / "output"))
+    monkeypatch.setattr("buycycle.services.buy.is_order_window", lambda moment, calendar: True)
     st.cache_resource.clear()
     return AppTest.from_file(str(APP_PATH), default_timeout=30)
 

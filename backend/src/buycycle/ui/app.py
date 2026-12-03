@@ -54,7 +54,8 @@ def render_order_step(service: BuyService) -> None:
     columns[3].metric("남는 금액", f"{quote.leftover:,}원")
     st.caption(
         "주문 직전에 시세를 다시 조회해 수량을 다시 계산하고 시장가로 냅니다. "
-        "체결가가 조회가보다 높으면 입력 금액을 조금 넘을 수 있습니다."
+        "체결가가 조회가보다 높으면 입력 금액을 조금 넘을 수 있습니다. "
+        "주문 전에 텔레그램으로 알림을 보내고, 알림이 실패하면 주문하지 않습니다."
     )
     if st.button(f"{quote.stock_code} 매수 주문", type="primary", disabled=quote.quantity < 1):
         try:
@@ -79,14 +80,27 @@ def render_orders(service: BuyService) -> None:
         return
     st.dataframe([_row(order) for order in orders], hide_index=True)
     for order in orders:
-        if order.can_check_fill and st.button(f"주문 {order.id}번 체결 확인"):
-            try:
-                updated = service.refresh_fill(order.id)
-            except BuyError as error:
-                st.error(str(error))
-            else:
-                st.toast(f"주문 {updated.id}번: {updated.status_label}")
-                st.rerun()
+        actions = []
+        if order.can_check_fill:
+            actions.append((f"주문 {order.id}번 체결 확인", service.refresh_fill))
+        if order.can_cancel:
+            actions.append((f"주문 {order.id}번 미체결 취소", service.cancel_unfilled))
+        if order.reorder_quantity:
+            actions.append(
+                (
+                    f"주문 {order.id}번 취소 수량 {order.reorder_quantity}주 재주문",
+                    service.reorder_canceled,
+                )
+            )
+        for label, action in actions:
+            if st.button(label):
+                try:
+                    updated = action(order.id)
+                except BuyError as error:
+                    st.error(str(error))
+                else:
+                    st.toast(f"주문 {updated.id}번: {updated.status_label}")
+                    st.rerun()
 
 
 def _row(order: BuyOrderView) -> dict[str, object]:
@@ -102,6 +116,7 @@ def _row(order: BuyOrderView) -> dict[str, object]:
         "상태": order.status_label,
         "체결 수량": order.filled_quantity,
         "체결 금액": order.filled_amount,
+        "취소 수량": order.canceled_quantity,
         "메모": order.message or "",
     }
 
