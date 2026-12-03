@@ -22,6 +22,7 @@ from buycycle.services.backup import backup_database
 from buycycle.services.buy import BuyService
 from buycycle.services.liquidation import LiquidationService
 from buycycle.services.lock import RunLock
+from buycycle.services.rebalance import RebalanceService
 from buycycle.services.runs import RunPolicy, RunService
 from buycycle.services.targets import TargetService
 from buycycle.services.trading_hours import KST
@@ -146,6 +147,20 @@ def create_liquidation_service(parts: Components) -> LiquidationService:
         parts.settings.trading_mode,
         parts.backup,
         _now_kst,
+    )
+
+
+def create_rebalance_service(parts: Components) -> RebalanceService:
+    return RebalanceService(
+        broker=parts.broker,
+        runs=RunRepository(parts.sessions),
+        run_service=create_run_service(parts),
+        calendar=parts.calendar,
+        notifier=parts.notifier,
+        mode=parts.settings.trading_mode,
+        backup=parts.backup,
+        now=_now_kst,
+        sleep=time.sleep,
     )
 
 

@@ -56,7 +56,8 @@ RUN_STATUS_LABELS = {
     RunStatus.STOPPED: "정지",
     RunStatus.CANCELED: "예약 취소",
 }
-KIND_LABELS = {"auto": "정기", "manual": "임의"}
+KIND_LABELS = {"auto": "정기", "manual": "임의", "rebal": "차이 정리", "liquid": "전량 정리"}
+REBALANCE_KINDS = frozenset({"rebal", "liquid"})
 RESOLUTION_LABELS = {"carry": "이월", "rebuy": "다시 매수"}
 
 MONTH_DONE = frozenset({RunStatus.COMPLETED, RunStatus.PARTIAL, RunStatus.STOPPED})
@@ -241,6 +242,22 @@ class RunService:
     def carry_balance(self) -> int:
         return self._runs.carry_balance()
 
+    def pending_auto_budget(self) -> int:
+        today = local_date(self._now())
+        month = month_key(today)
+        if not self._month_pending(month, today):
+            return 0
+        state = self.month_state(month)
+        if state.blocked is not None:
+            return 0
+        return self._auto_budget(state)[0]
+
+    def next_order_day(self) -> date:
+        return self._next_order_day(self._now())
+
+    def current_targets(self) -> dict[str, int]:
+        return self._current_targets()
+
     def is_order_window_now(self) -> bool:
         return is_order_window(self._now(), self._calendar)
 
@@ -383,13 +400,11 @@ class RunService:
 
     def cancel_reservation(self, run_id: int) -> RunView:
         run = self._get(run_id)
-        if run.kind != "manual" or not self._runs.claim(
+        if run.kind not in {"manual", *REBALANCE_KINDS} or not self._runs.claim(
             run_id, [RunStatus.RESERVED], RunStatus.CANCELED, self._now()
         ):
             raise RunError(f"실행 {run_id}번은 취소할 수 있는 예약이 아닙니다")
-        self._notify_quietly(
-            "임의 매수 예약을 취소했습니다", [f"실행 {run_id}번 {won(run.budget)}"]
-        )
+        self._notify_quietly(f"{KIND_LABELS[run.kind]} 예약을 취소했습니다", [f"실행 {run_id}번"])
         return self.get_run(run_id)
 
     # 정지와 확인 처리
@@ -1027,8 +1042,9 @@ class RunService:
 
     def _view(self, run: RunRecord) -> RunView:
         status = RunStatus(run.status)
-        finished = status in MONTH_DONE or (
-            status == RunStatus.FAILED_AFTER and run.resolution == "carry"
+        rebalance = run.kind in REBALANCE_KINDS
+        finished = not rebalance and (
+            status in MONTH_DONE or (status == RunStatus.FAILED_AFTER and run.resolution == "carry")
         )
         orders = tuple(
             OrderLine(
@@ -1064,6 +1080,8 @@ class RunService:
             message=run.message,
             can_cancel=status == RunStatus.RESERVED,
             can_stop=status in {RunStatus.PLANNED, *IN_FLIGHT} and run.stop_requested_at is None,
-            can_resolve=status == RunStatus.FAILED_AFTER and run.resolution is None,
+            can_resolve=not rebalance
+            and status == RunStatus.FAILED_AFTER
+            and run.resolution is None,
             orders=orders,
         )

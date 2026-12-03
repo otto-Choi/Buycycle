@@ -56,10 +56,15 @@ PowerShell에서 저장소 최상단으로 이동한 뒤 실행한다.
 - 작업 명령 로그: `output/jobs.log`, 화면에서 시작한 임의 매수 로그: `output/background-run.log`
 - 휴장일: KRX 달력 라이브러리. 임시 휴장일은 `input/market-holidays.txt`에 추가 (`input/market-holidays.example.txt` 참고)
 
-## 모의 계좌 정리 예약 (모의 전용)
+## 목표 비중으로 정리 (모의 전용)
 
-보유 종목을 모두 팔고 목표 비중대로 다시 사는 `buycycle reset-paper`를 정해진 시각에 한 번만 실행한다. 먼저 `uv run buycycle sell-all`로 목록과 확인 문자열을 본 뒤 등록한다.
+목표보다 많은 종목은 초과분을 팔고, 매도 대금과 현금으로 모자란 종목을 산다. 목표에 없는 보유 종목은 전량 판다.
 
-    .\scripts\register-reset.ps1 -At "2026-12-04 09:40" -Confirm "<확인 문자열>"
+    uv run buycycle rebalance          # 예상 매도·매수 목록만 보기 (주문하지 않음)
+    uv run buycycle rebalance --yes    # 실행 요청
+    uv run buycycle rebalance --all --yes   # 차이분 대신 전량 매도 후 재매수
 
-보유 수량이 확인 문자열과 다르면 매도하지 않고 텔레그램으로 알린다. 해제는 `-Unregister`.
+- 장중에 요청하면 바로 진행하고, 장외에 요청하면 다음 영업일 장중에 예약된다. 예약은 등록된 장중 매수 작업(`buycycle run`)이 실행한다. 취소는 `buycycle cancel <번호>`.
+- 실행 시점 시세로 다시 계산한다. 매도 전에 텔레그램으로 목록을 보내고, 알림이 실패하면 매도하지 않는다.
+- 매도 체결을 15분 안에 확인하지 못하면 매수하지 않고 멈춘다.
+- 이번 달 정기 매수가 남아 있으면 그 금액은 남겨 두고, 나머지 현금의 99%를 임의 매수로 목표 비중에 맞춰 산다. 매수는 이력에 임의 매수 실행으로 따로 남는다.

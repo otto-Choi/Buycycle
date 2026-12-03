@@ -1,6 +1,5 @@
 import argparse
 import sys
-import time
 import uuid
 from collections.abc import Callable, Sequence
 from datetime import datetime
@@ -12,6 +11,7 @@ from buycycle.services.factory import (
     SetupError,
     build_components,
     create_liquidation_service,
+    create_rebalance_service,
     create_run_service,
     create_target_service,
     run_lock,
@@ -19,7 +19,7 @@ from buycycle.services.factory import (
 from buycycle.services.liquidation import LiquidationError, SellLine
 from buycycle.services.lock import LockBusyError
 from buycycle.services.messages import mode_header, percent, won
-from buycycle.services.reset import reset_paper_account
+from buycycle.services.rebalance import RebalanceError
 from buycycle.services.runs import RunError, RunView
 from buycycle.services.targets import TargetError
 from buycycle.services.trading_hours import KST
@@ -33,7 +33,14 @@ def main(argv: Sequence[str] | None = None) -> int:
         parts = build_components()
         lines = handler(parts, args)
         code = 0
-    except (SetupError, RunError, TargetError, LockBusyError, LiquidationError) as error:
+    except (
+        SetupError,
+        RunError,
+        TargetError,
+        LockBusyError,
+        LiquidationError,
+        RebalanceError,
+    ) as error:
         parts = None
         lines = [f"오류: {error}"]
         code = 1
@@ -78,12 +85,13 @@ def _parser() -> argparse.ArgumentParser:
         default=None,
         help="목록 확인 후 받은 확인 문자열 (예: 069500=10,360750=5). 없으면 목록만 보여 줌",
     )
-    reset = add(
-        "reset-paper",
-        "모의 계좌 정리: 전량 매도, 체결 확인 뒤 주문가능금액으로 목표 비중 매수 (모의 전용)",
-        _reset_paper,
+    rebalance = add(
+        "rebalance",
+        "목표 비중으로 정리: 많은 종목을 팔고 모자란 종목을 매수 (모의 전용)",
+        _rebalance,
     )
-    reset.add_argument("--confirm", default="", help="sell-all 목록의 확인 문자열")
+    rebalance.add_argument("--all", action="store_true", help="차이분 대신 전량 매도 후 재매수")
+    rebalance.add_argument("--yes", action="store_true", help="예상 목록 확인 후 실행 요청")
     return parser
 
 
@@ -117,7 +125,8 @@ def _notify_plan(parts: Components, args: argparse.Namespace) -> list[str]:
 
 def _run(parts: Components, args: argparse.Namespace) -> list[str]:
     with run_lock(parts):
-        return create_run_service(parts).run_due()
+        lines = create_rebalance_service(parts).run_due()
+        return [*lines, *create_run_service(parts).run_due()]
 
 
 def _buy(parts: Components, args: argparse.Namespace) -> list[str]:
@@ -190,17 +199,27 @@ def _sell_all(parts: Components, args: argparse.Namespace) -> list[str]:
     return ["전량 매도 주문 결과", *(_sell_line(result) for result in results)]
 
 
-def _reset_paper(parts: Components, args: argparse.Namespace) -> list[str]:
-    expected = _parse_confirm(args.confirm) if args.confirm else {}
-    key = f"reset-{datetime.now(KST):%Y%m%d}"
-    with run_lock(parts):
-        return reset_paper_account(
-            create_liquidation_service(parts),
-            create_run_service(parts),
-            expected,
-            key,
-            time.sleep,
-        )
+def _rebalance(parts: Components, args: argparse.Namespace) -> list[str]:
+    service = create_rebalance_service(parts)
+    method = "all" if args.all else "diff"
+    if not args.yes:
+        preview = service.preview(method)
+        title = "전량 정리" if args.all else "차이 정리"
+        return [
+            f"{mode_header(parts.settings.trading_mode)} {title} 예상 (아직 주문하지 않음)",
+            *preview.summary(),
+            "실행 시점 시세로 다시 계산합니다. 진행하려면 같은 명령에 --yes를 붙여 주세요",
+        ]
+    key = f"rebalance-{method}-{datetime.now(KST):%Y%m%d%H%M}"
+    run = service.request(method, key)
+    lines = [_run_line(run)]
+    if run.status == "reserved" and run.scheduled_on == datetime.now(KST).date():
+        try:
+            with run_lock(parts):
+                lines.extend(service.run_due())
+        except LockBusyError:
+            lines.append("다른 실행이 끝난 뒤 다음 실행 때 진행합니다")
+    return lines
 
 
 def _parse_confirm(text: str) -> dict[str, int]:
