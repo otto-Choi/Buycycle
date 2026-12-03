@@ -5,6 +5,7 @@ from collections.abc import Callable, Sequence
 from datetime import datetime
 from pathlib import Path
 
+from buycycle.services.diagnostics import check_connections
 from buycycle.services.factory import (
     Components,
     SetupError,
@@ -66,6 +67,7 @@ def _parser() -> argparse.ArgumentParser:
     resolve.add_argument("run_id", type=int)
     resolve.add_argument("choice", choices=["carry", "rebuy"], help="carry: 이월, rebuy: 다시 매수")
     add("status", "최근 실행과 이월액 보기", _status)
+    add("check", "증권사·알림 연결 확인 (주문하지 않음)", _check)
     return parser
 
 
@@ -136,6 +138,20 @@ def _status(parts: Components, args: argparse.Namespace) -> list[str]:
     lines = [f"이월액 합계 {won(service.carry_balance())}"]
     lines.extend(_run_line(run) for run in service.list_runs(10))
     return lines
+
+
+def _check(parts: Components, args: argparse.Namespace) -> list[str]:
+    targets = create_target_service(parts).current()
+    ok, lines = check_connections(
+        parts.broker, parts.notifier, parts.settings.trading_mode, targets
+    )
+    header = (
+        f"{mode_header(parts.settings.trading_mode)} 연결 확인 "
+        f"(증권사 {parts.settings.broker}, 알림 {parts.settings.notifier})"
+    )
+    if not ok:
+        raise RunError("\n".join([header, *lines]))
+    return [header, *lines]
 
 
 def _target_lines(targets: dict[str, int]) -> list[str]:

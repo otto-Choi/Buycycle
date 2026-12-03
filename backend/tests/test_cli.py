@@ -52,3 +52,12 @@ def test_stop_and_status_without_runs(workspace: Path, capsys: pytest.CaptureFix
     assert main(["status"]) == 0
     out = capsys.readouterr().out
     assert "정지할 실행이 없습니다" in out and "이월액 합계 0원" in out
+
+
+def test_check_reports_each_step(workspace: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    assert main(["check"]) == 0
+
+    out = capsys.readouterr().out
+    assert out.count("[성공]") == 4
+    assert "069500 현재가" in out
+    assert "연결 확인" in (workspace / "output" / "notifications.log").read_text("utf-8")
