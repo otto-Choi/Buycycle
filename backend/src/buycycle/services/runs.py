@@ -293,7 +293,8 @@ class RunService:
 
     # 전 영업일 저녁 계획 알림
 
-    def notify_plan(self) -> str:
+    def notify_plan(self, as_month: str | None = None) -> str:
+        self._check_rehearsal(as_month)
         now = self._now()
         today = local_date(now)
         if not is_trading_day(self._calendar, today):
@@ -310,7 +311,7 @@ class RunService:
                 [f"{this_month} 정기 매수가 끝나지 않은 채 마지막 영업일이 지났습니다."],
             )
             notes.append("이번 달 미실행 알림")
-        month = month_key(order_day)
+        month = as_month or month_key(order_day)
         state = self.month_state(month)
         if state.done:
             return "; ".join([*notes, f"{month} 정기 매수는 이미 끝났습니다"])
@@ -335,13 +336,14 @@ class RunService:
 
     # 장중 실행
 
-    def run_due(self) -> list[str]:
+    def run_due(self, as_month: str | None = None) -> list[str]:
+        self._check_rehearsal(as_month)
         now = self._now()
         if not is_order_window(now, self._calendar):
             return ["영업일 장중(9시 30분부터 15시)이 아니라 주문하지 않습니다"]
         today = local_date(now)
         results: list[str] = []
-        month = month_key(today)
+        month = as_month or month_key(today)
         state = self.month_state(month)
         if not state.done and state.blocked is None:
             run = self._recover(state.active) if state.active else None
@@ -470,6 +472,10 @@ class RunService:
             return state.rebuy_amount, 0
         carry = self.carry_balance()
         return self.policy.monthly_amount + carry, carry
+
+    def _check_rehearsal(self, as_month: str | None) -> None:
+        if as_month is not None and self.mode != "paper":
+            raise RunError("정기 매수 월 지정은 모의투자에서만 쓸 수 있습니다")
 
     def _month_pending(self, month: str, today: date) -> bool:
         year, number = (int(part) for part in month.split("-"))

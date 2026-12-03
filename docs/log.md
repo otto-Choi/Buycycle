@@ -51,3 +51,4 @@
 ## 2026-12-04
 - 반복된 실수를 검사로 강제(D-049): `docs/decisions.md` 추가 전용·번호 순서와 `.ps1` BOM 검사(`backend/tests/test_repo_rules.py`), GitHub Actions에서 `uv run poe check` 실행, `CLAUDE.md`에 규칙과 강제 수단 표 추가
 - 문서 규칙을 검사로 전환(D-050): import-linter 계약(`uv run poe imports`, `poe check`에 포함), ruff `FIX`·`ERA`·`PGH` 규칙, 한계·이후 작업 주석 문구 금지 테스트. `CLAUDE.md` 규칙 표 갱신
+- 모의 월 사이클 빠른 검증(D-051): `notify-plan`·`run`에 모의 전용 `--month YYYY-MM` 옵션, `docs/operations.md`에 검증 절차 추가. 실전 키 파일 `.env.live`를 미리 둘 수 있게 계획 갱신

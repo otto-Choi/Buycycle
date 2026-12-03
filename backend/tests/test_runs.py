@@ -114,6 +114,29 @@ def test_month_runs_once(env: Env) -> None:
     assert len(env.broker.orders) == orders_before
 
 
+def test_paper_rehearsal_runs_next_month_cycle_on_same_day(env: Env) -> None:
+    env.service.run_due()
+    orders_before = len(env.broker.orders)
+
+    results = env.service.run_due("2027-02")
+
+    run = env.service.list_runs()[0]
+    assert results == [f"실행 {run.id}번: 완료"]
+    assert (run.kind, run.month, run.status) == ("auto", "2027-02", "completed")
+    assert len(env.broker.orders) > orders_before
+    assert env.service.run_due("2027-02") == ["실행할 매수가 없습니다"]
+
+
+def test_rehearsal_month_is_rejected_outside_paper(env: Env) -> None:
+    env.service.mode = "live"
+
+    with pytest.raises(RunError, match="모의투자에서만"):
+        env.service.run_due("2027-02")
+    with pytest.raises(RunError, match="모의투자에서만"):
+        env.service.notify_plan("2027-02")
+    assert env.broker.orders == {}
+
+
 def test_evening_plan_notice_then_no_morning_repeat(env: Env) -> None:
     env.clock.current = EVENING_BEFORE
     assert "계획 알림" in env.service.notify_plan()

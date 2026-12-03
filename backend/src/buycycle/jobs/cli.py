@@ -65,8 +65,15 @@ def _parser() -> argparse.ArgumentParser:
     )
     add("targets", "현재 목표 비중 보기", _show_targets)
     add("plan", "다음 정기 매수 예상 계획 보기", _plan)
-    add("notify-plan", "전 영업일 저녁 계획 알림 (스케줄러용)", _notify_plan)
-    add("run", "장중 정기·예약 매수 실행 (스케줄러용)", _run)
+    notify_plan = add("notify-plan", "전 영업일 저녁 계획 알림 (스케줄러용)", _notify_plan)
+    run = add("run", "장중 정기·예약 매수 실행 (스케줄러용)", _run)
+    for sub in (notify_plan, run):
+        sub.add_argument(
+            "--month",
+            type=_month_arg,
+            default=None,
+            help="정기 매수를 이 달(YYYY-MM)의 실행으로 처리 (모의 전용, 월 사이클 빠른 검증용)",
+        )
     buy = add("buy", "임의 매수 요청", _buy)
     buy.add_argument("amount", type=int, help="매수 금액(원)")
     buy.add_argument("--confirm-large", action="store_true", help="1회 상한을 넘는 금액 확인")
@@ -95,6 +102,13 @@ def _parser() -> argparse.ArgumentParser:
     return parser
 
 
+def _month_arg(value: str) -> str:
+    try:
+        return f"{datetime.strptime(value, '%Y-%m'):%Y-%m}"
+    except ValueError as error:
+        raise argparse.ArgumentTypeError("YYYY-MM 형식이어야 합니다 (예: 2027-01)") from error
+
+
 def _import_targets(parts: Components, args: argparse.Namespace) -> list[str]:
     targets = create_target_service(parts).import_csv(args.file)
     return ["목표 비중을 가져왔습니다", *_target_lines(targets)]
@@ -120,13 +134,13 @@ def _plan(parts: Components, args: argparse.Namespace) -> list[str]:
 
 def _notify_plan(parts: Components, args: argparse.Namespace) -> list[str]:
     with run_lock(parts):
-        return [create_run_service(parts).notify_plan()]
+        return [create_run_service(parts).notify_plan(args.month)]
 
 
 def _run(parts: Components, args: argparse.Namespace) -> list[str]:
     with run_lock(parts):
         lines = create_rebalance_service(parts).run_due()
-        return [*lines, *create_run_service(parts).run_due()]
+        return [*lines, *create_run_service(parts).run_due(args.month)]
 
 
 def _buy(parts: Components, args: argparse.Namespace) -> list[str]:

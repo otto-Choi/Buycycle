@@ -68,3 +68,8 @@ def test_sell_all_without_confirm_only_lists(
 ) -> None:
     assert main(["sell-all"]) == 0
     assert "매도할 보유 종목이 없습니다" in capsys.readouterr().out
+
+
+def test_month_option_requires_year_month(workspace: Path) -> None:
+    with pytest.raises(SystemExit):
+        main(["run", "--month", "2027-13"])
