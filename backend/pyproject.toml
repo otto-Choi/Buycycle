@@ -51,7 +51,7 @@ target-version = "py313"
 src = ["src", "tests"]
 
 [tool.ruff.lint]
-select = ["E", "W", "F", "I", "B", "UP", "SIM", "RUF"]
+select = ["E", "W", "F", "I", "B", "UP", "SIM", "RUF", "FIX", "ERA", "PGH"]
 
 [tool.mypy]
 strict = true

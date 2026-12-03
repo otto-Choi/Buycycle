@@ -455,7 +455,7 @@ class RunService:
         )
         return self.get_run(run_id)
 
-    # 내부: 실행 준비
+    # 내부 - 실행 준비
 
     def _current_targets(self) -> dict[str, int]:
         targets = self._targets.current()
@@ -607,7 +607,7 @@ class RunService:
             )
         return self._get(run.id)
 
-    # 내부: 실행
+    # 내부 - 실행
 
     def _execute(self, run: RunRecord) -> str:
         now = self._now()
@@ -906,7 +906,7 @@ class RunService:
                 raise _AbortError("미체결 취소가 확인되지 않았습니다")
             self._sleep(self.policy.fill_check_interval.total_seconds())
 
-    # 내부: 마무리
+    # 내부 - 마무리
 
     def _fail_before(self, run: RunRecord, reason: str) -> None:
         now = self._now()
