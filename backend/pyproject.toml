@@ -1,0 +1,56 @@
+[project]
+name = "buycycle"
+version = "0.1.0"
+description = "KIS Open API로 ISA 계좌 ETF를 목표 비중에 맞춰 월초 자동 매수"
+requires-python = ">=3.13"
+dependencies = [
+    "pydantic-settings>=2.6",
+]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[dependency-groups]
+dev = [
+    "mypy>=1.13",
+    "poethepoet>=0.31",
+    "pytest>=8.3",
+    "ruff>=0.8",
+]
+
+[tool.poe.tasks]
+lint = "ruff check"
+format-check = "ruff format --check"
+typecheck = "mypy"
+test = "pytest"
+format = "ruff format"
+fix = "ruff check --fix"
+
+[tool.poe.tasks.check]
+help = "린트, 포맷 확인, 타입 검사, 테스트를 순서대로 실행"
+sequence = ["lint", "format-check", "typecheck", "test"]
+ignore_fail = "return_non_zero"
+
+[tool.ruff]
+line-length = 100
+target-version = "py313"
+src = ["src", "tests"]
+
+[tool.ruff.lint]
+select = ["E", "W", "F", "I", "B", "UP", "SIM", "RUF"]
+
+[tool.mypy]
+strict = true
+files = ["src", "tests"]
+mypy_path = "src"
+plugins = ["pydantic.mypy"]
+
+[tool.pydantic-mypy]
+init_forbid_extra = true
+init_typed = true
+warn_required_dynamic_aliases = true
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = ["--strict-markers", "--strict-config"]

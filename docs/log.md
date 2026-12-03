@@ -41,3 +41,4 @@
 - `decisions.md`의 D-005를 번호 순서에 맞게 D-004 다음으로 이동(내용 변경 없음)
 - 빈 `frontend/`와 `.claude/rules/frontend.md` 삭제(D-020)
 - 핵심 기능 13개의 완료 기준 문서 `docs/acceptance.md` 작성, 초안의 가정을 인터뷰로 확정해 D-031∼D-034 추가
+- 1단계 프로젝트 뼈대 구성: `backend/` uv 프로젝트(패키지 `buycycle`, core/services/jobs/ui 골격), `TRADING_MODE` 설정 클래스와 테스트, ruff·mypy·pytest 설정, 통합 검사 명령 `uv run poe check` 추가(D-035∼D-037). 빈 `backend/src/api/`, `backend/src/models/` 삭제, `.gitignore`에 도구 캐시 추가, `.claude/rules/backend.md` 작성

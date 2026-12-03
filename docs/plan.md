@@ -26,7 +26,8 @@
 
 | 언제까지 | 항목 | 상태 |
 |---|---|---|
-| 1단계 전 | HTTP 클라이언트 | requests로 결정, 참고 코드 확인 후 확정 (D-019) |
+| 1단계 전 | 타입 검사기, 통합 검사 명령 | mypy, poethepoet (D-035, D-036) |
+| 4단계 전 | HTTP 클라이언트 | requests로 결정, 참고 코드 확인 후 확정 (D-019) |
 | 1단계 전 | 목표 비중의 원본, 금액·비중 단위, DB 변경 관리 | 확정 (D-019) |
 | 5단계 전 | 투입 현금 기준 | 확정 (D-021) |
 | 5단계 전 | 알림 시점과 실패 시 동작 | 확정 (D-026) |
@@ -70,9 +71,11 @@
 
 - 의존 방향은 `ui`, `jobs` → `services` → `core` 한쪽으로만 흐른다. `core`는 `services`, `ui`, `jobs`를 import하지 않고, `ui`는 `core`를 직접 부르지 않는다.
 - 서비스 함수는 Streamlit 객체가 아닌 Python 기본 타입이나 데이터 클래스를 주고받는다. 나중에 FastAPI를 붙일 때 그대로 응답 모델로 쓸 수 있게 하기 위해서다.
-- 산출: `backend/pyproject.toml`과 `uv.lock`, 빈 테스트가 통과하는 pytest, ruff 설정, 위 디렉터리 골격, 설정 클래스, Alembic 초기 설정. DB 모델과 Streamlit 화면은 쓰는 단계에서 만든다 (D-020).
-- `backend/src/api/`, `backend/src/models/`의 빈 디렉터리는 위 구조로 대체한다.
-- 구현 후 `.claude/rules/backend.md` 본문(의존 방향 규칙 포함)을 작성한다.
+- 산출: `backend/pyproject.toml`과 `uv.lock`, 설정 테스트가 통과하는 pytest, ruff와 mypy 설정, 위 디렉터리 골격, 설정 클래스(`TRADING_MODE`만). DB 모델과 Streamlit 화면은 쓰는 단계에서 만든다 (D-020).
+- 통합 검사 명령: `backend/`에서 `uv run poe check`. 린트, 포맷 확인, 타입 검사(mypy strict), 테스트를 순서대로 모두 실행하고 하나라도 실패하면 실패로 끝난다 (D-035, D-036).
+- 의존성은 쓰는 단계에서 추가한다. SQLAlchemy와 Alembic 초기 설정은 첫 테이블을 만드는 4단계(토큰 캐시)에서, requests는 4단계에서, Streamlit은 8단계에서 추가한다 (D-037).
+- `backend/src/api/`, `backend/src/models/`의 빈 디렉터리는 위 구조로 대체했다.
+- `.claude/rules/backend.md`에 의존 방향과 검사 명령 규칙을 둔다.
 
 ### 2단계: 매수 계획 계산 (네트워크 없음)
 `backend/src/buycycle/core/rebalance/plan.py`의 순수 함수 `build_plan(targets, holdings, prices, cash)`. 아래 알고리즘을 그대로 코드화한다.
