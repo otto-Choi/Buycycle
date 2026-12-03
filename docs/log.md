@@ -55,3 +55,4 @@
 - 구조 변경(D-052): `backend/`의 uv 프로젝트를 저장소 최상단으로 이동(`src/`, `tests/`, `pyproject.toml`), env 파일을 `config/`로 이동하고 읽기 금지 목록에 추가, CI·검사 테스트·문서 경로 갱신
 - 최상단 정리(D-053): 도구 캐시를 `.cache/`로 모으고 `.python-version`을 `requires-python`으로 대체, README 구조도 갱신
 - 폴더 정리(D-054): `input/` 파일을 `config/`로, `output/` 로그를 `data/logs/`로 옮기고 두 폴더 삭제, `.gitignore` 정리
+- 구조·문서 정합성 점검: `docs/operations.md` 삭제(D-055), 실전 키 파일 미리 생성 허용(D-056), `docs/plan.md` 구현 현황과 README 갱신

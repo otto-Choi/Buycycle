@@ -38,12 +38,11 @@ Buycycle/
 
 ## 처음 실행
 
-구현 코드는 D-051로 모두 삭제했다. [운영 안내](docs/operations.md)는 삭제 전 코드 기준이다.
+실행할 코드는 아직 없다 (D-051). 현재 상태는 [구현 계획](docs/plan.md)의 "구현 현황"을 본다.
 
 ## 문서
 
 - [구현 계획](docs/plan.md): 단계별 구현 계획
-- [운영 안내](docs/operations.md): 설정, 작업 명령, 작업 스케줄러 등록
 - [완료 기준](docs/acceptance.md): 기능별로 무엇이 보이고 어떻게 동작하면 완료인지
 - [작업 로그](docs/log.md): 수행한 모든 작업의 기록
 - [의사결정 기록](docs/decisions.md): 결정의 근거
