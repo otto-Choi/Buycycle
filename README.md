@@ -15,7 +15,8 @@
 Buycycle/
 ├── backend/                   uv 프로젝트 (패키지 buycycle: core, services, jobs, ui)
 ├── data/                      데이터
-├── input/                     입력 파일
+├── input/                     입력 파일 (targets.csv, market-holidays.txt)
+├── scripts/                   작업 스케줄러 등록 스크립트
 ├── output/                    산출물
 ├── docs/                      문서 (작업 로그, 의사결정 기록)
 ├── memory/                    프로젝트 기록 (memory.md가 목차)
@@ -34,17 +35,16 @@ Buycycle/
 | `uv run poe fix` | 자동 수정 가능한 린트 오류 수정 |
 | `uv run poe ui` | Streamlit 화면 실행 (DB는 처음 실행할 때 자동으로 만든다) |
 | `uv run poe migrate` | DB 구조를 최신으로 올림 |
+| `uv run buycycle --help` | 작업 명령 목록 (정기·임의 매수, 정지, 확인 처리 등) |
 
 ## 처음 실행
 
-1. 저장소 최상단의 `.env.example`을 보고 `.env`(일반 설정)와 `.env.paper`(KIS 모의투자 키)를 만든다.
-2. 키가 아직 없으면 `.env`에 `BROKER=fake`를 적으면 가짜 증권사로 화면 흐름만 확인할 수 있다.
-3. `backend/`에서 `uv sync` 후 `uv run poe ui`를 실행하고 브라우저에서 연다.
-4. 종목코드와 금액을 넣고 시세 조회, 매수 주문, 체결 확인 순서로 누른다. 주문은 평일 9시 30분부터 15시까지만 나간다.
+설정, 목표 비중 등록, 작업 명령, 작업 스케줄러 등록은 [운영 안내](docs/operations.md)를 따른다. 키가 없으면 `.env`에 `BROKER=fake`, `NOTIFIER=file`을 적어 흐름만 확인할 수 있다.
 
 ## 문서
 
 - [구현 계획](docs/plan.md): 단계별 구현 계획
+- [운영 안내](docs/operations.md): 설정, 작업 명령, 작업 스케줄러 등록
 - [완료 기준](docs/acceptance.md): 기능별로 무엇이 보이고 어떻게 동작하면 완료인지
 - [작업 로그](docs/log.md): 수행한 모든 작업의 기록
 - [의사결정 기록](docs/decisions.md): 결정의 근거

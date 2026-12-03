@@ -43,3 +43,7 @@
 - 핵심 기능 13개의 완료 기준 문서 `docs/acceptance.md` 작성, 초안의 가정을 인터뷰로 확정해 D-031∼D-034 추가
 - 1단계 프로젝트 뼈대 구성: `backend/` uv 프로젝트(패키지 `buycycle`, core/services/jobs/ui 골격), `TRADING_MODE` 설정 클래스와 테스트, ruff·mypy·pytest 설정, 통합 검사 명령 `uv run poe check` 추가(D-035∼D-037). 빈 `backend/src/api/`, `backend/src/models/` 삭제, `.gitignore`에 도구 캐시 추가, `.claude/rules/backend.md` 작성
 - 한 종목 매수 세로 조각 구현(D-038∼D-040): KIS 모의투자 클라이언트(현재가, 시장가 매수, 일별 체결 조회, 토큰 DB 캐시), 가짜 증권사, 주문·토큰 테이블과 Alembic 첫 마이그레이션, 매수 서비스(시간 창, 중복 요청 방지, 주문 전 DB 백업), Streamlit 화면. requests, SQLAlchemy, Alembic, Streamlit, tzdata 추가. `.env.example`, `uv run poe ui`/`migrate` 작업, `.gitignore`와 Claude 읽기 금지에 `data/*.db` 추가
+- 1.5단계 남은 항목: KRX 휴장일 판단(`holidays` 추가, D-041), 미체결 취소와 취소 수량 재주문, 텔레그램·파일 알림과 주문 직전 알림(D-042), 잔고·주문가능금액·당일 주문 목록 조회와 페이지 처리
+- 2∼8단계 구현(D-043∼D-045): 매수 계획 계산(`build_plan`)과 목표 비중 CSV·DB(이력 포함), 계획·직전·체결 알림 메시지, 실행·주문·이월 장부 테이블과 주문 실행 엔진(정지, 부분 체결 재주문, 상태 불명 확인, 금액 상한, 이월), 임의 매수와 예약·취소, 작업 명령 `buycycle`(notify-plan, run, buy, cancel, stop, resolve, status 등)과 Windows 작업 스케줄러 등록 스크립트, Streamlit 대시보드(현황, 목표 비중, 임의 매수, 이력, 단일 종목 시험 주문). `docs/operations.md` 추가
+- 모의 계좌 정리용 전량 매도 명령 `buycycle sell-all`(모의 전용, 목록 확인 후 확인 문자열로 실행, D-047)과 연결 확인 명령 `buycycle check` 추가
+- 목표 비중 정리 명령 `buycycle rebalance`(차이분만 매매가 기본, `--all`은 전량 매도 후 재매수, 장외 요청은 다음 장 예약, D-048). 중간에 만든 `reset-paper`와 1회 예약 스크립트는 이 명령으로 대체해 삭제. PowerShell 스크립트를 BOM 포함 UTF-8로 저장
