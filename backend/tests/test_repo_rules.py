@@ -58,3 +58,11 @@ def test_decision_check_catches_rewrite_and_reorder() -> None:
         "D-002가 바뀌었다. 고치지 말고 새 항목을 추가해 참조한다"
     ]
     assert decision_violations(base, reordered)[0].startswith("번호가")
+
+
+def test_powershell_scripts_are_utf8_with_bom() -> None:
+    scripts = git("ls-files", "--", "*.ps1").split()
+    missing = [s for s in scripts if not (REPO / s).read_bytes().startswith(BOM)]
+    assert missing == [], (
+        f"BOM 포함 UTF-8로 저장해야 Windows PowerShell 5.1에서 한글이 깨지지 않는다: {missing}"
+    )
