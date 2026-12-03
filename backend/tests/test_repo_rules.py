@@ -1,11 +1,14 @@
+import io
 import re
 import subprocess
+import tokenize
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[2]
 DECISIONS = "docs/decisions.md"
 BOM = b"\xef\xbb\xbf"
 DECISION_HEADING = re.compile(r"^## D-(\d{3})\. ", re.MULTILINE)
+BANNED_COMMENT = re.compile(r"추후|나중에|단순화|현재는|임시로")
 
 
 def git(*args: str) -> str:
@@ -66,3 +69,30 @@ def test_powershell_scripts_are_utf8_with_bom() -> None:
     assert missing == [], (
         f"BOM 포함 UTF-8로 저장해야 Windows PowerShell 5.1에서 한글이 깨지지 않는다: {missing}"
     )
+
+
+def banned_comments(source: str) -> list[str]:
+    tokens = tokenize.generate_tokens(io.StringIO(source).readline)
+    return [
+        f"{tok.start[0]}: {tok.string}"
+        for tok in tokens
+        if tok.type == tokenize.COMMENT and BANNED_COMMENT.search(tok.string)
+    ]
+
+
+def test_comments_do_not_describe_limits_or_future_work() -> None:
+    found = {
+        str(path.relative_to(REPO)): hits
+        for folder in ("src", "tests")
+        for path in (REPO / "backend" / folder).rglob("*.py")
+        if (hits := banned_comments(path.read_text(encoding="utf-8")))
+    }
+    assert found == {}, (
+        "구현의 한계나 이후 작업은 주석이 아니라 docs/plan.md나 docs/decisions.md에 쓴다 "
+        f"(.claude/rules/coding-style.md): {found}"
+    )
+
+
+def test_banned_comment_check_ignores_strings() -> None:
+    source = 'x = "추후"  # 추후 개선\ny = 1  # 외부 API 제약\n'
+    assert banned_comments(source) == ["1: # 추후 개선"]
