@@ -13,7 +13,7 @@ Python, SQLite + SQLAlchemy, Streamlit, OS 스케줄러. uv, pytest, ruff, pydan
 
 ## 규칙과 강제 수단
 
-같은 실수를 지적받으면 실수를 고치고 이 표에 규칙을 추가한다. 이미 있는 규칙인데 강제 수단이 없으면 같은 변경에서 검사로 만든다. 검사가 있는 규칙은 `backend/`에서 `uv run poe check`로 확인하며, CI(`.github/workflows/check.yml`)도 같은 명령을 실행한다.
+같은 실수를 지적받으면 실수를 고치고 이 표에 규칙을 추가한다. 이미 있는 규칙인데 강제 수단이 없으면 같은 변경에서 검사로 만든다. 강제 수단은 위에서부터 가능한 것을 고른다: 구조(잘못된 방법이 아예 없게), mypy 타입, ruff 등 린트 규칙, 테스트. 문서 규칙만 두는 것은 사람의 판단이 필요해 검사로 만들 수 없을 때뿐이다. 검사가 있는 규칙은 `backend/`에서 `uv run poe check`로 확인하며, CI(`.github/workflows/check.yml`)도 같은 명령을 실행한다.
 
 | 규칙 | 강제 수단 |
 |------|-----------|
@@ -21,7 +21,10 @@ Python, SQLite + SQLAlchemy, Streamlit, OS 스케줄러. uv, pytest, ruff, pydan
 | `docs/decisions.md`의 기존 항목은 고치지 않고, 번호는 D-001부터 1씩 증가 | `backend/tests/test_repo_rules.py::test_decisions_are_append_only` |
 | `.ps1`은 BOM 포함 UTF-8로 저장 | `backend/tests/test_repo_rules.py::test_powershell_scripts_are_utf8_with_bom` |
 | 린트, 포맷, mypy strict, 테스트 통과 | `uv run poe check`, CI |
-| 계층 import 방향 (`.claude/rules/backend.md`) | 규칙만. 위반 사례 없음 |
-| 주석 규칙 (`.claude/rules/coding-style.md`) | 규칙만. 판단 사항 |
+| 계층 import 방향: `ui`/`jobs` → `services` → `core`, `ui`/`jobs`의 `core` 직접 import 금지, `core/rebalance`의 `config` import 금지 | import-linter 계약 (`backend/pyproject.toml`의 `[tool.importlinter]`, `uv run poe imports`) |
+| `TODO`·`FIXME`·`XXX`·`HACK` 주석, 주석 처리한 코드 금지 | ruff `FIX`, `ERA` |
+| `# type: ignore`는 오류 코드를 지정 | ruff `PGH003`, mypy strict(쓸모없는 ignore) |
+| 구현의 한계나 이후 작업을 말하는 주석(추후, 나중에, 단순화, 현재는, 임시로) 금지 | `backend/tests/test_repo_rules.py::test_comments_do_not_describe_limits_or_future_work` |
+| 코드가 하는 일을 반복하는 주석 금지, `type: ignore`의 이유 주석 (`.claude/rules/coding-style.md`, `backend.md`) | 규칙만. 판단 사항 |
 | 구현은 명시적 요청 시에만 | 규칙만. 판단 사항 |
 | `docs/log.md`는 기능 단위로 기록 | 규칙만. 판단 사항 |
