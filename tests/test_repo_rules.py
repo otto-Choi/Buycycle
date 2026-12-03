@@ -4,7 +4,7 @@ import subprocess
 import tokenize
 from pathlib import Path
 
-REPO = Path(__file__).resolve().parents[2]
+REPO = Path(__file__).resolve().parents[1]
 DECISIONS = "docs/decisions.md"
 BOM = b"\xef\xbb\xbf"
 DECISION_HEADING = re.compile(r"^## D-(\d{3})\. ", re.MULTILINE)
@@ -84,7 +84,7 @@ def test_comments_do_not_describe_limits_or_future_work() -> None:
     found = {
         str(path.relative_to(REPO)): hits
         for folder in ("src", "tests")
-        for path in (REPO / "backend" / folder).rglob("*.py")
+        for path in (REPO / folder).rglob("*.py")
         if (hits := banned_comments(path.read_text(encoding="utf-8")))
     }
     assert found == {}, (

@@ -52,3 +52,4 @@
 - 반복된 실수를 검사로 강제(D-049): `docs/decisions.md` 추가 전용·번호 순서와 `.ps1` BOM 검사(`backend/tests/test_repo_rules.py`), GitHub Actions에서 `uv run poe check` 실행, `CLAUDE.md`에 규칙과 강제 수단 표 추가
 - 문서 규칙을 검사로 전환(D-050): import-linter 계약(`uv run poe imports`, `poe check`에 포함), ruff `FIX`·`ERA`·`PGH` 규칙, 한계·이후 작업 주석 문구 금지 테스트. `CLAUDE.md` 규칙 표 갱신
 - 구현 코드 전부 삭제(D-051): `backend/src/buycycle/` 구현과 테스트, `alembic.ini`, `scripts/register-tasks.ps1`, 런타임 의존성 제거. 검사 도구와 문서는 유지, import 계약용 빈 계층 패키지만 남김
+- 구조 변경(D-052): `backend/`의 uv 프로젝트를 저장소 최상단으로 이동(`src/`, `tests/`, `pyproject.toml`), env 파일을 `config/`로 이동하고 읽기 금지 목록에 추가, CI·검사 테스트·문서 경로 갱신

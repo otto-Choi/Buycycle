@@ -49,30 +49,30 @@
 ### 0단계: 준비 (완료)
 - KIS API 참고 코드를 `docs/reference/`에 배치, `.gitignore`에 추가.
 - ISA 계좌 API 주문 지원 여부 확인 완료.
-- 모의투자 앱키 발급, `.env.example` 작성은 해당 단계에서 진행한다.
+- 모의투자 앱키 발급, `config/.env.example` 작성은 해당 단계에서 진행한다.
 
 ### 1단계: 프로젝트 뼈대
 설계와 구현의 기반이 되는 부분이라 가장 먼저 구성한다.
 - 확정: Python, SQLite + SQLAlchemy, Streamlit, OS 스케줄러, uv, pytest, ruff, pydantic-settings (D-015)
 - HTTP 클라이언트: requests. 참고 코드(`docs/reference/`)가 쓰는 라이브러리를 확인해 확정한다 (D-019).
-- 설정: `TRADING_MODE`(기본 `paper`). 키는 모의와 실전을 다른 `.env` 파일로 나누고 실전 파일은 9단계 전까지 만들지 않는다. 두 파일을 Claude 읽기 금지 목록에 둔다 (D-028).
-- 모듈 구조 (D-016). `backend/` 하나의 uv 프로젝트로 두고 패키지 이름은 `buycycle`이다.
+- 설정: `TRADING_MODE`(기본 `paper`). 키는 모의와 실전을 `config/` 폴더의 다른 `.env` 파일로 나누고(D-052) 실전 파일은 9단계 전까지 만들지 않는다. 두 파일을 Claude 읽기 금지 목록에 둔다 (D-028).
+- 모듈 구조 (D-016). 저장소 최상단을 하나의 uv 프로젝트로 두고(D-052) 패키지 이름은 `buycycle`이다.
 
 | 경로 | 역할 | 의존 가능 대상 |
 |---|---|---|
-| `backend/src/buycycle/config.py` | pydantic-settings 설정 | 없음 |
-| `backend/src/buycycle/core/broker/` | KIS API 클라이언트 | config |
-| `backend/src/buycycle/core/rebalance/` | 매수 계획 계산(순수 함수) | 없음 |
-| `backend/src/buycycle/core/notify/` | 텔레그램 알림 | config |
-| `backend/src/buycycle/core/db/` | SQLAlchemy 모델과 저장소 | config |
-| `backend/src/buycycle/services/` | 화면과 작업 명령이 부르는 유일한 진입점 | core, config |
-| `backend/src/buycycle/jobs/` | `run_monthly` 등 작업 명령 | services |
-| `backend/src/buycycle/ui/` | Streamlit 화면 | services |
+| `src/buycycle/config.py` | pydantic-settings 설정 | 없음 |
+| `src/buycycle/core/broker/` | KIS API 클라이언트 | config |
+| `src/buycycle/core/rebalance/` | 매수 계획 계산(순수 함수) | 없음 |
+| `src/buycycle/core/notify/` | 텔레그램 알림 | config |
+| `src/buycycle/core/db/` | SQLAlchemy 모델과 저장소 | config |
+| `src/buycycle/services/` | 화면과 작업 명령이 부르는 유일한 진입점 | core, config |
+| `src/buycycle/jobs/` | `run_monthly` 등 작업 명령 | services |
+| `src/buycycle/ui/` | Streamlit 화면 | services |
 
 - 의존 방향은 `ui`, `jobs` → `services` → `core` 한쪽으로만 흐른다. `core`는 `services`, `ui`, `jobs`를 import하지 않고, `ui`는 `core`를 직접 부르지 않는다.
 - 서비스 함수는 Streamlit 객체가 아닌 Python 기본 타입이나 데이터 클래스를 주고받는다. 나중에 FastAPI를 붙일 때 그대로 응답 모델로 쓸 수 있게 하기 위해서다.
-- 산출: `backend/pyproject.toml`과 `uv.lock`, 설정 테스트가 통과하는 pytest, ruff와 mypy 설정, 위 디렉터리 골격, 설정 클래스(`TRADING_MODE`만). DB 모델과 Streamlit 화면은 쓰는 단계에서 만든다 (D-020).
-- 통합 검사 명령: `backend/`에서 `uv run poe check`. 린트, 포맷 확인, 타입 검사(mypy strict), 테스트를 순서대로 모두 실행하고 하나라도 실패하면 실패로 끝난다 (D-035, D-036).
+- 산출: `pyproject.toml`과 `uv.lock`, 설정 테스트가 통과하는 pytest, ruff와 mypy 설정, 위 디렉터리 골격, 설정 클래스(`TRADING_MODE`만). DB 모델과 Streamlit 화면은 쓰는 단계에서 만든다 (D-020).
+- 통합 검사 명령: 저장소 최상단에서 `uv run poe check`. 린트, 포맷 확인, 타입 검사(mypy strict), 테스트를 순서대로 모두 실행하고 하나라도 실패하면 실패로 끝난다 (D-035, D-036).
 - 의존성은 쓰는 단계에서 추가한다. SQLAlchemy와 Alembic 초기 설정은 첫 테이블을 만드는 4단계(토큰 캐시)에서, requests는 4단계에서, Streamlit은 8단계에서 추가한다 (D-037).
 - `backend/src/api/`, `backend/src/models/`의 빈 디렉터리는 위 구조로 대체했다.
 - `.claude/rules/backend.md`에 의존 방향과 검사 명령 규칙을 둔다.
@@ -85,7 +85,7 @@
 - 추가(D-041, D-042): 휴장일 판단, 미체결 취소와 취소 수량 재주문 버튼, 주문 직전·결과 알림. 8단계 화면의 "단일 종목 시험 주문" 탭으로 남긴다.
 
 ### 2단계: 매수 계획 계산 (네트워크 없음)
-`backend/src/buycycle/core/rebalance/plan.py`의 순수 함수 `build_plan(targets, holdings, prices, cash)`. 아래 알고리즘을 그대로 코드화한다.
+`src/buycycle/core/rebalance/plan.py`의 순수 함수 `build_plan(targets, holdings, prices, cash)`. 아래 알고리즘을 그대로 코드화한다.
 
 입력: 목표비중 w_i(만분율 정수), 현재 보유금액 v_i, 주당가격 p_i, 투입 현금 C (금액은 모두 원 단위 정수)
 
@@ -110,12 +110,12 @@
 - 하드코딩 시세와 보유 데이터로 계획을 출력하는 간단한 CLI.
 
 ### 3단계: 텔레그램 알림
-- `backend/src/buycycle/core/notify/`에 `Notifier` 인터페이스와 `TelegramNotifier`. 후에 다른 채널을 추가할 수 있게 분리한다.
+- `src/buycycle/core/notify/`에 `Notifier` 인터페이스와 `TelegramNotifier`. 후에 다른 채널을 추가할 수 있게 분리한다.
 - 메시지 3종: ① 매수 계획(종목별 예상 매수금액, 현재/목표/예상 비중, 목표 밖 보유, 연속 미매수 종목) ② 매수 직전 알림(재계산으로 달라진 수량 표시) ③ 체결 알림(미체결 수량 표시).
 - 2단계 CLI의 계획을 텔레그램으로 전송해 확인한다.
 
 ### 4단계: KIS 읽기 전용 연동 (모의)
-- `backend/src/buycycle/core/broker/kis.py`: 토큰 발급/캐시/갱신, 잔고 조회, 현재가 조회. 참고 코드는 `docs/reference/`.
+- `src/buycycle/core/broker/kis.py`: 토큰 발급/캐시/갱신, 잔고 조회, 현재가 조회. 참고 코드는 `docs/reference/`.
 - 토큰은 DB에 모드별로 캐시하고, 만료 1시간 전이면 재발급, 인증 오류 시 1회만 재발급 후 재시도한다 (D-028). 토큰 테이블은 이 단계에서 만든다.
 - 보유 정보의 원본은 증권사 잔고 조회 결과다 (D-022).
 - 하드코딩 데이터를 실제 모의계좌의 잔고와 시세로 교체해 계획을 산출한다.
@@ -150,7 +150,7 @@
 - ISA 연간 납입한도 검사는 하지 않는다. 사용자가 직접 관리한다 (D-021).
 
 ### 7단계: 작업 명령과 OS 스케줄러
-- `backend/src/buycycle/jobs/`에 `run_monthly` 명령을 만든다. 짧게 끝나는 프로세스로, 화면과 별개로 실행되며 5단계의 주문 실행 서비스를 호출한다.
+- `src/buycycle/jobs/`에 `run_monthly` 명령을 만든다. 짧게 끝나는 프로세스로, 화면과 별개로 실행되며 5단계의 주문 실행 서비스를 호출한다.
 - OS 스케줄러(Windows 작업 스케줄러, cron, systemd 중 환경에 맞는 것)에 등록하는 방법을 문서화한다.
 - 따라잡기 (D-027): 첫 영업일 이후 이번 달 `auto` 실행이 끝나지 않았으면(D-023) 실행한다. 기한은 그 달 말일까지이고, 미실행이면 하루 한 번 알림을 보낸다. PC가 꺼져 있던 경우를 대비해 부팅/로그인 시와 하루 한 번(장중 시각) 실행하도록 등록한다. 전 영업일 저녁 계획 알림용 실행도 등록한다.
 - 주문은 장중(9시 30분부터 15시)에만 낸다. 휴장일은 KIS 휴장일 조회로 판단하고, 조회가 실패한 날에는 실행하지 않는다. 날짜 판단은 한국 시간 기준이다.
@@ -158,7 +158,7 @@
 - 프로그램이 한 번도 돌지 않은 달은 따로 감시하지 않는다. 체결 알림이 오지 않으면 사용자가 확인한다 (D-029).
 
 ### 8단계: Streamlit 대시보드
-- `backend/src/buycycle/ui/`: 목표 비중 편집(DB 원본, 다음 실행부터 반영), 현재 vs 목표 비중, 다음 매수 계획, 임의 매수 요청과 예약 취소, 이력, 이번 실행 정지 버튼, 주문 후 실패 실행의 확인 처리.
+- `src/buycycle/ui/`: 목표 비중 편집(DB 원본, 다음 실행부터 반영), 현재 vs 목표 비중, 다음 매수 계획, 임의 매수 요청과 예약 취소, 이력, 이번 실행 정지 버튼, 주문 후 실패 실행의 확인 처리.
 - 화면은 서비스 함수만 호출한다. 앞 단계에서 만든 서비스 함수로 부족한 것만 이 단계에서 추가한다. API 서버는 만들지 않는다.
 - 수동매수도 서비스의 같은 안전장치와 알림을 거친다.
 - 자동매수는 화면 실행 여부와 무관하게 7단계의 작업 명령으로 동작한다.

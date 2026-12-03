@@ -276,3 +276,8 @@
 - 결정: `backend/src/buycycle/`의 구현 코드, 그 테스트, Alembic 설정, 작업 스케줄러 등록 스크립트를 삭제한다. D-038의 한 종목 매수 세로 조각도 포함한다. 문서와 검사 도구(D-049, D-050: CI, ruff, mypy, import-linter, `test_repo_rules.py`)는 남긴다. import-linter 계약이 동작하도록 계층 패키지(`ui`, `jobs`, `services`, `core`, `core/rebalance`)와 `config`는 빈 파일로 둔다. 런타임 의존성과 `buycycle` 명령, `ui`·`migrate` 작업은 뺀다. 병합되지 않은 PR #7(모의 전용 `--month` 옵션)도 쓰지 않는다.
 - 근거: 사용자의 요청. 요청한 범위는 ETF 한 종목의 금액 조회, 수량 계산, 매수 주문, 체결 확인을 화면에서 저장까지 잇는 것(D-038)이었는데, 요청 없이 1.5단계 남은 항목과 2∼8단계, 정리 명령까지 구현되었다.
 - 검토한 대안: D-038 세로 조각 시점으로 되돌리기, 설정 클래스와 검사 도구만 남긴 1단계 뼈대로 되돌리기.
+
+## D-052. uv 프로젝트를 저장소 최상단에 두고 env 파일은 config/에 모은다 (2026-12-04)
+- 결정: `backend/`를 없애고 `pyproject.toml`, `uv.lock`, `.python-version`, `src/`, `tests/`를 저장소 최상단에 둔다. 검사 명령(`uv run poe check`)과 CI도 최상단에서 실행한다. `.env`, `.env.paper`, `.env.live`, `.env.example`은 `config/`에 모으고, `.claude/settings.json`의 읽기 금지 목록에 `config/` 경로를 추가한다. D-016의 `backend/` 위치를 바꾼다.
+- 근거: 사용자의 요청. 프로젝트가 하나뿐이라 `backend/` 단계가 필요 없고, 흩어진 env 파일을 한곳에서 관리한다.
+- 검토한 대안: `backend/` 유지, env 폴더 이름 `env/`, `secrets/`.

@@ -13,10 +13,12 @@
 
 ```
 Buycycle/
-├── backend/                   uv 프로젝트 (패키지 buycycle: core, services, jobs, ui)
+├── pyproject.toml             uv 프로젝트 (패키지 buycycle)
+├── src/buycycle/              코드 (core, services, jobs, ui)
+├── tests/                     테스트
+├── config/                    환경 변수 파일 (.env, .env.paper, .env.live, .env.example)
 ├── data/                      데이터
 ├── input/                     입력 파일 (targets.csv, market-holidays.txt)
-├── scripts/                   작업 스케줄러 등록 스크립트
 ├── output/                    산출물
 ├── docs/                      문서 (작업 로그, 의사결정 기록)
 ├── memory/                    프로젝트 기록 (memory.md가 목차)
@@ -25,7 +27,7 @@ Buycycle/
 
 ## 개발 명령
 
-`backend/`에서 실행한다. [uv](https://docs.astral.sh/uv/)만 설치되어 있으면 된다.
+저장소 최상단에서 실행한다. [uv](https://docs.astral.sh/uv/)만 설치되어 있으면 된다.
 
 | 명령 | 내용 |
 |---|---|

@@ -3,6 +3,8 @@
     "deny": [
       "Read(./.env)",
       "Read(./.env.*)",
+      "Read(./config/.env)",
+      "Read(./config/.env.*)",
       "Read(./data/*.db)",
       "Read(./data/backup/**)"
     ]

@@ -1,6 +1,8 @@
 ---
 paths:
-  - "backend/**"
+  - "src/**"
+  - "tests/**"
+  - "pyproject.toml"
 ---
 
 # 백엔드 규칙
@@ -12,7 +14,7 @@ paths:
 - 서비스 함수는 Streamlit 객체가 아니라 Python 기본 타입이나 데이터 클래스를 주고받는다.
 
 ## 검사
-- 작업을 마치기 전에 `backend/`에서 `uv run poe check`를 실행해 통과시킨다.
+- 작업을 마치기 전에 저장소 최상단에서 `uv run poe check`를 실행해 통과시킨다.
 - 포맷 오류는 `uv run poe format`, 자동 수정 가능한 린트 오류는 `uv run poe fix`로 고친다.
 - mypy는 strict 모드다. `# type: ignore`와 `Any`는 외부 라이브러리 타입이 없을 때만 쓰고 이유를 주석으로 남긴다.
 
