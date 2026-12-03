@@ -33,7 +33,7 @@ TOKEN_PATH = "/oauth2/tokenP"
 PRICE_TR_ID = "FHKST01010100"
 PAPER_BUY_TR_ID = "VTTC0012U"
 PAPER_DAILY_FILLS_TR_ID = "VTTC0081R"
-LIMIT_ORDER = "00"
+MARKET_ORDER = "01"
 
 # KIS 응답 본문은 문자열 필드를 담은 JSON 객체라 구조를 타입으로 고정할 수 없다.
 JsonObject = dict[str, Any]
@@ -81,14 +81,14 @@ class KisPaperClient:
             raise PriceUnavailableError(f"{stock_code}: 현재가를 받지 못했습니다")
         return price
 
-    def buy_limit(self, stock_code: str, quantity: int, price: int) -> OrderAck:
+    def buy_market(self, stock_code: str, quantity: int) -> OrderAck:
         payload = {
             "CANO": self._account.account_no,
             "ACNT_PRDT_CD": self._account.account_product_code,
             "PDNO": stock_code,
-            "ORD_DVSN": LIMIT_ORDER,
+            "ORD_DVSN": MARKET_ORDER,
             "ORD_QTY": str(quantity),
-            "ORD_UNPR": str(price),
+            "ORD_UNPR": "0",
             "EXCG_ID_DVSN_CD": "KRX",
             "SLL_TYPE": "",
             "CNDT_PRIC": "",

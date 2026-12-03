@@ -45,7 +45,7 @@ class BuyOrderRecord:
     mode: str
     stock_code: str
     requested_amount: int
-    limit_price: int
+    quoted_price: int
     quantity: int
     order_no: str | None
     status: str
@@ -63,7 +63,7 @@ def _record(row: BuyOrderRow) -> BuyOrderRecord:
         mode=row.mode,
         stock_code=row.stock_code,
         requested_amount=row.requested_amount,
-        limit_price=row.limit_price,
+        quoted_price=row.quoted_price,
         quantity=row.quantity,
         order_no=row.order_no,
         status=row.status,
@@ -86,7 +86,7 @@ class BuyOrderRepository:
         mode: str,
         stock_code: str,
         requested_amount: int,
-        limit_price: int,
+        quoted_price: int,
         quantity: int,
         status: str,
         now: datetime,
@@ -97,7 +97,7 @@ class BuyOrderRepository:
                 mode=mode,
                 stock_code=stock_code,
                 requested_amount=requested_amount,
-                limit_price=limit_price,
+                quoted_price=quoted_price,
                 quantity=quantity,
                 order_no=None,
                 status=status,

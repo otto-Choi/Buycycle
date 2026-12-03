@@ -132,41 +132,41 @@ def test_network_error_on_price_is_broker_error() -> None:
 
 
 @responses.activate
-def test_buy_limit_sends_paper_limit_order() -> None:
+def test_buy_market_sends_paper_market_order() -> None:
     responses.post(
         PAPER_BASE_URL + ORDER_PATH,
         json={"rt_cd": "0", "msg_cd": "APBK0013", "output": {"ODNO": "0000117057"}},
     )
 
-    ack = make_client(MemoryTokenStore(valid_token())).buy_limit("069500", 2, 35_000)
+    ack = make_client(MemoryTokenStore(valid_token())).buy_market("069500", 2)
 
     assert ack.order_no == "0000117057"
     request = responses.calls[0].request
     assert request.headers["tr_id"] == "VTTC0012U"
     assert request.body is not None
     body = json.loads(request.body)
-    assert body["ORD_DVSN"] == "00"
-    assert (body["PDNO"], body["ORD_QTY"], body["ORD_UNPR"]) == ("069500", "2", "35000")
+    assert (body["ORD_DVSN"], body["ORD_UNPR"]) == ("01", "0")
+    assert (body["PDNO"], body["ORD_QTY"]) == ("069500", "2")
     assert (body["CANO"], body["ACNT_PRDT_CD"]) == ("12345678", "01")
 
 
 @responses.activate
-def test_buy_limit_rejection() -> None:
+def test_buy_market_rejection() -> None:
     responses.post(
         PAPER_BASE_URL + ORDER_PATH,
         json={"rt_cd": "1", "msg_cd": "APBK0919", "msg1": "주문가능금액을 초과 했습니다"},
     )
 
     with pytest.raises(OrderRejectedError, match="주문가능금액"):
-        make_client(MemoryTokenStore(valid_token())).buy_limit("069500", 2, 35_000)
+        make_client(MemoryTokenStore(valid_token())).buy_market("069500", 2)
 
 
 @responses.activate
-def test_buy_limit_timeout_is_unknown_status() -> None:
+def test_buy_market_timeout_is_unknown_status() -> None:
     responses.post(PAPER_BASE_URL + ORDER_PATH, body=requests.Timeout("slow"))
 
     with pytest.raises(OrderStatusUnknownError):
-        make_client(MemoryTokenStore(valid_token())).buy_limit("069500", 2, 35_000)
+        make_client(MemoryTokenStore(valid_token())).buy_market("069500", 2)
 
 
 @responses.activate

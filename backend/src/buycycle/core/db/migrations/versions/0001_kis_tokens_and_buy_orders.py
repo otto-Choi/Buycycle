@@ -24,7 +24,7 @@ def upgrade() -> None:
         sa.Column("mode", sa.String(length=8), nullable=False),
         sa.Column("stock_code", sa.String(length=12), nullable=False),
         sa.Column("requested_amount", sa.Integer(), nullable=False),
-        sa.Column("limit_price", sa.Integer(), nullable=False),
+        sa.Column("quoted_price", sa.Integer(), nullable=False),
         sa.Column("quantity", sa.Integer(), nullable=False),
         sa.Column("order_no", sa.String(length=20), nullable=True),
         sa.Column("status", sa.String(length=16), nullable=False),

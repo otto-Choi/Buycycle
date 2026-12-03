@@ -42,4 +42,4 @@
 - 빈 `frontend/`와 `.claude/rules/frontend.md` 삭제(D-020)
 - 핵심 기능 13개의 완료 기준 문서 `docs/acceptance.md` 작성, 초안의 가정을 인터뷰로 확정해 D-031∼D-034 추가
 - 1단계 프로젝트 뼈대 구성: `backend/` uv 프로젝트(패키지 `buycycle`, core/services/jobs/ui 골격), `TRADING_MODE` 설정 클래스와 테스트, ruff·mypy·pytest 설정, 통합 검사 명령 `uv run poe check` 추가(D-035∼D-037). 빈 `backend/src/api/`, `backend/src/models/` 삭제, `.gitignore`에 도구 캐시 추가, `.claude/rules/backend.md` 작성
-- 한 종목 매수 세로 조각 구현(D-038∼D-040): KIS 모의투자 클라이언트(현재가, 지정가 매수, 일별 체결 조회, 토큰 DB 캐시), 가짜 증권사, 주문·토큰 테이블과 Alembic 첫 마이그레이션, 매수 서비스(시간 창, 중복 요청 방지, 주문 전 DB 백업), Streamlit 화면. requests, SQLAlchemy, Alembic, Streamlit, tzdata 추가. `.env.example`, `uv run poe ui`/`migrate` 작업, `.gitignore`와 Claude 읽기 금지에 `data/*.db` 추가
+- 한 종목 매수 세로 조각 구현(D-038∼D-040): KIS 모의투자 클라이언트(현재가, 시장가 매수, 일별 체결 조회, 토큰 DB 캐시), 가짜 증권사, 주문·토큰 테이블과 Alembic 첫 마이그레이션, 매수 서비스(시간 창, 중복 요청 방지, 주문 전 DB 백업), Streamlit 화면. requests, SQLAlchemy, Alembic, Streamlit, tzdata 추가. `.env.example`, `uv run poe ui`/`migrate` 작업, `.gitignore`와 Claude 읽기 금지에 `data/*.db` 추가

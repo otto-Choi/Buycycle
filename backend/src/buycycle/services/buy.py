@@ -60,7 +60,7 @@ class BuyOrderView:
     mode: str
     stock_code: str
     requested_amount: int
-    limit_price: int
+    quoted_price: int
     quantity: int
     order_no: str | None
     status: str
@@ -79,7 +79,7 @@ def _view(record: BuyOrderRecord) -> BuyOrderView:
         mode=record.mode,
         stock_code=record.stock_code,
         requested_amount=record.requested_amount,
-        limit_price=record.limit_price,
+        quoted_price=record.quoted_price,
         quantity=record.quantity,
         order_no=record.order_no,
         status=status.value,
@@ -99,6 +99,15 @@ def _status_from_fill(fill: OrderFill) -> OrderStatus:
     if fill.rejected_quantity > 0:
         return OrderStatus.REJECTED
     return OrderStatus.SUBMITTED
+
+
+def _fill_message(fill: OrderFill, requested_amount: int) -> str:
+    notes = []
+    if fill.remaining_quantity:
+        notes.append(f"미체결 {fill.remaining_quantity}주")
+    if fill.filled_amount > requested_amount:
+        notes.append(f"입력 금액보다 {fill.filled_amount - requested_amount:,}원 많이 체결")
+    return ", ".join(notes)
 
 
 def _now_kst() -> datetime:
@@ -153,13 +162,13 @@ class BuyService:
             mode=self.mode,
             stock_code=quote.stock_code,
             requested_amount=amount,
-            limit_price=quote.price,
+            quoted_price=quote.price,
             quantity=quote.quantity,
             status=OrderStatus.ORDERING,
             now=now,
         )
         try:
-            ack = self._broker.buy_limit(quote.stock_code, quote.quantity, quote.price)
+            ack = self._broker.buy_market(quote.stock_code, quote.quantity)
         except OrderRejectedError as error:
             record = self._orders.update(
                 record.id, now=self._now(), status=OrderStatus.REJECTED, message=str(error)
@@ -198,7 +207,7 @@ class BuyService:
             status=_status_from_fill(fill),
             filled_quantity=fill.filled_quantity,
             filled_amount=fill.filled_amount,
-            message=f"미체결 {fill.remaining_quantity}주" if fill.remaining_quantity else "",
+            message=_fill_message(fill, record.requested_amount),
         )
         return _view(record)
 

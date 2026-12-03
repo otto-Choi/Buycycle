@@ -24,7 +24,7 @@ class BuyOrderRow(Base):
     mode: Mapped[str] = mapped_column(String(8))
     stock_code: Mapped[str] = mapped_column(String(12))
     requested_amount: Mapped[int] = mapped_column(Integer)
-    limit_price: Mapped[int] = mapped_column(Integer)
+    quoted_price: Mapped[int] = mapped_column(Integer)
     quantity: Mapped[int] = mapped_column(Integer)
     order_no: Mapped[str | None] = mapped_column(String(20))
     status: Mapped[str] = mapped_column(String(16))

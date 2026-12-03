@@ -52,7 +52,10 @@ def render_order_step(service: BuyService) -> None:
     columns[1].metric("매수 수량", f"{quote.quantity:,}주")
     columns[2].metric("예상 주문 금액", f"{quote.estimated_cost:,}원")
     columns[3].metric("남는 금액", f"{quote.leftover:,}원")
-    st.caption("주문 직전에 시세를 다시 조회해 수량을 다시 계산하고, 그 가격의 지정가로 냅니다.")
+    st.caption(
+        "주문 직전에 시세를 다시 조회해 수량을 다시 계산하고 시장가로 냅니다. "
+        "체결가가 조회가보다 높으면 입력 금액을 조금 넘을 수 있습니다."
+    )
     if st.button(f"{quote.stock_code} 매수 주문", type="primary", disabled=quote.quantity < 1):
         try:
             order = service.place_buy(
@@ -64,7 +67,7 @@ def render_order_step(service: BuyService) -> None:
         st.session_state.pop("quote", None)
         st.success(
             f"주문 {order.id}번: {order.status_label} "
-            f"({order.quantity}주 x {order.limit_price:,}원)"
+            f"({order.quantity}주, 시장가, 조회가 {order.quoted_price:,}원)"
         )
 
 
@@ -93,7 +96,7 @@ def _row(order: BuyOrderView) -> dict[str, object]:
         "모드": MODE_LABELS.get(order.mode, order.mode),
         "종목": order.stock_code,
         "입력 금액": order.requested_amount,
-        "지정가": order.limit_price,
+        "조회가": order.quoted_price,
         "주문 수량": order.quantity,
         "주문번호": order.order_no or "",
         "상태": order.status_label,

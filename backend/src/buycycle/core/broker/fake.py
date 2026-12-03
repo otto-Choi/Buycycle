@@ -9,6 +9,7 @@ class FakeBroker:
     prices: dict[str, int] = field(default_factory=dict)
     default_price: int = 10_000
     fill_ratio_percent: int = 100
+    slippage: int = 0
     orders: dict[str, tuple[str, int, int]] = field(default_factory=dict)
 
     def get_price(self, stock_code: str) -> int:
@@ -17,9 +18,10 @@ class FakeBroker:
             raise PriceUnavailableError(f"{stock_code}: 현재가를 받지 못했습니다")
         return price
 
-    def buy_limit(self, stock_code: str, quantity: int, price: int) -> OrderAck:
+    def buy_market(self, stock_code: str, quantity: int) -> OrderAck:
         order_no = f"{len(self.orders) + 1:010d}"
-        self.orders[order_no] = (stock_code, quantity, price)
+        fill_price = self.get_price(stock_code) + self.slippage
+        self.orders[order_no] = (stock_code, quantity, fill_price)
         return OrderAck(order_no=order_no)
 
     def get_fill(self, order_no: str, order_date: date) -> OrderFill | None:

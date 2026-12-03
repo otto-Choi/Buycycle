@@ -28,12 +28,12 @@ class RecordingBackup:
 
 
 class RejectingBroker(FakeBroker):
-    def buy_limit(self, stock_code: str, quantity: int, price: int) -> OrderAck:
+    def buy_market(self, stock_code: str, quantity: int) -> OrderAck:
         raise OrderRejectedError("[APBK0919] 주문가능금액을 초과 했습니다")
 
 
 class SilentBroker(FakeBroker):
-    def buy_limit(self, stock_code: str, quantity: int, price: int) -> OrderAck:
+    def buy_market(self, stock_code: str, quantity: int) -> OrderAck:
         raise OrderStatusUnknownError("응답 없음")
 
 
@@ -77,7 +77,7 @@ def test_place_buy_saves_submitted_order(sessions: sessionmaker[Session]) -> Non
     order = service.place_buy("069500", 100_000, "key-1")
 
     assert order.status == "submitted"
-    assert (order.quantity, order.limit_price, order.order_no) == (2, 35_000, "0000000001")
+    assert (order.quantity, order.quoted_price, order.order_no) == (2, 35_000, "0000000001")
     assert order.mode == "paper"
     assert backup.calls == [MARKET_OPEN]
     assert service.list_orders() == [order]
@@ -159,3 +159,13 @@ def test_backup_copies_database(database_path: Path, tmp_path: Path) -> None:
 
     assert target.name == "buycycle-20261203.db"
     assert target.stat().st_size > 0
+
+
+def test_fill_above_requested_amount_is_noted(sessions: sessionmaker[Session]) -> None:
+    service = make_service(sessions, FakeBroker(prices={"069500": 35_000}, slippage=20_000))
+    order = service.place_buy("069500", 100_000, "key")
+
+    updated = service.refresh_fill(order.id)
+
+    assert updated.filled_amount == 110_000
+    assert updated.message == "입력 금액보다 10,000원 많이 체결"
