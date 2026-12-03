@@ -286,3 +286,8 @@
 - 결정: ruff, mypy, pytest, import-linter 캐시를 `.cache/` 아래로 모은다(`pyproject.toml` 설정, import-linter는 `--cache-dir`). `.python-version`은 지우고 `requires-python = ">=3.13,<3.14"`로 같은 버전을 고정한다. `pyproject.toml`, `uv.lock`, `.venv/`는 uv가 프로젝트 최상단에서 찾으므로 그대로 둔다. D-052에 이어지는 정리다.
 - 근거: 사용자의 요청. `backend/`가 사라지면서 도구 캐시 폴더 4개와 버전 파일이 최상단에 흩어졌다.
 - 검토한 대안: `.venv/`를 옮기기(`UV_PROJECT_ENVIRONMENT` 환경 변수를 매번 설정해야 함), `.python-version` 유지(파일 하나가 더 남음).
+
+## D-054. input/은 config/로, output/은 data/logs/로 합친다 (2026-12-04)
+- 결정: 사용자가 적는 입력 파일(`targets.csv`, `market-holidays.txt`와 예시 파일)은 `config/`에, 프로그램이 만드는 로그와 실행 결과는 `data/logs/`에 둔다. `input/`, `output/` 폴더는 없앤다. `.gitignore`는 `config/`에서 예시 파일만, `data/`에서 `.gitkeep`만 추적한다. D-029의 `output/` 위치를 바꾼다.
+- 근거: 사용자의 선택. 사용자가 고치는 파일과 프로그램이 쓰는 파일로 나누면 최상단 폴더가 둘로 줄어든다.
+- 검토한 대안: 둘 다 `data/` 아래 하위 폴더로, 둘 다 `config/` 아래 하위 폴더로.

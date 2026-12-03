@@ -12,6 +12,11 @@ Thumbs.db
 .env.*
 !.env.example
 
+# 개인 설정과 입력: 예시 파일만 추적
+config/*
+!config/.env.example
+!config/*.example.*
+
 # Node
 node_modules/
 dist/
@@ -24,9 +29,9 @@ __pycache__/
 venv/
 .cache/
 
-# 로컬 DB와 백업 (접근 토큰 포함)
-data/*.db
-data/backup/
+# 로컬 DB, 백업, 로그, 실행 결과 (접근 토큰 포함)
+data/*
+!data/.gitkeep
 
 # Logs
 *.log
@@ -35,13 +40,3 @@ data/backup/
 # 증권사 배포 참고 코드
 docs/reference/
 
-# 실행 중 생성 파일
-data/run.lock
-output/runs/
-
-# 개인 입력과 실행 결과
-input/*
-!input/.gitkeep
-!input/*.example.*
-output/*
-!output/.gitkeep

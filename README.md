@@ -17,10 +17,8 @@ Buycycle/
 ├── pyproject.toml, uv.lock    uv 프로젝트 설정과 잠금 (패키지 buycycle, Python 3.13)
 ├── src/buycycle/              코드 (core, services, jobs, ui)
 ├── tests/                     테스트
-├── config/                    환경 변수 파일 (.env, .env.paper, .env.live, .env.example)
-├── data/                      DB와 백업
-├── input/                     입력 파일 (targets.csv, market-holidays.txt)
-├── output/                    산출물과 로그
+├── config/                    환경 변수(.env, .env.paper, .env.live)와 입력 파일(targets.csv, market-holidays.txt)
+├── data/                      DB, 백업, 로그(logs/)
 ├── docs/                      문서 (계획, 작업 로그, 의사결정 기록)
 ├── memory/                    프로젝트 기록 (memory.md가 목차)
 ├── .claude/, .github/         Claude Code 설정, CI

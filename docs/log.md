@@ -54,3 +54,4 @@
 - 구현 코드 전부 삭제(D-051): `backend/src/buycycle/` 구현과 테스트, `alembic.ini`, `scripts/register-tasks.ps1`, 런타임 의존성 제거. 검사 도구와 문서는 유지, import 계약용 빈 계층 패키지만 남김
 - 구조 변경(D-052): `backend/`의 uv 프로젝트를 저장소 최상단으로 이동(`src/`, `tests/`, `pyproject.toml`), env 파일을 `config/`로 이동하고 읽기 금지 목록에 추가, CI·검사 테스트·문서 경로 갱신
 - 최상단 정리(D-053): 도구 캐시를 `.cache/`로 모으고 `.python-version`을 `requires-python`으로 대체, README 구조도 갱신
+- 폴더 정리(D-054): `input/` 파일을 `config/`로, `output/` 로그를 `data/logs/`로 옮기고 두 폴더 삭제, `.gitignore` 정리
