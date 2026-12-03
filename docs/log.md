@@ -40,3 +40,4 @@
 - 기획서 검토 질문(구현 전 필수 14개, 추후 8개)을 사용자와 인터뷰로 확정해 D-019∼D-030 추가, `docs/plan.md`(결정 시점 표, 1·2·3·4·5·6·7·8·9단계, 추후 방향)와 README 갱신
 - `decisions.md`의 D-005를 번호 순서에 맞게 D-004 다음으로 이동(내용 변경 없음)
 - 빈 `frontend/`와 `.claude/rules/frontend.md` 삭제(D-020)
+- 1단계 프로젝트 뼈대 구성: `backend/` uv 프로젝트(패키지 `buycycle`, core/services/jobs/ui 골격), `TRADING_MODE` 설정 클래스와 테스트, ruff·mypy·pytest 설정, 통합 검사 명령 `uv run poe check` 추가(D-035∼D-037). 빈 `backend/src/api/`, `backend/src/models/` 삭제, `.gitignore`에 도구 캐시 추가, `.claude/rules/backend.md` 작성

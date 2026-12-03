@@ -22,6 +22,17 @@ Buycycle/
 └── .claude/                   Claude Code 설정 (rules, skills)
 ```
 
+## 개발 명령
+
+`backend/`에서 실행한다. [uv](https://docs.astral.sh/uv/)만 설치되어 있으면 된다.
+
+| 명령 | 내용 |
+|---|---|
+| `uv sync` | 가상환경과 의존성 설치 |
+| `uv run poe check` | 린트, 포맷 확인, 타입 검사, 테스트를 한 번에 실행 |
+| `uv run poe format` | 코드 포맷 적용 |
+| `uv run poe fix` | 자동 수정 가능한 린트 오류 수정 |
+
 ## 문서
 
 - [구현 계획](docs/plan.md): 단계별 구현 계획
