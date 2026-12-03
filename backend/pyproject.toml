@@ -22,6 +22,7 @@ build-backend = "hatchling.build"
 
 [dependency-groups]
 dev = [
+    "import-linter>=2.17",
     "mypy>=1.13",
     "poethepoet>=0.31",
     "pytest>=8.3",
@@ -34,6 +35,7 @@ dev = [
 lint = "ruff check"
 format-check = "ruff format --check"
 typecheck = "mypy"
+imports = "lint-imports"
 test = "pytest"
 format = "ruff format"
 fix = "ruff check --fix"
@@ -41,8 +43,8 @@ ui = "streamlit run src/buycycle/ui/app.py"
 migrate = "alembic upgrade head"
 
 [tool.poe.tasks.check]
-help = "린트, 포맷 확인, 타입 검사, 테스트를 순서대로 실행"
-sequence = ["lint", "format-check", "typecheck", "test"]
+help = "린트, 포맷 확인, 타입 검사, import 방향 검사, 테스트를 순서대로 실행"
+sequence = ["lint", "format-check", "typecheck", "imports", "test"]
 ignore_fail = "return_non_zero"
 
 [tool.ruff]
@@ -67,3 +69,24 @@ warn_required_dynamic_aliases = true
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 addopts = ["--strict-markers", "--strict-config"]
+
+[tool.importlinter]
+root_package = "buycycle"
+
+[[tool.importlinter.contracts]]
+name = "layers: ui | jobs -> services -> core"
+type = "layers"
+layers = ["buycycle.ui | buycycle.jobs", "buycycle.services", "buycycle.core"]
+
+[[tool.importlinter.contracts]]
+name = "ui and jobs reach core only through services"
+type = "forbidden"
+source_modules = ["buycycle.ui", "buycycle.jobs"]
+forbidden_modules = ["buycycle.core"]
+allow_indirect_imports = true
+
+[[tool.importlinter.contracts]]
+name = "core.rebalance stays pure: no config import"
+type = "forbidden"
+source_modules = ["buycycle.core.rebalance"]
+forbidden_modules = ["buycycle.config"]
