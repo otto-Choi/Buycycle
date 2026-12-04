@@ -392,3 +392,41 @@ def test_only_send_touches_the_http_session() -> None:
     assert users == {"__init__", "_send"}, (
         "KIS 요청은 KisPaperClient._send로만 보낸다. 쉬던 연결 처리가 거기에만 있다 (D-063, D-064)"
     )
+
+
+@responses.activate
+def test_cancel_sends_all_remaining_quantity_with_branch() -> None:
+    responses.post(PAPER_BASE_URL + kis.CANCEL_PATH, json={"rt_cd": "0", "output": {}})
+
+    make_client(MemoryTokenStore(valid_token())).cancel_order("0000117057", "00950")
+
+    request = responses.calls[0].request
+    assert request.headers["tr_id"] == "VTTC0013U"
+    body = json.loads(request.body or b"{}")
+    assert (body["ORGN_ODNO"], body["KRX_FWDG_ORD_ORGNO"]) == ("0000117057", "00950")
+    assert (body["RVSE_CNCL_DVSN_CD"], body["QTY_ALL_ORD_YN"], body["ORD_QTY"]) == ("02", "Y", "0")
+
+
+@responses.activate
+def test_fill_reads_cancelled_quantity_and_branch() -> None:
+    responses.get(
+        PAPER_BASE_URL + DAILY_FILLS_PATH,
+        json={
+            "rt_cd": "0",
+            "output1": [
+                {
+                    "odno": "0000117057",
+                    "ord_qty": "3",
+                    "tot_ccld_qty": "1",
+                    "rmn_qty": "0",
+                    "cnc_cfrm_qty": "2",
+                    "ord_gno_brno": "00950",
+                }
+            ],
+        },
+    )
+
+    fill = make_client(MemoryTokenStore(valid_token())).get_fill("117057", date(2026, 12, 3))
+
+    assert fill is not None
+    assert (fill.cancelled_quantity, fill.branch_no) == (2, "00950")

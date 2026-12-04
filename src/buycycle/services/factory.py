@@ -12,14 +12,17 @@ from buycycle.core.db.engine import (
     create_session_factory,
     upgrade_to_head,
 )
-from buycycle.core.db.repository import DbTokenStore, OrderRepository
+from buycycle.core.db.repository import DbTokenStore, OrderRepository, ReservationRepository
+from buycycle.core.notify import FileNotifier, Notifier, TelegramNotifier
 from buycycle.services.account import AccountService
 from buycycle.services.backup import backup_database
 from buycycle.services.buy import BuyService
-from buycycle.services.orders import OrderService
+from buycycle.services.orders import Alerts, OrderService
 from buycycle.services.rebalance import RebalanceService
+from buycycle.services.reservations import ReservationService
 from buycycle.services.sell import SellService
 from buycycle.services.targets import load_targets
+from buycycle.services.trading_hours import following_trading_day, trading_day
 
 
 class SetupError(Exception):
@@ -33,6 +36,7 @@ class Services:
     buy: BuyService
     sell: SellService
     rebalance: RebalanceService
+    reservations: ReservationService
     orders: OrderService
 
 
@@ -62,16 +66,38 @@ def create_services(settings: Settings | None = None) -> Services:
 
     orders = OrderRepository(sessions)
     mode = settings.trading_mode
+    alerts = Alerts(_notifier(settings), mode)
     targets_path = settings.targets_path
+    rebalance = RebalanceService(
+        broker, orders, mode, alerts, backup, lambda: load_targets(targets_path)
+    )
     return Services(
         mode=mode,
         account=AccountService(broker),
-        buy=BuyService(broker, orders, mode, backup),
-        sell=SellService(broker, orders, mode, backup),
-        rebalance=RebalanceService(
-            broker, orders, mode, backup, lambda: load_targets(targets_path)
+        buy=BuyService(broker, orders, mode, alerts, backup),
+        sell=SellService(broker, orders, mode, alerts, backup),
+        rebalance=rebalance,
+        reservations=ReservationService(
+            rebalance,
+            ReservationRepository(sessions),
+            alerts,
+            trading_day,
+            following_trading_day,
         ),
-        orders=OrderService(broker, orders),
+        orders=OrderService(broker, orders, mode, alerts, backup),
+    )
+
+
+def _notifier(settings: Settings) -> Notifier:
+    if settings.notifier == "file":
+        return FileNotifier(settings.notifications_path)
+    if settings.telegram_bot_token is None or not settings.telegram_chat_id:
+        raise SetupError(
+            f"텔레그램 키가 없습니다. {SETTINGS_ENV_FILE}에 TELEGRAM_BOT_TOKEN, TELEGRAM_CHAT_ID를 "
+            "적어 주세요. 텔레그램 없이 쓰려면 NOTIFIER=file을 적어 주세요"
+        )
+    return TelegramNotifier(
+        settings.telegram_bot_token.get_secret_value(), settings.telegram_chat_id
     )
 
 

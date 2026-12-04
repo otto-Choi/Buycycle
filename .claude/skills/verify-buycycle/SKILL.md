@@ -66,7 +66,8 @@ uv run python .claude/skills/verify-buycycle/scripts/verify.py cli -- fill 1
 - 증거는 `.cache/verify-buycycle/evidence/<실행ID>/`에 번호를 붙여 쌓는다.
   - `cli`: 명령, exit 코드, stdout, stderr를 저장한다.
   - `db`: `orders` 테이블을 읽기 전용으로 덤프한다.
-  - `stop`: `server.log`를 복사해 둔다.
+  - `stop`: `server.log`와 `notifications.log`를 복사해 둔다.
+  - 알림은 텔레그램 대신 실행 폴더의 `notifications.log`로 간다(`NOTIFIER=file`). 실행 중에는 `.cache/verify-buycycle/runs/<실행ID>/notifications.log`를 읽는다.
 - 화면 증거는 직접 저장한다. 행동 전후로 `get_page_text`를 실행해 그 내용을 Write 도구로 같은 폴더의 `NN-screen-<기능>-<before|after>.txt`에 쓴다.
   - 스크린샷(`computer screenshot`)은 대화에만 남고 파일로 남지 않으므로 보조 자료다.
 - 증명 기준:

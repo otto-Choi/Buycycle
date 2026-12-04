@@ -9,6 +9,7 @@ from buycycle.core.rebalance.quantity import RebalanceMode
 from buycycle.services.orders import TradeError
 from buycycle.services.rebalance import RebalanceService
 from buycycle.services.trading_hours import KST
+from notifiers import list_alerts
 
 MARKET_OPEN = datetime(2026, 12, 4, 10, 0, tzinfo=KST)
 TARGETS = {"069500": 6000, "360750": 4000}
@@ -19,6 +20,7 @@ def make_service(sessions: sessionmaker[Session], broker: FakeBroker) -> Rebalan
         broker,
         OrderRepository(sessions),
         "paper",
+        list_alerts()[0],
         lambda moment: None,
         lambda: TARGETS,
         now=lambda: MARKET_OPEN,

@@ -19,6 +19,7 @@ class FakeBroker:
     holdings: dict[str, int] = field(default_factory=dict)
     cash: int = 10_000_000
     orders: dict[str, tuple[str, int, int]] = field(default_factory=dict)
+    cancelled: set[str] = field(default_factory=set)
 
     def get_price(self, stock_code: str) -> int:
         price = self.prices.get(stock_code, self.default_price)
@@ -57,14 +58,20 @@ class FakeBroker:
             return None
         _, quantity, price = self.orders[order_no]
         filled = quantity * self.fill_ratio_percent // 100
+        cancelled = quantity - filled if order_no in self.cancelled else 0
         return OrderFill(
             order_no=order_no,
             ordered_quantity=quantity,
             filled_quantity=filled,
             filled_amount=filled * price,
-            remaining_quantity=quantity - filled,
+            remaining_quantity=quantity - filled - cancelled,
             rejected_quantity=0,
+            cancelled_quantity=cancelled,
+            branch_no="00950",
         )
+
+    def cancel_order(self, order_no: str, branch_no: str) -> None:
+        self.cancelled.add(order_no)
 
     def _order(self, stock_code: str, quantity: int, fill_price: int) -> OrderAck:
         order_no = f"{len(self.orders) + 1:010d}"

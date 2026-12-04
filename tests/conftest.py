@@ -6,6 +6,14 @@ from sqlalchemy.orm import Session, sessionmaker
 from buycycle.core.db.engine import create_session_factory, upgrade_to_head
 
 
+@pytest.fixture(autouse=True)
+def notifications_to_file(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    path = tmp_path / "notifications.log"
+    monkeypatch.setenv("NOTIFIER", "file")
+    monkeypatch.setenv("NOTIFICATIONS_PATH", str(path))
+    return path
+
+
 @pytest.fixture
 def database_path(tmp_path: Path) -> Path:
     path = tmp_path / "buycycle.db"

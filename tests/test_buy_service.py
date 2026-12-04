@@ -16,6 +16,7 @@ from buycycle.services.backup import backup_database
 from buycycle.services.buy import BuyService
 from buycycle.services.orders import OrderService, TradeError
 from buycycle.services.trading_hours import KST
+from notifiers import list_alerts
 
 MARKET_OPEN = datetime(2026, 12, 3, 10, 0, tzinfo=KST)
 
@@ -53,13 +54,21 @@ def make_service(
         broker or FakeBroker(prices={"069500": 35_000}),
         OrderRepository(sessions),
         "paper",
+        list_alerts()[0],
         backup or RecordingBackup(),
         now=lambda: now,
     )
 
 
 def order_service(sessions: sessionmaker[Session], broker: FakeBroker) -> OrderService:
-    return OrderService(broker, OrderRepository(sessions), now=lambda: MARKET_OPEN)
+    return OrderService(
+        broker,
+        OrderRepository(sessions),
+        "paper",
+        list_alerts()[0],
+        lambda moment: None,
+        now=lambda: MARKET_OPEN,
+    )
 
 
 def test_quote_computes_whole_shares_and_leftover(sessions: sessionmaker[Session]) -> None:

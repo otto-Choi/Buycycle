@@ -115,3 +115,42 @@ def test_sell_all_refuses_when_holdings_changed(app: AppTest, broker: FakeBroker
 
     assert "목록이 달라 주문하지 않았습니다" in app.error[0].value
     assert broker.orders == {}
+
+
+def test_cancel_then_reorder_buttons(app: AppTest, broker: FakeBroker) -> None:
+    broker.fill_ratio_percent = 50
+    app.run()
+    app.button(key="FormSubmitter:quote_form-시세 조회").click().run()
+    button(app, "매수 주문").click().run()
+
+    button(app, "주문 1번 미체결 취소").click().run()
+    assert app.dataframe[0].value["상태"].tolist() == ["미체결 취소"]
+
+    button(app, "주문 1번 재주문").click().run()
+    assert app.dataframe[0].value["주문 수량"].tolist() == [5, 10]
+    assert not [b for b in app.button if "재주문" in b.label]
+
+
+def test_reserve_then_cancel(app: AppTest, notifications_to_file: Path) -> None:
+    app.run()
+    radio = next(r for r in app.radio if r.label == "방식" and r.form_id == "reservation_form")
+    radio.set_value(RebalanceMode.BUY)
+    next(n for n in app.number_input if n.form_id == "reservation_form").set_value(100_000)
+    app.button(key="FormSubmitter:reservation_form-예약").click().run()
+    assert "예약 1번" in app.success[0].value
+    assert app.dataframe[0].value["상태"].tolist() == ["예약됨"]
+
+    button(app, "예약 1번 취소").click().run()
+
+    assert app.dataframe[0].value["상태"].tolist() == ["취소됨"]
+    assert not notifications_to_file.exists()
+
+
+def test_plan_alert_button_sends_the_plan(app: AppTest, notifications_to_file: Path) -> None:
+    app.run()
+    next(r for r in app.radio if r.form_id == "rebalance_form").set_value(RebalanceMode.BUY)
+    next(n for n in app.number_input if n.form_id == "rebalance_form").set_value(100_000)
+    app.button(key="FormSubmitter:rebalance_form-계획 알림 보내기").click().run()
+
+    assert app.success[0].value == "계획 알림을 보냈습니다."
+    assert "계획 (매수만" in notifications_to_file.read_text(encoding="utf-8")

@@ -1,0 +1,34 @@
+# 계획 알림과 예약 거래
+
+계획 알림은 리밸런싱 계획(종목별 매수·매도 수량, 지금·주문 뒤·목표 비중)을 주문 없이 알림으로 보낸다. 예약 거래는 리밸런싱 방식·금액·거래일을 저장해 두면 `buycycle run-reservations`가 전날 18시 뒤 실행에서 계획 알림을, 거래일 9시 뒤 실행에서 직전 알림을 보내고 10분(최소 9시 30분까지) 기다렸다가 다시 계산해 주문하고 결과를 알린다 (D-068).
+
+## Sub-features
+- `plan-alert-screen`: `리밸런싱` 구역의 `계획 알림 보내기` 버튼. `계획 알림을 보냈습니다.`가 뜬다.
+- `plan-alert-cli`: `buycycle plan --amount N`이 매수만 계획을 출력하고 알림을 보낸다.
+- `reserve`: `예약 거래` 구역 폼의 `예약` 버튼, `buycycle reserve --mode M [--amount N] [--date YYYY-MM-DD]`. 거래일 기본값은 다음 영업일이고, 오늘 이전이나 휴장일은 거부한다.
+- `reservations-list`: `예약 거래` 표, `buycycle reservations`.
+- `reservation-cancel`: 대기 중 예약마다 `예약 N번 취소` 버튼, `buycycle cancel-reservation N`. 끝난 예약은 `상태라 취소할 수 없습니다`.
+- `run-reservations`: 18시 뒤면 다음 영업일 예약의 계획 알림, 영업일 9시∼14시 50분이면 오늘까지의 예약을 주문. 할 일이 없으면 `할 일이 없습니다.`.
+
+## How to get to it (user POV)
+- 화면 `리밸런싱` 구역의 `계획 알림 보내기`, `예약 거래` 구역.
+- 터미널에서 `uv run buycycle plan --amount 1500000`, `uv run buycycle reserve --mode buy --amount 1500000`, `uv run buycycle reservations`, `uv run buycycle cancel-reservation 1`, `uv run buycycle run-reservations`.
+- 실제 운영에서는 OS 스케줄러가 `run-reservations`를 20시와 영업일 9시 20분에 실행한다.
+
+## Driving it with verify.py and the built-in browser
+전제:
+- `verify.py doctor`가 모두 `OK`.
+- `launch --targets`로 목표 비중 파일을 준다(없으면 `config/targets.csv`).
+- 알림은 `.cache/verify-buycycle/runs/<실행ID>/notifications.log`에 쌓인다.
+
+- **화면 계획 알림.** `리밸런싱` 폼에서 `매수만`, 금액 1500000을 넣고 `계획 알림 보내기`를 누른다. `계획 알림을 보냈습니다.`가 뜨고 `notifications.log`에 `계획 (매수만`과 종목 줄이 있다.
+- **명령 계획 알림.** `verify.py cli -- plan --amount 1500000`. exit 0, stdout에 `알림을 보냈습니다.`, 로그에 `매수 계획`이 하나 더 있다.
+- **예약.** `예약 거래` 폼에서 `매수만`, 금액 1500000, 거래일은 비우고 `예약`을 누른다. `예약 1번: <다음 영업일> 매수만 1,500,000원, 예약됨`과 예상 계획이 뜬다. `verify.py cli -- reservations`도 같은 줄을 출력한다.
+- **취소.** `예약 1번 취소`를 누른다. `verify.py cli -- reservations`에 `취소됨`이 나오고, `verify.py cli -- cancel-reservation 1`은 exit 1, stderr에 `상태라 취소할 수 없습니다`.
+- **실행기.** 새 예약을 만들고 `verify.py cli -- run-reservations`를 실행한다. 18시 뒤면 `계획 알림 보냄`과 로그의 `내일 예약 거래 계획`, 그 밖의 시각이면 `할 일이 없습니다.`가 정상이다.
+
+## Gotchas
+- 오전 주문 경로는 직전 알림 뒤 실제로 10분을 기다리므로 `cli`가 그동안 끝나지 않는다. 대기, 취소, 따라잡기, 늦은 시각 거부는 `tests/test_reservations.py`가 시계를 바꿔 증명한다. 실제 경로는 거래일 오전에 kis로 한 번 돌려 본다.
+- 계획 알림 시각은 실행 시각에 달렸다. 18시 전에 `run-reservations`를 돌리면 계획 알림이 나가지 않는다.
+- 직전 알림이 실패하면 주문하지 않고 예약을 다음 실행으로 남긴다. 결과·체결 알림 실패는 주문을 막지 않는다 (D-067).
+- 휴장일은 `holidays`의 KRX 달력과 `config/market-holidays.txt`(한 줄에 YYYY-MM-DD)로 판단한다.

@@ -1,0 +1,123 @@
+import json
+from datetime import datetime
+from pathlib import Path
+
+import pytest
+import responses
+from sqlalchemy.orm import Session, sessionmaker
+
+from buycycle.core.broker.fake import FakeBroker
+from buycycle.core.db.repository import OrderRepository
+from buycycle.core.notify import FileNotifier, NotifyError, TelegramNotifier
+from buycycle.services.buy import BuyService
+from buycycle.services.orders import Alerts, OrderService, TradeError
+from buycycle.services.trading_hours import KST
+from notifiers import ListNotifier
+
+MARKET_OPEN = datetime(2026, 12, 4, 10, 0, tzinfo=KST)
+
+
+class BrokenNotifier:
+    def send(self, text: str) -> None:
+        raise NotifyError("텔레그램 전송 실패(502)")
+
+
+def services(
+    sessions: sessionmaker[Session], broker: FakeBroker, notifier: object
+) -> tuple[BuyService, OrderService]:
+    alerts = Alerts(notifier, "paper")  # type: ignore[arg-type]
+    repository = OrderRepository(sessions)
+    now = lambda: MARKET_OPEN  # noqa: E731
+    return (
+        BuyService(broker, repository, "paper", alerts, lambda moment: None, now=now),
+        OrderService(broker, repository, "paper", alerts, lambda moment: None, now=now),
+    )
+
+
+def test_buy_sends_pre_order_and_result_alerts(sessions: sessionmaker[Session]) -> None:
+    notifier = ListNotifier()
+    buy, _ = services(sessions, FakeBroker(), notifier)
+
+    buy.place_buy("069500", 30_000, "k")
+
+    assert notifier.sent[0].splitlines()[:2] == ["[모의투자]", "매수 직전"]
+    assert "069500 3주 시장가" in notifier.sent[0]
+    assert "주문 1번: 매수 접수(미체결)" in notifier.sent[1]
+
+
+def test_failed_pre_order_alert_blocks_the_order(sessions: sessionmaker[Session]) -> None:
+    broker = FakeBroker()
+    buy, orders = services(sessions, broker, BrokenNotifier())
+
+    with pytest.raises(TradeError, match="주문하지 않았습니다"):
+        buy.place_buy("069500", 30_000, "k")
+    assert broker.orders == {}
+    assert orders.list_orders() == []
+
+
+def test_fill_change_is_alerted_once(sessions: sessionmaker[Session]) -> None:
+    notifier = ListNotifier()
+    buy, orders = services(sessions, FakeBroker(), notifier)
+    order = buy.place_buy("069500", 30_000, "k")
+
+    orders.refresh_fill(order.id)
+    orders.refresh_fill(order.id)
+
+    assert ["체결 상태 변경" in text for text in notifier.sent] == [False, False, True]
+
+
+def test_cancel_then_reorder_the_cancelled_quantity_once(
+    sessions: sessionmaker[Session],
+) -> None:
+    broker = FakeBroker(fill_ratio_percent=50)
+    buy, orders = services(sessions, broker, ListNotifier())
+    order = buy.place_buy("069500", 40_000, "k")
+
+    cancelled = orders.cancel(order.id)
+    reordered = orders.reorder(order.id)
+
+    assert (cancelled.status, cancelled.filled_quantity, cancelled.can_reorder) == (
+        "cancelled",
+        2,
+        True,
+    )
+    assert (reordered.side, reordered.quantity, reordered.requested_amount) == ("buy", 2, 20_000)
+    assert orders.reorder(order.id) == reordered
+    assert len(broker.orders) == 2
+
+
+def test_only_open_orders_can_be_cancelled(sessions: sessionmaker[Session]) -> None:
+    buy, orders = services(sessions, FakeBroker(), ListNotifier())
+    order = buy.place_buy("069500", 30_000, "k")
+    orders.refresh_fill(order.id)
+
+    with pytest.raises(TradeError, match="취소할 미체결 주문이 아닙니다"):
+        orders.cancel(order.id)
+    with pytest.raises(TradeError, match="재주문할 수 없습니다"):
+        orders.reorder(order.id)
+
+
+@responses.activate
+def test_telegram_notifier_posts_text_and_reports_failure() -> None:
+    url = "https://api.telegram.org/botTOKEN/sendMessage"
+    responses.post(url, json={"ok": True})
+    responses.post(url, status=401, json={"ok": False, "description": "Unauthorized"})
+    notifier = TelegramNotifier("TOKEN", "42")
+
+    notifier.send("[모의투자]\n안녕")
+    with pytest.raises(NotifyError, match="401"):
+        notifier.send("다시")
+
+    body = responses.calls[0].request.body
+    assert isinstance(body, bytes)
+    assert json.loads(body) == {"chat_id": "42", "text": "[모의투자]\n안녕"}
+
+
+def test_file_notifier_appends(tmp_path: Path) -> None:
+    path = tmp_path / "logs" / "notifications.log"
+
+    FileNotifier(path).send("[모의투자]\n하나")
+    FileNotifier(path).send("[모의투자]\n둘")
+
+    text = path.read_text(encoding="utf-8")
+    assert "하나" in text and "둘" in text

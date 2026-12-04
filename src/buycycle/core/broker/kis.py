@@ -38,6 +38,7 @@ ORDER_PATH = "/uapi/domestic-stock/v1/trading/order-cash"
 DAILY_FILLS_PATH = "/uapi/domestic-stock/v1/trading/inquire-daily-ccld"
 BALANCE_PATH = "/uapi/domestic-stock/v1/trading/inquire-balance"
 ORDERABLE_PATH = "/uapi/domestic-stock/v1/trading/inquire-psbl-order"
+CANCEL_PATH = "/uapi/domestic-stock/v1/trading/order-rvsecncl"
 TOKEN_PATH = "/oauth2/tokenP"
 
 PRICE_TR_ID = "FHKST01010100"
@@ -46,6 +47,8 @@ PAPER_SELL_TR_ID = "VTTC0011U"
 PAPER_DAILY_FILLS_TR_ID = "VTTC0081R"
 PAPER_BALANCE_TR_ID = "VTTC8434R"
 PAPER_ORDERABLE_TR_ID = "VTTC8908R"
+PAPER_CANCEL_TR_ID = "VTTC0013U"
+CANCEL_CODE = "02"
 MARKET_ORDER = "01"
 NORMAL_SELL = "01"
 ALL_SIDES = "00"
@@ -224,8 +227,28 @@ class KisPaperClient:
                     filled_amount=_to_int(row.get("tot_ccld_amt")),
                     remaining_quantity=_to_int(row.get("rmn_qty")),
                     rejected_quantity=_to_int(row.get("rjct_qty")),
+                    cancelled_quantity=_to_int(row.get("cnc_cfrm_qty")),
+                    branch_no=str(row.get("ord_gno_brno", "")),
                 )
         return None
+
+    def cancel_order(self, order_no: str, branch_no: str) -> None:
+        payload = {
+            "CANO": self._account.account_no,
+            "ACNT_PRDT_CD": self._account.account_product_code,
+            "KRX_FWDG_ORD_ORGNO": branch_no,
+            "ORGN_ODNO": order_no,
+            "ORD_DVSN": MARKET_ORDER,
+            "RVSE_CNCL_DVSN_CD": CANCEL_CODE,
+            "ORD_QTY": "0",
+            "ORD_UNPR": "0",
+            "QTY_ALL_ORD_YN": "Y",
+            "EXCG_ID_DVSN_CD": "KRX",
+        }
+        try:
+            self._call("POST", CANCEL_PATH, PAPER_CANCEL_TR_ID, json=payload)
+        except _KisTransportError as error:
+            raise OrderStatusUnknownError(f"취소 응답을 받지 못했습니다: {error}") from error
 
     def _pages(self, path: str, tr_id: str, params: Mapping[str, str]) -> list[JsonObject]:
         pages: list[JsonObject] = []

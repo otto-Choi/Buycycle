@@ -1,11 +1,12 @@
+from collections.abc import Collection
 from dataclasses import dataclass
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 
-from sqlalchemy import select
+from sqlalchemy import select, update
 from sqlalchemy.orm import Session, sessionmaker
 
 from buycycle.core.broker.models import CachedToken
-from buycycle.core.db.models import KisTokenRow, OrderRow
+from buycycle.core.db.models import KisTokenRow, OrderRow, ReservationRow
 
 
 def _to_utc_naive(moment: datetime) -> datetime:
@@ -165,3 +166,95 @@ class OrderRepository:
         with self._sessions() as session:
             rows = session.scalars(select(OrderRow).order_by(OrderRow.id.desc()).limit(limit))
             return [_record(row) for row in rows]
+
+
+@dataclass(frozen=True)
+class ReservationRecord:
+    id: int
+    trade_date: date
+    mode: str
+    amount: int | None
+    status: str
+    message: str | None
+    created_at: datetime
+    updated_at: datetime
+
+
+def _reservation(row: ReservationRow) -> ReservationRecord:
+    return ReservationRecord(
+        id=row.id,
+        trade_date=row.trade_date,
+        mode=row.mode,
+        amount=row.amount,
+        status=row.status,
+        message=row.message,
+        created_at=_from_utc_naive(row.created_at_utc),
+        updated_at=_from_utc_naive(row.updated_at_utc),
+    )
+
+
+class ReservationRepository:
+    def __init__(self, sessions: sessionmaker[Session]) -> None:
+        self._sessions = sessions
+
+    def create(
+        self, *, trade_date: date, mode: str, amount: int | None, status: str, now: datetime
+    ) -> ReservationRecord:
+        with self._sessions.begin() as session:
+            row = ReservationRow(
+                trade_date=trade_date,
+                mode=mode,
+                amount=amount,
+                status=status,
+                message=None,
+                created_at_utc=_to_utc_naive(now),
+                updated_at_utc=_to_utc_naive(now),
+            )
+            session.add(row)
+            session.flush()
+            return _reservation(row)
+
+    def get(self, reservation_id: int) -> ReservationRecord | None:
+        with self._sessions() as session:
+            row = session.get(ReservationRow, reservation_id)
+            return None if row is None else _reservation(row)
+
+    def list_recent(self, limit: int = 50) -> list[ReservationRecord]:
+        with self._sessions() as session:
+            rows = session.scalars(
+                select(ReservationRow).order_by(ReservationRow.id.desc()).limit(limit)
+            )
+            return [_reservation(row) for row in rows]
+
+    def list_with_status(self, statuses: Collection[str]) -> list[ReservationRecord]:
+        with self._sessions() as session:
+            rows = session.scalars(
+                select(ReservationRow)
+                .where(ReservationRow.status.in_(statuses))
+                .order_by(ReservationRow.trade_date, ReservationRow.id)
+            )
+            return [_reservation(row) for row in rows]
+
+    def move(
+        self,
+        reservation_id: int,
+        *,
+        from_statuses: Collection[str],
+        to_status: str,
+        now: datetime,
+        message: str | None = None,
+    ) -> bool:
+        with self._sessions.begin() as session:
+            result = session.connection().execute(
+                update(ReservationRow)
+                .where(
+                    ReservationRow.id == reservation_id,
+                    ReservationRow.status.in_(from_statuses),
+                )
+                .values(
+                    status=to_status,
+                    updated_at_utc=_to_utc_naive(now),
+                    **({} if message is None else {"message": message}),
+                )
+            )
+            return bool(result.rowcount)

@@ -1,6 +1,6 @@
-from datetime import datetime
+from datetime import date, datetime
 
-from sqlalchemy import DateTime, Integer, String
+from sqlalchemy import Date, DateTime, Integer, String
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
 
@@ -31,6 +31,19 @@ class OrderRow(Base):
     status: Mapped[str] = mapped_column(String(16))
     filled_quantity: Mapped[int] = mapped_column(Integer, default=0)
     filled_amount: Mapped[int] = mapped_column(Integer, default=0)
+    message: Mapped[str | None] = mapped_column(String)
+    created_at_utc: Mapped[datetime] = mapped_column(DateTime)
+    updated_at_utc: Mapped[datetime] = mapped_column(DateTime)
+
+
+class ReservationRow(Base):
+    __tablename__ = "reservations"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    trade_date: Mapped[date] = mapped_column(Date)
+    mode: Mapped[str] = mapped_column(String(8))
+    amount: Mapped[int | None] = mapped_column(Integer)
+    status: Mapped[str] = mapped_column(String(16))
     message: Mapped[str | None] = mapped_column(String)
     created_at_utc: Mapped[datetime] = mapped_column(DateTime)
     updated_at_utc: Mapped[datetime] = mapped_column(DateTime)

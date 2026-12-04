@@ -16,6 +16,8 @@ class OrderFill:
     filled_amount: int
     remaining_quantity: int
     rejected_quantity: int
+    cancelled_quantity: int = 0
+    branch_no: str = ""
 
 
 @dataclass(frozen=True)
@@ -53,6 +55,8 @@ class Broker(Protocol):
     def get_orderable_cash(self) -> int: ...
 
     def get_fill(self, order_no: str, order_date: date) -> OrderFill | None: ...
+
+    def cancel_order(self, order_no: str, branch_no: str) -> None: ...
 
 
 class TokenStore(Protocol):

@@ -7,6 +7,7 @@ from buycycle.core.broker.models import Broker, BrokerError
 from buycycle.core.db.repository import OrderRepository
 from buycycle.core.rebalance.quantity import shares_for_amount
 from buycycle.services.orders import (
+    Alerts,
     NewOrder,
     OrderView,
     Side,
@@ -14,6 +15,7 @@ from buycycle.services.orders import (
     ensure_order_window,
     normalize_code,
     now_kst,
+    orders_text,
     submit_order,
     view,
 )
@@ -35,12 +37,14 @@ class BuyService:
         broker: Broker,
         orders: OrderRepository,
         mode: TradingMode,
+        alerts: Alerts,
         backup: Callable[[datetime], object],
         now: Callable[[], datetime] = now_kst,
     ) -> None:
         self._broker = broker
         self._orders = orders
         self.mode = mode
+        self._alerts = alerts
         self._backup = backup
         self._now = now
 
@@ -70,8 +74,14 @@ class BuyService:
         if quote.estimated_cost > amount:
             raise TradeError("주문 금액이 입력 금액을 넘어 주문하지 않았습니다")
 
+        self._alerts.before_order(
+            f"매수 직전\n{quote.stock_code} {quote.quantity}주 시장가, 조회가 {quote.price:,}원, "
+            f"예상 {quote.estimated_cost:,}원 (입력 {amount:,}원)"
+        )
         self._backup(now)
         order = NewOrder(
             request_key, Side.BUY, quote.stock_code, amount, quote.price, quote.quantity
         )
-        return submit_order(self._orders, self.mode, order, self._broker.buy_market, self._now)
+        placed = submit_order(self._orders, self.mode, order, self._broker.buy_market, self._now)
+        self._alerts.after(orders_text("매수 결과", [placed]))
+        return placed

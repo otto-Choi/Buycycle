@@ -39,13 +39,16 @@ Buycycle/
 
 ## 처음 실행
 
-모의투자 전용으로 잔고 조회, 한 종목 매수, 리밸런싱(매수만·매도만·매수+매도), 종목 지정·전량 매도가 있다 (D-059, D-062, D-065, D-066). 현재 상태는 [구현 계획](docs/plan.md)의 "구현 현황"을 본다.
+모의투자 전용으로 잔고 조회, 한 종목 매수, 리밸런싱(매수만·매도만·매수+매도), 종목 지정·전량 매도, 미체결 취소와 재주문, 텔레그램 알림, 예약 거래가 있다 (D-059, D-062, D-065∼D-068). 현재 상태는 [구현 계획](docs/plan.md)의 "구현 현황"을 본다.
 
 1. `config/.env.example`을 참고해 `config/.env.paper`에 모의투자 키(`KIS_PAPER_APP_KEY`, `KIS_PAPER_APP_SECRET`, `KIS_PAPER_ACCOUNT_NO`)를 적는다. 키 없이 화면만 보려면 `config/.env`에 `BROKER=fake`를 적는다.
+   - 알림은 텔레그램으로 간다. `config/.env`에 `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID`를 적는다. 텔레그램 없이 쓰려면 `NOTIFIER=file`을 적는다(알림이 `data/logs/notifications.log`에 쌓인다).
 2. `uv run poe ui`로 화면을 연다. DB(`data/buycycle.db`)는 처음 실행할 때 만들어진다.
-3. 종목코드와 금액으로 시세를 조회하고, 매수 주문을 낸 뒤 "체결 확인"으로 체결을 저장한다. 주문은 평일 9시 30분∼15시에만 낼 수 있다.
+3. 종목코드와 금액으로 시세를 조회하고, 매수 주문을 낸 뒤 "체결 확인"으로 체결을 저장한다. 주문은 영업일 9시 30분∼15시에만 낼 수 있다. 휴장일은 KRX 달력으로 판단하고, 달력에 없는 휴장일은 `config/market-holidays.txt`에 한 줄에 하나씩(`2026-12-31`) 적는다(`market-holidays.example.txt` 참고).
+   - 모든 주문은 직전 알림과 결과 알림을 보낸다. 직전 알림을 못 보내면 주문하지 않는다. 미체결 주문은 "미체결 취소" 뒤 "재주문"으로 취소된 수량을 한 번 다시 낼 수 있다.
 4. 리밸런싱은 목표 비중(`config/targets.csv`)에 맞추는 수량을 매수만, 매도만, 매수+매도 중 하나로 계산한다. 매수+매도는 매도가 모두 체결된 뒤 판 돈으로 매수한다.
 5. 매도는 종목 지정(수량 또는 금액)과 전량 중에서 고른다. 리밸런싱과 전량 매도는 목록을 먼저 보고 확인해야 주문한다.
+6. 예약 거래는 리밸런싱 방식, 금액, 거래일을 저장해 둔다. `buycycle run-reservations`가 전날 18시 뒤에는 계획 알림을, 거래일 오전에는 직전 알림 뒤 10분 기다렸다가 주문하고 결과를 알린다. 이 명령을 OS 스케줄러에 등록해야 돈다(아래).
 
 명령줄에서도 같은 일을 한다 (`uv run buycycle --help`).
 
@@ -58,6 +61,22 @@ Buycycle/
 | `uv run buycycle sell-all` | 전량 매도 목록과 확인 문자열 출력. `--confirm 문자열`을 붙이면 주문 |
 | `uv run buycycle orders` | 최근 주문과 체결 목록 |
 | `uv run buycycle fill 주문번호` | 체결 확인 |
+| `uv run buycycle cancel 주문번호` | 미체결 수량 전부 취소 |
+| `uv run buycycle reorder 주문번호` | 취소된 수량을 한 번 다시 시장가 주문 |
+| `uv run buycycle plan --amount 1500000` | 매수만 리밸런싱 계획을 출력하고 알림으로 보냄 (주문 없음) |
+| `uv run buycycle reserve --mode buy --amount 1500000` | 예약 거래 등록. `--date YYYY-MM-DD`(기본 다음 영업일), `--mode`와 `--amount`는 `rebalance`와 같다 |
+| `uv run buycycle reservations` | 예약 거래 목록 |
+| `uv run buycycle cancel-reservation 예약번호` | 대기 중 예약 취소 |
+| `uv run buycycle run-reservations` | 예약 실행 (스케줄러용) |
+
+예약 거래 스케줄러 등록 (Windows, 매일 20시와 평일 9시 20분, 놓친 실행은 켜진 뒤 실행):
+
+```powershell
+$action = New-ScheduledTaskAction -Execute "uv" -Argument "run buycycle run-reservations" -WorkingDirectory "C:\_wb\Buycycle"
+$triggers = @(New-ScheduledTaskTrigger -Daily -At 20:00; New-ScheduledTaskTrigger -Weekly -DaysOfWeek Monday,Tuesday,Wednesday,Thursday,Friday -At 09:20)
+$settings = New-ScheduledTaskSettingsSet -StartWhenAvailable -ExecutionTimeLimit (New-TimeSpan -Hours 1)
+Register-ScheduledTask -TaskName "Buycycle run-reservations" -Action $action -Trigger $triggers -Settings $settings
+```
 
 ## 문서
 

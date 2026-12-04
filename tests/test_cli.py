@@ -77,7 +77,8 @@ def test_rebalance_lists_then_orders_with_withdrawal(
 
     assert main(["rebalance", "--mode", "both", "--amount", "-10000"]) == 0
     out = capsys.readouterr().out
-    assert "069500 069500: 보유 4주, 현재가 10,000원, 매도 2주, 80.00% → 66.66% / 60.00%" in out
+    assert "069500  80.0% → 66.7% (60.0%)" in out
+    assert "🛒 매도 20,000원\n069500  2주 20,000원 (현재가 10,000원)" in out
     assert "--mode both --amount -10000 --confirm s069500=2" in out
     assert broker.orders == {}
 
@@ -85,3 +86,35 @@ def test_rebalance_lists_then_orders_with_withdrawal(
     assert main(args) == 0
     assert "매도 체결 완료 (069500 2주" in capsys.readouterr().out
     assert broker.holdings["069500"] == 2
+
+
+def test_cancel_then_reorder(broker: FakeBroker, capsys: pytest.CaptureFixture[str]) -> None:
+    broker.fill_ratio_percent = 50
+    assert main(["buy", "069500", "--amount", "40000"]) == 0
+    assert main(["cancel", "1"]) == 0
+    assert main(["reorder", "1"]) == 0
+
+    out = capsys.readouterr().out
+    assert "주문 1번: 매수 미체결 취소" in out
+    assert "주문 2번: 매수 접수(미체결) (069500 2주" in out
+
+
+def test_reserve_list_and_cancel(
+    broker: FakeBroker,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    targets = tmp_path / "targets.csv"
+    targets.write_text("종목코드,비중\n069500,6000\n360750,4000\n", encoding="utf-8")
+    monkeypatch.setenv("TARGETS_PATH", str(targets))
+
+    assert main(["reserve", "--mode", "buy", "--amount", "100000"]) == 0
+    assert main(["reservations"]) == 0
+    assert main(["cancel-reservation", "1"]) == 0
+    assert main(["cancel-reservation", "1"]) == 1
+
+    captured = capsys.readouterr()
+    assert "매수만 100,000원, 예약됨" in captured.out
+    assert "매수만 100,000원, 취소됨" in captured.out
+    assert "취소됨 상태라 취소할 수 없습니다" in captured.err

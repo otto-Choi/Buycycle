@@ -4,7 +4,7 @@ from dataclasses import dataclass
 from datetime import datetime
 
 from buycycle.config import TradingMode
-from buycycle.core.broker.models import Broker, BrokerError, Holding
+from buycycle.core.broker.models import Balance, Broker, BrokerError, Holding
 from buycycle.core.db.repository import OrderRepository
 from buycycle.core.rebalance.quantity import (
     WEIGHT_SCALE,
@@ -14,6 +14,7 @@ from buycycle.core.rebalance.quantity import (
     rebalance,
 )
 from buycycle.services.orders import (
+    Alerts,
     NewOrder,
     OrderService,
     OrderStatus,
@@ -22,6 +23,7 @@ from buycycle.services.orders import (
     TradeError,
     ensure_order_window,
     now_kst,
+    orders_text,
     submit_order,
     view,
 )
@@ -58,6 +60,8 @@ class RebalancePlan:
     sell_amount: int
     buy_amount: int
     confirmation: str
+    cash: int
+    total_value: int
 
 
 @dataclass(frozen=True)
@@ -72,6 +76,7 @@ class RebalanceService:
         broker: Broker,
         orders: OrderRepository,
         mode: TradingMode,
+        alerts: Alerts,
         backup: Callable[[datetime], object],
         targets: Callable[[], Mapping[str, int]],
         now: Callable[[], datetime] = now_kst,
@@ -80,15 +85,16 @@ class RebalanceService:
         self._broker = broker
         self._orders = orders
         self.mode = mode
+        self._alerts = alerts
         self._backup = backup
         self._targets = targets
         self._now = now
         self._sleep = sleep
-        self._fills = OrderService(broker, orders, now)
+        self._fills = OrderService(broker, orders, mode, alerts, backup, now)
 
     def plan(self, mode: RebalanceMode, amount: int | None) -> RebalancePlan:
         targets = self._targets()
-        holdings, positions = self._positions(targets)
+        balance, holdings, positions = self._positions(targets)
         try:
             result = rebalance(mode, targets, positions, amount)
         except ValueError as error:
@@ -126,7 +132,14 @@ class RebalanceService:
                 + [f"b{code}={qty}" for code, qty in sorted(confirmed.items())]
             )
             or "none",
+            balance.cash,
+            balance.total_value,
         )
+
+    def notify_plan(self, mode: RebalanceMode, amount: int | None, title: str) -> RebalancePlan:
+        plan = self.plan(mode, amount)
+        self._alerts.send(plan_text(plan, title))
+        return plan
 
     def place(
         self, mode: RebalanceMode, amount: int | None, confirmation: str, request_key: str
@@ -151,6 +164,7 @@ class RebalanceService:
                     f"예상 매수 금액 {plan.buy_amount:,}원이 "
                     f"주문가능금액 {orderable:,}원보다 큽니다"
                 )
+        self._alerts.before_order(plan_text(plan, f"리밸런싱 {REBALANCE_MODE_LABELS[mode]} 직전"))
         self._backup(now)
         sells = [
             self._submit(request_key, Side.SELL, line.stock_code, line.price, line.sell_quantity)
@@ -158,27 +172,42 @@ class RebalanceService:
             if line.sell_quantity
         ]
         if mode is RebalanceMode.SELL:
-            return RebalanceResult(tuple(sells), "")
+            return self._finish(sells, "")
         if mode is RebalanceMode.BUY:
             buys = {line.stock_code: (line.price, line.buy_quantity) for line in plan.lines}
-            return RebalanceResult(tuple(sells + self._buy(request_key, buys)), "")
+            return self._finish(sells + self._buy(request_key, buys), "")
         sells = self._wait_for_fills(sells)
         if any(order.status != OrderStatus.FILLED for order in sells):
-            return RebalanceResult(
-                tuple(sells),
+            return self._finish(
+                sells,
                 "매도가 모두 체결되지 않아 매수하지 않았습니다. 판 돈은 현금으로 남습니다. "
                 "체결을 확인한 뒤 '매수만'으로 판 돈만큼 다시 실행해 주세요",
             )
         targets = self._targets()
-        _, positions = self._positions(targets)
+        _, _, positions = self._positions(targets)
         cash = sum(order.filled_amount for order in sells) + (amount or 0)
         cash = min(cash, self._orderable_cash())
         try:
             quantities = buys_after_sells(targets, positions, cash, {o.stock_code for o in sells})
         except ValueError as error:
             raise TradeError(f"매수 수량 계산 실패: {error}") from error
-        buys = {code: (positions[code].price, qty) for code, qty in quantities.items()}
-        return RebalanceResult(tuple(sells + self._buy(request_key, buys)), "")
+        buys = {code: (positions[code].price, qty) for code, qty in quantities.items() if qty}
+        if buys:
+            try:
+                self._alerts.before_order(
+                    "리밸런싱 매수 직전 (매도 체결 뒤 다시 계산)\n"
+                    + "\n".join(
+                        f"{code} {qty}주 시장가, 조회가 {price:,}원"
+                        for code, (price, qty) in sorted(buys.items())
+                    )
+                )
+            except TradeError as error:
+                return self._finish(sells, f"{error}. 판 돈은 현금으로 남습니다")
+        return self._finish(sells + self._buy(request_key, buys), "")
+
+    def _finish(self, orders: list[OrderView], note: str) -> RebalanceResult:
+        self._alerts.after(orders_text("리밸런싱 결과", orders) + (f"\n{note}" if note else ""))
+        return RebalanceResult(tuple(orders), note)
 
     def _buy(self, request_key: str, buys: Mapping[str, tuple[int, int]]) -> list[OrderView]:
         return [
@@ -207,9 +236,10 @@ class RebalanceService:
 
     def _positions(
         self, targets: Mapping[str, int]
-    ) -> tuple[dict[str, Holding], dict[str, Position]]:
+    ) -> tuple[Balance, dict[str, Holding], dict[str, Position]]:
         try:
-            holdings = {h.stock_code: h for h in self._broker.get_balance().holdings}
+            balance = self._broker.get_balance()
+            holdings = {h.stock_code: h for h in balance.holdings}
             positions = {
                 code: Position(h.quantity, h.price, h.sellable_quantity)
                 for code, h in holdings.items()
@@ -222,13 +252,56 @@ class RebalanceService:
                     )
         except BrokerError as error:
             raise TradeError(f"잔고·시세 조회 실패: {error}") from error
-        return holdings, positions
+        return balance, holdings, positions
 
     def _orderable_cash(self) -> int:
         try:
             return self._broker.get_orderable_cash()
         except BrokerError as error:
             raise TradeError(f"주문가능금액 조회 실패: {error}") from error
+
+
+def plan_text(plan: RebalancePlan, title: str) -> str:
+    stock_value = sum(line.held_quantity * line.price for line in plan.lines)
+    lines = [
+        f"{title} ({REBALANCE_MODE_LABELS[plan.mode]})",
+        "",
+        "💰 계좌",
+        f"현금(D+2) {plan.cash:,}원",
+        f"주식 평가 {stock_value:,}원 · 총평가 {plan.total_value:,}원",
+        "",
+        "📊 비중  지금 → 주문 뒤 (목표)",
+    ]
+    for line in sorted(plan.lines, key=lambda line: -line.weight_before):
+        lines.append(
+            f"{_label(line)}  {percent(line.weight_before)} → {percent(line.weight_after)} "
+            f"({percent(line.target_weight)})"
+        )
+    for side, amount, trades in (
+        ("매도", plan.sell_amount, [(line, line.sell_quantity) for line in plan.lines]),
+        ("매수", plan.buy_amount, [(line, line.buy_quantity) for line in plan.lines]),
+    ):
+        if not amount:
+            continue
+        lines += ["", f"🛒 {side} {amount:,}원"]
+        lines += [
+            f"{_label(line)}  {qty}주 {qty * line.price:,}원 (현재가 {line.price:,}원)"
+            for line, qty in trades
+            if qty
+        ]
+    if not plan.sell_amount and not plan.buy_amount:
+        lines += ["", "사거나 팔 종목이 없습니다."]
+    if plan.mode is RebalanceMode.BOTH and plan.buy_amount:
+        lines.append("매수 수량은 매도 체결 뒤 다시 계산합니다.")
+    return "\n".join(lines)
+
+
+def _label(line: RebalanceLine) -> str:
+    return line.stock_code if line.name == line.stock_code else f"{line.name}({line.stock_code})"
+
+
+def percent(weight: int) -> str:
+    return f"{weight / 100:.1f}%"
 
 
 def _weight(value: int, total: int) -> int:

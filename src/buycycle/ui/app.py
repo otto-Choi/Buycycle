@@ -1,4 +1,5 @@
 import uuid
+from collections.abc import Callable
 
 import streamlit as st
 
@@ -14,6 +15,8 @@ from buycycle.services import (
     SetupError,
     TradeError,
     create_services,
+    describe_reservation,
+    plan_text,
 )
 
 MODE_LABELS = {"paper": "모의투자", "live": "실전투자"}
@@ -204,24 +207,20 @@ def render_sell(services: Services) -> None:
 def render_rebalance(services: Services) -> None:
     st.subheader("리밸런싱")
     with st.form("rebalance_form"):
-        mode = st.radio(
-            "방식",
-            list(RebalanceMode),
-            format_func=lambda m: REBALANCE_MODE_LABELS[m],
-            horizontal=True,
-        )
-        amount = st.number_input(
-            "금액(원): 매수만은 매수 금액, 매도만은 매도 금액(0이면 넘친 몫만), "
-            "매수+매도는 추가 투자(음수면 인출)",
-            value=0,
-            step=100_000,
-        )
+        mode, amount = mode_and_amount_inputs()
         submitted = st.form_submit_button("리밸런싱 목록 보기")
+        notify = st.form_submit_button("계획 알림 보내기")
+    if notify and mode is not None:
+        try:
+            services.rebalance.notify_plan(mode, rebalance_amount(mode, amount), "계획")
+        except TradeError as error:
+            st.error(str(error))
+        else:
+            st.success("계획 알림을 보냈습니다.")
     if submitted and mode is not None:
-        value = int(amount)
         try:
             st.session_state["rebalance"] = services.rebalance.plan(
-                mode, None if mode is RebalanceMode.SELL and value == 0 else value
+                mode, rebalance_amount(mode, amount)
             )
             st.session_state["rebalance_key"] = uuid.uuid4().hex
         except TradeError as error:
@@ -277,6 +276,75 @@ def render_rebalance(services: Services) -> None:
             st.warning(result.note)
 
 
+def rebalance_amount(mode: RebalanceMode, value: int) -> int | None:
+    return None if mode is RebalanceMode.SELL and value == 0 else value
+
+
+def mode_and_amount_inputs() -> tuple[RebalanceMode | None, int]:
+    mode = st.radio(
+        "방식",
+        list(RebalanceMode),
+        format_func=lambda m: REBALANCE_MODE_LABELS[m],
+        horizontal=True,
+    )
+    amount = st.number_input(
+        "금액(원): 매수만은 매수 금액, 매도만은 매도 금액(0이면 넘친 몫만), "
+        "매수+매도는 추가 투자(음수면 인출)",
+        value=0,
+        step=100_000,
+    )
+    return mode, int(amount)
+
+
+def render_reservations(services: Services) -> None:
+    st.subheader("예약 거래")
+    st.caption(
+        "전날 20시에 계획 알림, 거래일 오전에 직전 알림 뒤 10분 기다렸다가 주문하고 결과를 "
+        "알립니다. OS 스케줄러가 buycycle run-reservations를 실행해야 합니다."
+    )
+    with st.form("reservation_form"):
+        mode, amount = mode_and_amount_inputs()
+        trade_date = st.date_input("거래일 (비우면 다음 영업일)", value=None)
+        submitted = st.form_submit_button("예약")
+    if submitted and mode is not None:
+        try:
+            reservation, plan = services.reservations.reserve(
+                mode, rebalance_amount(mode, amount), trade_date
+            )
+        except TradeError as error:
+            st.error(str(error))
+        else:
+            st.success(describe_reservation(reservation))
+            st.text(plan_text(plan, "지금 시세로 계산한 예상"))
+    reservations = services.reservations.list_reservations()
+    if not reservations:
+        st.write("예약이 없습니다.")
+        return
+    st.dataframe(
+        [
+            {
+                "번호": r.id,
+                "거래일": r.trade_date.isoformat(),
+                "방식": r.mode_label,
+                "금액": r.amount,
+                "상태": r.status_label,
+                "메모": r.message or "",
+            }
+            for r in reservations
+        ],
+        hide_index=True,
+    )
+    for reservation in reservations:
+        if reservation.can_cancel and st.button(f"예약 {reservation.id}번 취소"):
+            try:
+                cancelled = services.reservations.cancel(reservation.id)
+            except TradeError as error:
+                st.error(str(error))
+            else:
+                st.toast(describe_reservation(cancelled))
+                st.rerun()
+
+
 def show_order_result(order: OrderView) -> None:
     notice = STATUS_NOTICES.get(order.status, st.success)
     notice(
@@ -294,14 +362,23 @@ def render_orders(services: Services) -> None:
         return
     st.dataframe([_row(order) for order in orders], hide_index=True)
     for order in orders:
-        if order.can_check_fill and st.button(f"주문 {order.id}번 체결 확인"):
-            try:
-                updated = services.orders.refresh_fill(order.id)
-            except TradeError as error:
-                st.error(str(error))
-            else:
-                st.toast(f"주문 {updated.id}번: {updated.status_label}")
-                st.rerun()
+        shown: list[tuple[str, Callable[[int], OrderView]]] = []
+        if order.can_check_fill:
+            shown += [("체결 확인", services.orders.refresh_fill)]
+            shown += [("미체결 취소", services.orders.cancel)]
+        if order.can_reorder:
+            shown += [("재주문", services.orders.reorder)]
+        if not shown:
+            continue
+        for column, (label, act) in zip(st.columns(len(shown)), shown, strict=True):
+            if column.button(f"주문 {order.id}번 {label}"):
+                try:
+                    updated = act(order.id)
+                except TradeError as error:
+                    st.error(str(error))
+                else:
+                    st.toast(f"주문 {updated.id}번: {updated.status_label}")
+                    st.rerun()
 
 
 def _row(order: OrderView) -> dict[str, object]:
@@ -335,6 +412,7 @@ def main() -> None:
     render_buy(services)
     render_rebalance(services)
     render_sell(services)
+    render_reservations(services)
     render_orders(services)
 
 

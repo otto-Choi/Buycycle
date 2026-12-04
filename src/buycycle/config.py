@@ -6,11 +6,13 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 
 TradingMode = Literal["paper", "live"]
 BrokerKind = Literal["kis", "fake"]
+NotifierKind = Literal["telegram", "file"]
 
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
 SETTINGS_ENV_FILE = PROJECT_ROOT / "config" / ".env"
 PAPER_KEYS_ENV_FILE = PROJECT_ROOT / "config" / ".env.paper"
 TARGETS_FILE = PROJECT_ROOT / "config" / "targets.csv"
+HOLIDAYS_FILE = PROJECT_ROOT / "config" / "market-holidays.txt"
 
 
 class Settings(BaseSettings):
@@ -20,6 +22,10 @@ class Settings(BaseSettings):
 
     trading_mode: TradingMode = "paper"
     broker: BrokerKind = "kis"
+    notifier: NotifierKind = "telegram"
+    telegram_bot_token: SecretStr | None = None
+    telegram_chat_id: str | None = None
+    notifications_path: Path = PROJECT_ROOT / "data" / "logs" / "notifications.log"
     database_path: Path = PROJECT_ROOT / "data" / "buycycle.db"
     backup_dir: Path = PROJECT_ROOT / "data" / "backup"
     targets_path: Path = TARGETS_FILE

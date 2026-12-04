@@ -7,6 +7,7 @@ from buycycle.core.broker.models import Balance, Broker, BrokerError, Holding
 from buycycle.core.db.repository import OrderRepository
 from buycycle.core.rebalance.quantity import Position, sell_all, shares_for_amount
 from buycycle.services.orders import (
+    Alerts,
     NewOrder,
     OrderView,
     Side,
@@ -14,6 +15,7 @@ from buycycle.services.orders import (
     ensure_order_window,
     normalize_code,
     now_kst,
+    orders_text,
     submit_order,
     view,
 )
@@ -57,12 +59,14 @@ class SellService:
         broker: Broker,
         orders: OrderRepository,
         mode: TradingMode,
+        alerts: Alerts,
         backup: Callable[[datetime], object],
         now: Callable[[], datetime] = now_kst,
     ) -> None:
         self._broker = broker
         self._orders = orders
         self.mode = mode
+        self._alerts = alerts
         self._backup = backup
         self._now = now
 
@@ -103,6 +107,10 @@ class SellService:
         now = self._now()
         ensure_order_window(now)
         quote = self.quote(stock_code, quantity=quantity, amount=amount)
+        self._alerts.before_order(
+            f"매도 직전\n{quote.stock_code} {quote.quantity}주 시장가, 조회가 {quote.price:,}원, "
+            f"예상 {quote.estimated_amount:,}원"
+        )
         self._backup(now)
         order = NewOrder(
             request_key,
@@ -112,7 +120,9 @@ class SellService:
             quote.price,
             quote.quantity,
         )
-        return submit_order(self._orders, self.mode, order, self._broker.sell_market, self._now)
+        placed = submit_order(self._orders, self.mode, order, self._broker.sell_market, self._now)
+        self._alerts.after(orders_text("매도 결과", [placed]))
+        return placed
 
     def plan_all(self) -> SellPlan:
         balance = self._balance()
@@ -139,8 +149,15 @@ class SellService:
                 "확인한 목록과 지금 잔고로 계산한 목록이 달라 주문하지 않았습니다. "
                 f"목록을 다시 확인해 주세요 (확인: {confirmation}, 현재: {plan.confirmation})"
             )
+        self._alerts.before_order(
+            "전량 매도 직전\n"
+            + "\n".join(
+                f"{line.stock_code} {line.quantity}주 시장가, 예상 {line.estimated_amount:,}원"
+                for line in plan.lines
+            )
+        )
         self._backup(now)
-        return [
+        placed = [
             submit_order(
                 self._orders,
                 self.mode,
@@ -157,6 +174,8 @@ class SellService:
             )
             for line in plan.lines
         ]
+        self._alerts.after(orders_text("전량 매도 결과", placed))
+        return placed
 
     def _balance(self) -> Balance:
         try:

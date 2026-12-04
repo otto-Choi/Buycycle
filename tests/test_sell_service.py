@@ -11,6 +11,7 @@ from buycycle.services.orders import TradeError
 from buycycle.services.sell import SellService
 from buycycle.services.targets import load_targets
 from buycycle.services.trading_hours import KST
+from notifiers import list_alerts
 
 MARKET_OPEN = datetime(2026, 12, 4, 10, 0, tzinfo=KST)
 TARGETS = {"069500": 6000, "360750": 4000}
@@ -23,6 +24,7 @@ def make_service(
         broker,
         OrderRepository(sessions),
         "paper",
+        list_alerts()[0],
         lambda moment: None,
         now=lambda: now,
     )
