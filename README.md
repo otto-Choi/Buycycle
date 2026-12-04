@@ -35,10 +35,15 @@ Buycycle/
 | `uv run poe check` | 린트, 포맷 확인, 타입 검사, 테스트를 한 번에 실행 |
 | `uv run poe format` | 코드 포맷 적용 |
 | `uv run poe fix` | 자동 수정 가능한 린트 오류 수정 |
+| `uv run poe ui` | Streamlit 화면 실행 |
 
 ## 처음 실행
 
-실행할 코드는 아직 없다 (D-051). 현재 상태는 [구현 계획](docs/plan.md)의 "구현 현황"을 본다.
+한 종목 매수 화면만 있다 (D-059). 현재 상태는 [구현 계획](docs/plan.md)의 "구현 현황"을 본다.
+
+1. `config/.env.example`을 참고해 `config/.env.paper`에 모의투자 키(`KIS_PAPER_APP_KEY`, `KIS_PAPER_APP_SECRET`, `KIS_PAPER_ACCOUNT_NO`)를 적는다. 키 없이 화면만 보려면 `config/.env`에 `BROKER=fake`를 적는다.
+2. `uv run poe ui`로 화면을 연다. DB(`data/buycycle.db`)는 처음 실행할 때 만들어진다.
+3. 종목코드와 금액으로 시세를 조회하고, 매수 주문을 낸 뒤 "체결 확인"으로 체결을 저장한다. 주문은 평일 9시 30분∼15시에만 낼 수 있다.
 
 ## 문서
 

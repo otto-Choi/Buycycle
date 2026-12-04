@@ -9,7 +9,8 @@ GUARDED = ("src/", "tests/")
 REQUEST = re.compile(
     r"구현(?!된|한|되|돼)|고쳐|고치|수정(?!된|한|되)|추가(?!된|한|되)|만들어|바꿔|지워"
     r"|삭제(?!된|한|되)|옮겨|정리(?!된|한|되)|적용(?!된|한|되)"
-    r"|\b(?:implement|fix|add|remove|refactor)\b",
+    r"|\b(?:implement|fix|add|remove|refactor)\b"
+    r"|/pstack:correct\b",
     re.IGNORECASE,
 )
 MESSAGE = (

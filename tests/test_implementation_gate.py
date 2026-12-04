@@ -48,7 +48,14 @@ def test_questions_and_goals_are_not_requests(prompt: str) -> None:
 
 
 @pytest.mark.parametrize(
-    "prompt", ["지금 구현", "지금 추가", "우선 구현된거 싹 지워", "env파일들은 폴더로 옮겨 줘"]
+    "prompt",
+    [
+        "지금 구현",
+        "지금 추가",
+        "우선 구현된거 싹 지워",
+        "env파일들은 폴더로 옮겨 줘",
+        "아니 일단 잠시만\n/pstack:correct",
+    ],
 )
 def test_explicit_requests_unlock(prompt: str) -> None:
     assert gate.is_request(prompt)

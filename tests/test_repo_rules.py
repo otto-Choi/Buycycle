@@ -4,6 +4,8 @@ import subprocess
 import tokenize
 from pathlib import Path
 
+from buycycle.config import PAPER_KEYS_ENV_FILE, SETTINGS_ENV_FILE, Settings
+
 REPO = Path(__file__).resolve().parents[1]
 DECISIONS = "docs/decisions.md"
 BOM = b"\xef\xbb\xbf"
@@ -130,3 +132,54 @@ def test_missing_folder_check_flags_removed_top_folder() -> None:
 def test_banned_comment_check_ignores_strings() -> None:
     source = 'x = "추후"  # 추후 개선\ny = 1  # 외부 API 제약\n'
     assert banned_comments(source) == ["1: # 추후 개선"]
+
+
+SQLITE_SIDE_FILES = ("-journal", "-wal", "-shm")
+# 코드가 아직 읽지 않지만 사용자가 미리 두는 파일: 실전 키(D-056), 목표 비중과 휴장일 입력(D-054)
+PLANNED_CONFIG_FILES = frozenset({".env.live", "targets.csv", "market-holidays.txt"})
+
+
+def allowed_data_names() -> set[str]:
+    settings = Settings(_env_file=None)
+    database = settings.database_path.name
+    return {".gitkeep", "logs", settings.backup_dir.name, database} | {
+        database + suffix for suffix in SQLITE_SIDE_FILES
+    }
+
+
+def allowed_config_names() -> set[str]:
+    examples = {Path(path).name for path in git("ls-files", "config").split()}
+    return {SETTINGS_ENV_FILE.name, PAPER_KEYS_ENV_FILE.name} | PLANNED_CONFIG_FILES | examples
+
+
+def unknown_names(present: set[str], allowed: set[str]) -> list[str]:
+    return sorted(present - allowed)
+
+
+def test_data_and_config_hold_only_known_files() -> None:
+    found = {
+        folder: hits
+        for folder, allowed in (("data", allowed_data_names()), ("config", allowed_config_names()))
+        if (hits := unknown_names({p.name for p in (REPO / folder).iterdir()}, allowed))
+    }
+    assert found == {}, (
+        "data/, config/에는 코드가 가리키는 파일만 둔다. 기존 파일과 충돌하면 다른 이름의 사본을 "
+        f"만들지 말고 같은 경로의 파일을 지우거나 옮길지 사용자에게 묻는다: {found}"
+    )
+
+
+def test_unknown_file_check_flags_side_database() -> None:
+    present = {"buycycle.db", "buycycle-mvp.db", "buycycle-before-mvp-20261204.db", "logs"}
+    assert unknown_names(present, allowed_data_names()) == [
+        "buycycle-before-mvp-20261204.db",
+        "buycycle-mvp.db",
+    ]
+
+
+def test_root_has_no_untracked_files() -> None:
+    untracked = git("ls-files", "--others", "--exclude-standard").split()
+    stray = [path for path in untracked if "/" not in path]
+    assert stray == [], (
+        "저장소 최상단에 추적되지 않은 파일이 있다. 쓰지 않으면 지우고, 필요하면 알맞은 폴더"
+        f"(config/, data/, docs/)로 옮기거나 README 구조도에 넣어 커밋한다: {stray}"
+    )

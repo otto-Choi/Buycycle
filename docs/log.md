@@ -59,3 +59,6 @@
 - 문서 경로 검사 추가(D-057): 문서가 없는 폴더를 가리키면 `uv run poe check` 실패, `CLAUDE.md` 규칙 표 갱신
 - 구현 요청 없는 코드 편집 차단 훅 추가(D-058): `.claude/hooks/implementation_gate.py`, `.claude/settings.json` 훅 설정, 판정 테스트, `CLAUDE.md` 규칙 표 갱신
 - CI 액션 버전 갱신: `actions/checkout@v7`, `astral-sh/setup-uv@v10.4.2`(Node.js 24 기반, 이 액션은 주 버전 태그가 없어 전체 버전으로 지정)로 올려 Node.js 20 지원 종료 경고 해소
+- 한 종목 매수 세로 조각 재구현(D-059): c6eb5f2의 시세 조회, 수량 계산, 시장가 매수, 체결 확인, DB 저장, Streamlit 화면을 `src/buycycle/`로 복원하고 env 경로를 `config/`로 변경, 런타임 의존성과 `uv run poe ui` 작업 추가, `CLAUDE.md` 모의투자 기본값 규칙을 테스트로 연결
+- KIS 호출 간격 1초와 `EGW00201` 재호출(최대 5번, D-060), 거부·확인 필요 주문을 화면에서 오류·경고로 표시. 모의계좌 실시험: 069500 1주 시장가 매수가 접수, 체결 확인(89,402원), DB 저장까지 화면에서 동작. 30만원(3주) 주문은 모의 주문가능금액 부족(40250000)으로 거부
+- 파일 사본·잔여 파일 검사 추가(D-061): `data/`·`config/`의 알 수 없는 파일과 최상단의 추적되지 않은 파일이 있으면 `uv run poe check` 실패, 모르는 버전 DB는 설정 오류로 안내, 구현 차단 훅이 `/pstack:correct`를 요청으로 인정. `CLAUDE.md` 규칙 표 갱신
