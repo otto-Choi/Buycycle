@@ -24,6 +24,7 @@ Python, SQLite + SQLAlchemy, Streamlit, OS 스케줄러. uv, pytest, ruff, pydan
 | 계층 import 방향: `ui`/`jobs` → `services` → `core`, `ui`/`jobs`의 `core` 직접 import 금지, `core/rebalance`의 `config` import 금지 | import-linter 계약 (`pyproject.toml`의 `[tool.importlinter]`, `uv run poe imports`) |
 | `TODO`·`FIXME`·`XXX`·`HACK` 주석, 주석 처리한 코드 금지 | ruff `FIX`, `ERA` |
 | 문서(`README.md`, `CLAUDE.md`, `docs/`, `.claude/rules/`, `memory/`)의 경로는 있는 폴더를 가리킨다. 구조를 바꾸면 같은 변경에서 문서도 고친다 (`decisions.md`, `log.md` 제외) | `tests/test_repo_rules.py::test_docs_point_to_existing_folders` |
+| 문서의 `buycycle <명령>`, `verify.py cli -- <명령>`은 `src/buycycle/jobs/cli.py`에 있는 명령이다. 명령을 바꾸면 같은 변경에서 문서도 고친다 (`decisions.md`, `log.md` 제외) | `tests/test_repo_rules.py::test_docs_name_existing_cli_commands` |
 | 에이전트 셸의 Python은 UTF-8로 입출력한다. 명령마다 `PYTHONIOENCODING`을 붙이지 않는다 | `.claude/settings.json`의 `env`(`PYTHONUTF8=1`, `PYTHONIOENCODING=utf-8`), `tests/test_repo_rules.py::test_agent_shell_prints_korean_as_utf8` |
 | `# type: ignore`는 오류 코드를 지정 | ruff `PGH003`, mypy strict(쓸모없는 ignore) |
 | 구현의 한계나 이후 작업을 말하는 주석(추후, 나중에, 단순화, 현재는, 임시로) 금지 | `tests/test_repo_rules.py::test_comments_do_not_describe_limits_or_future_work` |

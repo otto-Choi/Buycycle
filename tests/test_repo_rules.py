@@ -1,3 +1,4 @@
+import argparse
 import io
 import json
 import re
@@ -6,6 +7,7 @@ import tokenize
 from pathlib import Path
 
 from buycycle.config import PAPER_KEYS_ENV_FILE, SETTINGS_ENV_FILE, TARGETS_FILE, Settings
+from buycycle.jobs.cli import build_parser
 
 REPO = Path(__file__).resolve().parents[1]
 DECISIONS = "docs/decisions.md"
@@ -14,6 +16,7 @@ DECISION_HEADING = re.compile(r"^## D-(\d{3})\. ", re.MULTILINE)
 BANNED_COMMENT = re.compile(r"추후|나중에|단순화|현재는|임시로")
 DOC_PATH = re.compile(r"`([\w.-]+)/[^`\n]*`")
 HISTORY_DOCS = frozenset({"decisions.md", "log.md"})
+DOC_COMMAND = re.compile(r"\b(?:buycycle|verify\.py cli --) ([a-z][a-z-]*)")
 
 
 def git(*args: str) -> str:
@@ -123,6 +126,44 @@ def test_docs_point_to_existing_folders() -> None:
         "문서가 없는 폴더를 가리킨다. 구조를 바꿨으면 같은 변경에서 문서 경로도 고친다 "
         f"(기록 문서 {sorted(HISTORY_DOCS)}는 제외): {found}"
     )
+
+
+def current_docs() -> list[Path]:
+    docs = [REPO / "README.md", REPO / "CLAUDE.md"]
+    docs += [p for p in (REPO / "docs").glob("*.md") if p.name not in HISTORY_DOCS]
+    docs += [*(REPO / ".claude" / "rules").glob("*.md"), *(REPO / "memory").glob("*.md")]
+    return docs + list((REPO / ".claude" / "skills").rglob("*.md"))
+
+
+def cli_commands() -> set[str]:
+    parser = build_parser()
+    commands = next(a for a in parser._actions if isinstance(a, argparse._SubParsersAction))
+    return set(commands.choices)
+
+
+def unknown_commands(text: str, commands: set[str]) -> list[str]:
+    return sorted({m.group(0) for m in DOC_COMMAND.finditer(text) if m.group(1) not in commands})
+
+
+def test_docs_name_existing_cli_commands() -> None:
+    commands = cli_commands()
+    found = {
+        str(path.relative_to(REPO)): hits
+        for path in current_docs()
+        if (hits := unknown_commands(path.read_text(encoding="utf-8"), commands))
+    }
+    assert found == {}, (
+        f"문서가 없는 buycycle 명령을 안내한다. 명령은 {sorted(commands)}다 "
+        f"(src/buycycle/jobs/cli.py). 명령을 바꿨으면 같은 변경에서 문서도 고친다: {found}"
+    )
+
+
+def test_unknown_command_check_flags_removed_commands() -> None:
+    text = "`uv run buycycle rebalance-sell`, `verify.py cli -- plan`, `buycycle sell 069500`"
+    assert unknown_commands(text, {"sell", "rebalance"}) == [
+        "buycycle rebalance-sell",
+        "verify.py cli -- plan",
+    ]
 
 
 def test_agent_shell_prints_korean_as_utf8() -> None:
