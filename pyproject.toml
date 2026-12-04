@@ -43,7 +43,7 @@ select = ["E", "W", "F", "I", "B", "UP", "SIM", "RUF", "FIX", "ERA", "PGH"]
 
 [tool.mypy]
 strict = true
-files = ["src", "tests"]
+files = ["src", "tests", ".claude/hooks"]
 mypy_path = "src"
 cache_dir = ".cache/mypy"
 

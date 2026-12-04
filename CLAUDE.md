@@ -27,5 +27,5 @@ Python, SQLite + SQLAlchemy, Streamlit, OS 스케줄러. uv, pytest, ruff, pydan
 | `# type: ignore`는 오류 코드를 지정 | ruff `PGH003`, mypy strict(쓸모없는 ignore) |
 | 구현의 한계나 이후 작업을 말하는 주석(추후, 나중에, 단순화, 현재는, 임시로) 금지 | `tests/test_repo_rules.py::test_comments_do_not_describe_limits_or_future_work` |
 | 코드가 하는 일을 반복하는 주석 금지, `type: ignore`의 이유 주석 (`.claude/rules/coding-style.md`, `backend.md`) | 규칙만. 판단 사항 |
-| 구현은 명시적 요청 시에만 | 규칙만. 판단 사항 |
+| 구현은 명시적 요청 시에만. 질문이나 목표만 말한 턴에 찾은 문제는 보고하고 물어본다 | `.claude/hooks/implementation_gate.py` 훅이 구현 요청(구현, 수정, 추가, 삭제 등)이 없는 턴의 `src/`, `tests/` 편집을 막는다. `tests/test_implementation_gate.py` |
 | `docs/log.md`는 기능 단위로 기록 | 규칙만. 판단 사항 |
