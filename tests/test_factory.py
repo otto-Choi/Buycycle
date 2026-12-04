@@ -4,7 +4,7 @@ from pathlib import Path
 import pytest
 
 from buycycle.config import Settings
-from buycycle.services.factory import SetupError, create_buy_service
+from buycycle.services.factory import SetupError, create_services
 
 
 def settings(tmp_path: Path, **overrides: str) -> Settings:
@@ -18,7 +18,7 @@ def settings(tmp_path: Path, **overrides: str) -> Settings:
 
 def test_live_mode_is_refused(tmp_path: Path) -> None:
     with pytest.raises(SetupError, match="실전"):
-        create_buy_service(settings(tmp_path, trading_mode="live", broker="fake"))
+        create_services(settings(tmp_path, trading_mode="live", broker="fake"))
 
 
 def test_missing_paper_keys_explains_what_to_set(
@@ -29,13 +29,13 @@ def test_missing_paper_keys_explains_what_to_set(
         monkeypatch.delenv(f"KIS_PAPER_{name}", raising=False)
 
     with pytest.raises(SetupError, match="KIS_PAPER_APP_KEY"):
-        create_buy_service(settings(tmp_path))
+        create_services(settings(tmp_path))
 
 
 def test_fake_broker_runs_without_keys(tmp_path: Path) -> None:
-    service = create_buy_service(settings(tmp_path, broker="fake"))
+    services = create_services(settings(tmp_path, broker="fake"))
 
-    assert service.quote("069500", 100_000).quantity == 10
+    assert services.buy.quote("069500", 100_000).quantity == 10
     assert (tmp_path / "buycycle.db").exists()
 
 
@@ -47,4 +47,4 @@ def test_database_from_unknown_version_explains_what_to_do(tmp_path: Path) -> No
     connection.close()
 
     with pytest.raises(SetupError, match=r"buycycle\.db는 이 코드가 모르는 DB 버전.*0004"):
-        create_buy_service(settings(tmp_path, broker="fake"))
+        create_services(settings(tmp_path, broker="fake"))

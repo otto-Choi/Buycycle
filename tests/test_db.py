@@ -12,7 +12,7 @@ def test_migration_creates_tables(sessions: sessionmaker[Session]) -> None:
     with sessions() as session:
         tables = set(inspect(session.get_bind()).get_table_names())
 
-    assert {"kis_tokens", "buy_orders"} <= tables
+    assert {"kis_tokens", "orders"} <= tables
 
 
 def test_upgrade_is_idempotent(database_path: Path) -> None:

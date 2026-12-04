@@ -1,3 +1,4 @@
+from dataclasses import dataclass
 from datetime import datetime
 
 from pydantic import ValidationError
@@ -11,16 +12,29 @@ from buycycle.core.db.engine import (
     create_session_factory,
     upgrade_to_head,
 )
-from buycycle.core.db.repository import BuyOrderRepository, DbTokenStore
+from buycycle.core.db.repository import DbTokenStore, OrderRepository
+from buycycle.services.account import AccountService
 from buycycle.services.backup import backup_database
 from buycycle.services.buy import BuyService
+from buycycle.services.orders import OrderService
+from buycycle.services.sell import SellService
+from buycycle.services.targets import load_targets
 
 
 class SetupError(Exception):
     pass
 
 
-def create_buy_service(settings: Settings | None = None) -> BuyService:
+@dataclass(frozen=True)
+class Services:
+    mode: str
+    account: AccountService
+    buy: BuyService
+    sell: SellService
+    orders: OrderService
+
+
+def create_services(settings: Settings | None = None) -> Services:
     settings = settings or Settings()
     if settings.trading_mode != "paper":
         raise SetupError("실전 주문은 아직 지원하지 않습니다. TRADING_MODE=paper로 실행해 주세요")
@@ -44,7 +58,16 @@ def create_buy_service(settings: Settings | None = None) -> BuyService:
     def backup(now: datetime) -> None:
         backup_database(settings.database_path, settings.backup_dir, now.date())
 
-    return BuyService(broker, BuyOrderRepository(sessions), settings.trading_mode, backup)
+    orders = OrderRepository(sessions)
+    mode = settings.trading_mode
+    targets_path = settings.targets_path
+    return Services(
+        mode=mode,
+        account=AccountService(broker),
+        buy=BuyService(broker, orders, mode, backup),
+        sell=SellService(broker, orders, mode, backup, lambda: load_targets(targets_path)),
+        orders=OrderService(broker, orders),
+    )
 
 
 def _load_paper_account() -> KisAccount:

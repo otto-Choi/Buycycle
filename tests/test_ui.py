@@ -3,6 +3,7 @@ from pathlib import Path
 import pytest
 import streamlit as st
 from streamlit.testing.v1 import AppTest
+from streamlit.testing.v1.element_tree import Button
 
 from buycycle.core.broker.fake import FakeBroker
 from buycycle.core.broker.models import OrderAck, OrderRejectedError
@@ -11,30 +12,49 @@ APP_PATH = Path(__file__).resolve().parents[1] / "src" / "buycycle" / "ui" / "ap
 
 
 @pytest.fixture
-def app(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> AppTest:
+def broker() -> FakeBroker:
+    return FakeBroker(holdings={"069500": 10, "360750": 5, "999999": 2})
+
+
+@pytest.fixture
+def app(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, broker: FakeBroker) -> AppTest:
+    targets = tmp_path / "targets.csv"
+    targets.write_text("종목코드,비중\n069500,6000\n360750,4000\n", encoding="utf-8")
     monkeypatch.setenv("BROKER", "fake")
     monkeypatch.setenv("TRADING_MODE", "paper")
     monkeypatch.setenv("DATABASE_PATH", str(tmp_path / "buycycle.db"))
     monkeypatch.setenv("BACKUP_DIR", str(tmp_path / "backup"))
-    monkeypatch.setattr("buycycle.services.buy.is_order_window", lambda moment: True)
+    monkeypatch.setenv("TARGETS_PATH", str(targets))
+    monkeypatch.setattr("buycycle.services.factory.FakeBroker", lambda: broker)
+    monkeypatch.setattr("buycycle.services.orders.is_order_window", lambda moment: True)
     st.cache_resource.clear()
     return AppTest.from_file(str(APP_PATH), default_timeout=30)
 
 
-def test_quote_order_and_fill_check_flow(app: AppTest) -> None:
+def button(app: AppTest, label: str) -> Button:
+    return next(b for b in app.button if label in b.label)
+
+
+def test_balance_shows_cash_and_sellable_quantities(app: AppTest) -> None:
+    app.run()
+    button(app, "잔고 조회").click().run()
+
+    assert [m.value for m in app.metric] == ["10,000,000원", "10,000,000원", "10,170,000원"]
+    assert app.dataframe[0].value["매도가능수량"].tolist() == [10, 5, 2]
+
+
+def test_buy_order_and_fill_check_flow(app: AppTest) -> None:
     app.run()
     assert "모의투자" in app.info[0].value
 
-    app.button[0].click().run()
-    assert [metric.value for metric in app.metric] == ["10,000원", "10주", "100,000원", "0원"]
+    app.button(key="FormSubmitter:quote_form-시세 조회").click().run()
+    assert [m.value for m in app.metric] == ["10,000원", "10주", "100,000원", "0원"]
 
-    order_button = next(button for button in app.button if "매수 주문" in button.label)
-    order_button.click().run()
-    assert "접수" in app.success[0].value
+    button(app, "매수 주문").click().run()
+    assert "매수 접수" in app.success[0].value
     assert app.dataframe[0].value["상태"].tolist() == ["접수(미체결)"]
 
-    check_button = next(button for button in app.button if "체결 확인" in button.label)
-    check_button.click().run()
+    button(app, "체결 확인").click().run()
     assert app.dataframe[0].value["상태"].tolist() == ["체결 완료"]
     assert app.dataframe[0].value["체결 금액"].tolist() == [100_000]
 
@@ -45,10 +65,50 @@ def test_rejected_order_is_shown_as_error(app: AppTest, monkeypatch: pytest.Monk
 
     monkeypatch.setattr(FakeBroker, "buy_market", reject)
     app.run()
-    app.button[0].click().run()
+    app.button(key="FormSubmitter:quote_form-시세 조회").click().run()
 
-    next(button for button in app.button if "매수 주문" in button.label).click().run()
+    button(app, "매수 주문").click().run()
 
     assert not app.success
     assert "거부" in app.error[0].value
     assert "APBK0952" in app.error[0].value
+
+
+def test_sell_by_amount_rounds_down_to_whole_shares(app: AppTest, broker: FakeBroker) -> None:
+    app.run()
+    app.radio[0].set_value("금액")
+    sell_value = next(n for n in app.number_input if "수량(주) 또는 금액" in n.label)
+    sell_value.set_value(25_000)
+    app.button(key="FormSubmitter:sell_form-매도 미리보기").click().run()
+    assert "2주 / 가능 10주" in [m.value for m in app.metric]
+
+    button(app, "069500 매도 주문").click().run()
+
+    assert "매도 접수" in app.success[0].value
+    assert broker.holdings["069500"] == 8
+
+
+def test_rebalance_sell_shows_list_then_sells_confirmed_lines(
+    app: AppTest, broker: FakeBroker
+) -> None:
+    app.run()
+    button(app, "리밸런싱 매도 목록 보기").click().run()
+    assert app.dataframe[0].value["매도 수량"].tolist() == [2]
+    assert app.dataframe[0].value["종목"].tolist() == ["999999"]
+
+    button(app, "목록대로 리밸런싱 매도").click().run()
+
+    assert "999999 2주" in app.success[0].value
+    assert broker.holdings["999999"] == 0
+
+
+def test_sell_all_refuses_when_holdings_changed(app: AppTest, broker: FakeBroker) -> None:
+    app.run()
+    button(app, "전량 매도 목록 보기").click().run()
+    assert app.dataframe[0].value["매도 수량"].tolist() == [10, 5, 2]
+
+    broker.holdings["069500"] = 7
+    button(app, "목록대로 전량 매도").click().run()
+
+    assert "목록이 달라 주문하지 않았습니다" in app.error[0].value
+    assert broker.orders == {}

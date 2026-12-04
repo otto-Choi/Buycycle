@@ -1,7 +1,13 @@
 from dataclasses import dataclass, field
 from datetime import date
 
-from buycycle.core.broker.models import OrderAck, OrderFill, PriceUnavailableError
+from buycycle.core.broker.models import (
+    Balance,
+    Holding,
+    OrderAck,
+    OrderFill,
+    PriceUnavailableError,
+)
 
 
 @dataclass
@@ -10,6 +16,8 @@ class FakeBroker:
     default_price: int = 10_000
     fill_ratio_percent: int = 100
     slippage: int = 0
+    holdings: dict[str, int] = field(default_factory=dict)
+    cash: int = 10_000_000
     orders: dict[str, tuple[str, int, int]] = field(default_factory=dict)
 
     def get_price(self, stock_code: str) -> int:
@@ -19,10 +27,30 @@ class FakeBroker:
         return price
 
     def buy_market(self, stock_code: str, quantity: int) -> OrderAck:
-        order_no = f"{len(self.orders) + 1:010d}"
-        fill_price = self.get_price(stock_code) + self.slippage
-        self.orders[order_no] = (stock_code, quantity, fill_price)
-        return OrderAck(order_no=order_no)
+        return self._order(stock_code, quantity, self.get_price(stock_code) + self.slippage)
+
+    def sell_market(self, stock_code: str, quantity: int) -> OrderAck:
+        ack = self._order(stock_code, quantity, self.get_price(stock_code) - self.slippage)
+        self.holdings[stock_code] = self.holdings.get(stock_code, 0) - quantity
+        return ack
+
+    def get_balance(self) -> Balance:
+        holdings = tuple(
+            Holding(
+                stock_code=code,
+                name=code,
+                quantity=quantity,
+                sellable_quantity=quantity,
+                price=self.get_price(code),
+                value=quantity * self.get_price(code),
+            )
+            for code, quantity in sorted(self.holdings.items())
+            if quantity > 0
+        )
+        return Balance(holdings, self.cash, self.cash + sum(h.value for h in holdings))
+
+    def get_orderable_cash(self) -> int:
+        return self.cash
 
     def get_fill(self, order_no: str, order_date: date) -> OrderFill | None:
         if order_no not in self.orders:
@@ -37,3 +65,8 @@ class FakeBroker:
             remaining_quantity=quantity - filled,
             rejected_quantity=0,
         )
+
+    def _order(self, stock_code: str, quantity: int, fill_price: int) -> OrderAck:
+        order_no = f"{len(self.orders) + 1:010d}"
+        self.orders[order_no] = (stock_code, quantity, fill_price)
+        return OrderAck(order_no=order_no)

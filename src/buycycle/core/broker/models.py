@@ -19,6 +19,23 @@ class OrderFill:
 
 
 @dataclass(frozen=True)
+class Holding:
+    stock_code: str
+    name: str
+    quantity: int
+    sellable_quantity: int
+    price: int
+    value: int
+
+
+@dataclass(frozen=True)
+class Balance:
+    holdings: tuple[Holding, ...]
+    cash: int
+    total_value: int
+
+
+@dataclass(frozen=True)
 class CachedToken:
     access_token: str
     expires_at: datetime
@@ -28,6 +45,12 @@ class Broker(Protocol):
     def get_price(self, stock_code: str) -> int: ...
 
     def buy_market(self, stock_code: str, quantity: int) -> OrderAck: ...
+
+    def sell_market(self, stock_code: str, quantity: int) -> OrderAck: ...
+
+    def get_balance(self) -> Balance: ...
+
+    def get_orderable_cash(self) -> int: ...
 
     def get_fill(self, order_no: str, order_date: date) -> OrderFill | None: ...
 

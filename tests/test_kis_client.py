@@ -6,9 +6,11 @@ import requests
 import responses
 
 from buycycle.core.broker.kis import (
+    BALANCE_PATH,
     DAILY_FILLS_PATH,
     KST,
     ORDER_PATH,
+    ORDERABLE_PATH,
     PAPER_BASE_URL,
     PRICE_PATH,
     TOKEN_PATH,
@@ -254,3 +256,117 @@ def test_get_fill_returns_none_when_order_missing() -> None:
     responses.get(PAPER_BASE_URL + DAILY_FILLS_PATH, json={"rt_cd": "0", "output1": []})
 
     assert make_client(MemoryTokenStore(valid_token())).get_fill("1", date(2026, 12, 3)) is None
+
+
+@responses.activate
+def test_sell_market_sends_paper_sell_order() -> None:
+    responses.post(PAPER_BASE_URL + ORDER_PATH, json={"rt_cd": "0", "output": {"ODNO": "0000200"}})
+
+    ack = make_client(MemoryTokenStore(valid_token())).sell_market("069500", 3)
+
+    assert ack.order_no == "0000200"
+    request = responses.calls[0].request
+    assert request.headers["tr_id"] == "VTTC0011U"
+    assert request.body is not None
+    body = json.loads(request.body)
+    assert (body["PDNO"], body["ORD_QTY"], body["ORD_DVSN"], body["SLL_TYPE"]) == (
+        "069500",
+        "3",
+        "01",
+        "01",
+    )
+
+
+def balance_row(code: str, quantity: str, sellable: str) -> dict[str, str]:
+    return {
+        "pdno": code,
+        "prdt_name": f"name-{code}",
+        "hldg_qty": quantity,
+        "ord_psbl_qty": sellable,
+        "prpr": "89000",
+        "evlu_amt": str(int(quantity) * 89_000),
+    }
+
+
+@responses.activate
+def test_balance_reads_all_pages_and_d2_cash() -> None:
+    summary = [{"prvs_rcdl_excc_amt": "1500000", "dnca_tot_amt": "100", "tot_evlu_amt": "9"}]
+    responses.get(
+        PAPER_BASE_URL + BALANCE_PATH,
+        json={
+            "rt_cd": "0",
+            "output1": [balance_row("069500", "3", "2"), balance_row("111111", "0", "0")],
+            "output2": summary,
+            "ctx_area_fk100": "FK",
+            "ctx_area_nk100": "NK",
+        },
+        headers={"tr_cont": "M"},
+    )
+    responses.get(
+        PAPER_BASE_URL + BALANCE_PATH,
+        json={"rt_cd": "0", "output1": [balance_row("360750", "5", "5")], "output2": summary},
+        headers={"tr_cont": "D"},
+    )
+
+    balance = make_client(MemoryTokenStore(valid_token())).get_balance()
+
+    assert [(h.stock_code, h.quantity, h.sellable_quantity) for h in balance.holdings] == [
+        ("069500", 3, 2),
+        ("360750", 5, 5),
+    ]
+    assert (balance.cash, balance.total_value) == (1_500_000, 9)
+    second = responses.calls[1].request
+    assert second.headers["tr_cont"] == "N"
+    assert second.headers["tr_id"] == "VTTC8434R"
+    assert "CTX_AREA_NK100=NK" in str(second.url)
+
+
+@responses.activate
+def test_orderable_cash() -> None:
+    responses.get(
+        PAPER_BASE_URL + ORDERABLE_PATH,
+        json={"rt_cd": "0", "output": {"ord_psbl_cash": "4321000"}},
+    )
+
+    assert make_client(MemoryTokenStore(valid_token())).get_orderable_cash() == 4_321_000
+    assert responses.calls[0].request.headers["tr_id"] == "VTTC8908R"
+
+
+@responses.activate
+def test_dropped_connection_is_retried_for_queries_only() -> None:
+    responses.get(PAPER_BASE_URL + PRICE_PATH, body=requests.ConnectionError("reset"))
+    add_price()
+    responses.post(PAPER_BASE_URL + ORDER_PATH, body=requests.ConnectionError("reset"))
+    client = make_client(MemoryTokenStore(valid_token()))
+
+    assert client.get_price("069500") == 35_000
+    with pytest.raises(OrderStatusUnknownError):
+        client.buy_market("069500", 1)
+    assert len(responses.calls) == 3
+
+
+@responses.activate
+def test_order_is_sent_on_a_new_connection() -> None:
+    events: list[str] = []
+
+    class RecordingSession(requests.Session):
+        def close(self) -> None:
+            events.append("close")
+            super().close()
+
+    def order(_: requests.PreparedRequest) -> tuple[int, dict[str, str], str]:
+        events.append("order")
+        return 200, {}, json.dumps({"rt_cd": "0", "output": {"ODNO": "1"}})
+
+    responses.add_callback(responses.POST, PAPER_BASE_URL + ORDER_PATH, callback=order)
+    client = KisPaperClient(
+        ACCOUNT,
+        MemoryTokenStore(valid_token()),
+        session=RecordingSession(),
+        now=lambda: NOW,
+        sleep=lambda _: None,
+    )
+
+    client.sell_market("069500", 1)
+
+    assert events == ["close", "order"]

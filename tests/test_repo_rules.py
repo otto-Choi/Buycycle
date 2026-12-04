@@ -4,7 +4,7 @@ import subprocess
 import tokenize
 from pathlib import Path
 
-from buycycle.config import PAPER_KEYS_ENV_FILE, SETTINGS_ENV_FILE, Settings
+from buycycle.config import PAPER_KEYS_ENV_FILE, SETTINGS_ENV_FILE, TARGETS_FILE, Settings
 
 REPO = Path(__file__).resolve().parents[1]
 DECISIONS = "docs/decisions.md"
@@ -135,8 +135,8 @@ def test_banned_comment_check_ignores_strings() -> None:
 
 
 SQLITE_SIDE_FILES = ("-journal", "-wal", "-shm")
-# 코드가 아직 읽지 않지만 사용자가 미리 두는 파일: 실전 키(D-056), 목표 비중과 휴장일 입력(D-054)
-PLANNED_CONFIG_FILES = frozenset({".env.live", "targets.csv", "market-holidays.txt"})
+# 코드가 아직 읽지 않지만 사용자가 미리 두는 파일: 실전 키(D-056), 휴장일 입력(D-054)
+PLANNED_CONFIG_FILES = frozenset({".env.live", "market-holidays.txt"})
 
 
 def allowed_data_names() -> set[str]:
@@ -149,7 +149,8 @@ def allowed_data_names() -> set[str]:
 
 def allowed_config_names() -> set[str]:
     examples = {Path(path).name for path in git("ls-files", "config").split()}
-    return {SETTINGS_ENV_FILE.name, PAPER_KEYS_ENV_FILE.name} | PLANNED_CONFIG_FILES | examples
+    names = {SETTINGS_ENV_FILE.name, PAPER_KEYS_ENV_FILE.name, TARGETS_FILE.name}
+    return names | PLANNED_CONFIG_FILES | examples
 
 
 def unknown_names(present: set[str], allowed: set[str]) -> list[str]:

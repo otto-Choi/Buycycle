@@ -5,7 +5,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session, sessionmaker
 
 from buycycle.core.broker.models import CachedToken
-from buycycle.core.db.models import BuyOrderRow, KisTokenRow
+from buycycle.core.db.models import KisTokenRow, OrderRow
 
 
 def _to_utc_naive(moment: datetime) -> datetime:
@@ -39,12 +39,13 @@ class DbTokenStore:
 
 
 @dataclass(frozen=True)
-class BuyOrderRecord:
+class OrderRecord:
     id: int
     request_key: str
     mode: str
+    side: str
     stock_code: str
-    requested_amount: int
+    requested_amount: int | None
     quoted_price: int
     quantity: int
     order_no: str | None
@@ -56,11 +57,12 @@ class BuyOrderRecord:
     updated_at: datetime
 
 
-def _record(row: BuyOrderRow) -> BuyOrderRecord:
-    return BuyOrderRecord(
+def _record(row: OrderRow) -> OrderRecord:
+    return OrderRecord(
         id=row.id,
         request_key=row.request_key,
         mode=row.mode,
+        side=row.side,
         stock_code=row.stock_code,
         requested_amount=row.requested_amount,
         quoted_price=row.quoted_price,
@@ -75,7 +77,7 @@ def _record(row: BuyOrderRow) -> BuyOrderRecord:
     )
 
 
-class BuyOrderRepository:
+class OrderRepository:
     def __init__(self, sessions: sessionmaker[Session]) -> None:
         self._sessions = sessions
 
@@ -84,17 +86,19 @@ class BuyOrderRepository:
         *,
         request_key: str,
         mode: str,
+        side: str,
         stock_code: str,
-        requested_amount: int,
+        requested_amount: int | None,
         quoted_price: int,
         quantity: int,
         status: str,
         now: datetime,
-    ) -> BuyOrderRecord:
+    ) -> OrderRecord:
         with self._sessions.begin() as session:
-            row = BuyOrderRow(
+            row = OrderRow(
                 request_key=request_key,
                 mode=mode,
+                side=side,
                 stock_code=stock_code,
                 requested_amount=requested_amount,
                 quoted_price=quoted_price,
@@ -121,9 +125,9 @@ class BuyOrderRepository:
         filled_quantity: int | None = None,
         filled_amount: int | None = None,
         message: str | None = None,
-    ) -> BuyOrderRecord:
+    ) -> OrderRecord:
         with self._sessions.begin() as session:
-            row = session.get_one(BuyOrderRow, order_id)
+            row = session.get_one(OrderRow, order_id)
             if status is not None:
                 row.status = status
             if order_no is not None:
@@ -138,17 +142,26 @@ class BuyOrderRepository:
             session.flush()
             return _record(row)
 
-    def get(self, order_id: int) -> BuyOrderRecord | None:
+    def get(self, order_id: int) -> OrderRecord | None:
         with self._sessions() as session:
-            row = session.get(BuyOrderRow, order_id)
+            row = session.get(OrderRow, order_id)
             return None if row is None else _record(row)
 
-    def find_by_request_key(self, request_key: str) -> BuyOrderRecord | None:
+    def find_by_request_key(self, request_key: str) -> OrderRecord | None:
         with self._sessions() as session:
-            row = session.scalar(select(BuyOrderRow).where(BuyOrderRow.request_key == request_key))
+            row = session.scalar(select(OrderRow).where(OrderRow.request_key == request_key))
             return None if row is None else _record(row)
 
-    def list_recent(self, limit: int = 50) -> list[BuyOrderRecord]:
+    def find_by_request_key_prefix(self, prefix: str) -> list[OrderRecord]:
         with self._sessions() as session:
-            rows = session.scalars(select(BuyOrderRow).order_by(BuyOrderRow.id.desc()).limit(limit))
+            rows = session.scalars(
+                select(OrderRow)
+                .where(OrderRow.request_key.startswith(prefix, autoescape=True))
+                .order_by(OrderRow.id)
+            )
+            return [_record(row) for row in rows]
+
+    def list_recent(self, limit: int = 50) -> list[OrderRecord]:
+        with self._sessions() as session:
+            rows = session.scalars(select(OrderRow).order_by(OrderRow.id.desc()).limit(limit))
             return [_record(row) for row in rows]

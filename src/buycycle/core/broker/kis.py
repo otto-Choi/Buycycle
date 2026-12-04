@@ -8,8 +8,10 @@ from zoneinfo import ZoneInfo
 import requests
 
 from buycycle.core.broker.models import (
+    Balance,
     BrokerError,
     CachedToken,
+    Holding,
     OrderAck,
     OrderFill,
     OrderRejectedError,
@@ -34,12 +36,22 @@ MIN_REQUEST_INTERVAL_SECONDS = 1.0
 PRICE_PATH = "/uapi/domestic-stock/v1/quotations/inquire-price"
 ORDER_PATH = "/uapi/domestic-stock/v1/trading/order-cash"
 DAILY_FILLS_PATH = "/uapi/domestic-stock/v1/trading/inquire-daily-ccld"
+BALANCE_PATH = "/uapi/domestic-stock/v1/trading/inquire-balance"
+ORDERABLE_PATH = "/uapi/domestic-stock/v1/trading/inquire-psbl-order"
 TOKEN_PATH = "/oauth2/tokenP"
 
 PRICE_TR_ID = "FHKST01010100"
 PAPER_BUY_TR_ID = "VTTC0012U"
+PAPER_SELL_TR_ID = "VTTC0011U"
 PAPER_DAILY_FILLS_TR_ID = "VTTC0081R"
+PAPER_BALANCE_TR_ID = "VTTC8434R"
+PAPER_ORDERABLE_TR_ID = "VTTC8908R"
 MARKET_ORDER = "01"
+NORMAL_SELL = "01"
+ALL_SIDES = "00"
+# 응답 헤더 tr_cont가 F 또는 M이면 다음 페이지가 있다.
+MORE_PAGES = frozenset({"F", "M"})
+MAX_PAGES = 20
 
 # KIS 응답 본문은 문자열 필드를 담은 JSON 객체라 구조를 타입으로 고정할 수 없다.
 JsonObject = dict[str, Any]
@@ -93,6 +105,69 @@ class KisPaperClient:
         return price
 
     def buy_market(self, stock_code: str, quantity: int) -> OrderAck:
+        return self._market_order(PAPER_BUY_TR_ID, stock_code, quantity, "")
+
+    def sell_market(self, stock_code: str, quantity: int) -> OrderAck:
+        return self._market_order(PAPER_SELL_TR_ID, stock_code, quantity, NORMAL_SELL)
+
+    def get_balance(self) -> Balance:
+        pages = self._pages(
+            BALANCE_PATH,
+            PAPER_BALANCE_TR_ID,
+            {
+                "CANO": self._account.account_no,
+                "ACNT_PRDT_CD": self._account.account_product_code,
+                "AFHR_FLPR_YN": "N",
+                "OFL_YN": "",
+                "INQR_DVSN": "02",
+                "UNPR_DVSN": "01",
+                "FUND_STTL_ICLD_YN": "N",
+                "FNCG_AMT_AUTO_RDPT_YN": "N",
+                "PRCS_DVSN": "00",
+            },
+        )
+        holdings = tuple(
+            Holding(
+                stock_code=str(row.get("pdno", "")),
+                name=str(row.get("prdt_name", "")),
+                quantity=_to_int(row.get("hldg_qty")),
+                sellable_quantity=_to_int(row.get("ord_psbl_qty")),
+                price=_to_int(row.get("prpr")),
+                value=_to_int(row.get("evlu_amt")),
+            )
+            for page in pages
+            for row in page.get("output1") or []
+            if _to_int(row.get("hldg_qty")) > 0
+        )
+        summaries: list[JsonObject] = pages[0].get("output2") or [{}]
+        summary = summaries[0]
+        # prvs_rcdl_excc_amt는 D+2 예수금이다. 당일 매매의 정산이 반영된 현금이라
+        # 같은 날 다시 조회해도 이미 판 금액을 현금으로 센다.
+        return Balance(
+            holdings=holdings,
+            cash=_to_int(summary.get("prvs_rcdl_excc_amt")),
+            total_value=_to_int(summary.get("tot_evlu_amt")),
+        )
+
+    def get_orderable_cash(self) -> int:
+        body = self._call(
+            "GET",
+            ORDERABLE_PATH,
+            PAPER_ORDERABLE_TR_ID,
+            params={
+                "CANO": self._account.account_no,
+                "ACNT_PRDT_CD": self._account.account_product_code,
+                "PDNO": "",
+                "ORD_UNPR": "",
+                "ORD_DVSN": MARKET_ORDER,
+                "CMA_EVLU_AMT_ICLD_YN": "N",
+                "OVRS_ICLD_YN": "N",
+            },
+        )
+        output: JsonObject = body.get("output") or {}
+        return _to_int(output.get("ord_psbl_cash"))
+
+    def _market_order(self, tr_id: str, stock_code: str, quantity: int, sell_type: str) -> OrderAck:
         payload = {
             "CANO": self._account.account_no,
             "ACNT_PRDT_CD": self._account.account_product_code,
@@ -101,11 +176,11 @@ class KisPaperClient:
             "ORD_QTY": str(quantity),
             "ORD_UNPR": "0",
             "EXCG_ID_DVSN_CD": "KRX",
-            "SLL_TYPE": "",
+            "SLL_TYPE": sell_type,
             "CNDT_PRIC": "",
         }
         try:
-            body = self._call("POST", ORDER_PATH, PAPER_BUY_TR_ID, json=payload)
+            body = self._call("POST", ORDER_PATH, tr_id, json=payload)
         except _KisTransportError as error:
             raise OrderStatusUnknownError(f"주문 응답을 받지 못했습니다: {error}") from error
         except _KisError as error:
@@ -126,7 +201,7 @@ class KisPaperClient:
                 "ACNT_PRDT_CD": self._account.account_product_code,
                 "INQR_STRT_DT": day,
                 "INQR_END_DT": day,
-                "SLL_BUY_DVSN_CD": "02",
+                "SLL_BUY_DVSN_CD": ALL_SIDES,
                 "PDNO": "",
                 "CCLD_DVSN": "00",
                 "INQR_DVSN": "00",
@@ -152,6 +227,22 @@ class KisPaperClient:
                 )
         return None
 
+    def _pages(self, path: str, tr_id: str, params: Mapping[str, str]) -> list[JsonObject]:
+        pages: list[JsonObject] = []
+        fk = nk = continuation = ""
+        for _ in range(MAX_PAGES):
+            page_params = {**params, "CTX_AREA_FK100": fk, "CTX_AREA_NK100": nk}
+            body, next_flag = self._call_with_flag(
+                "GET", path, tr_id, params=page_params, continuation=continuation
+            )
+            pages.append(body)
+            if next_flag not in MORE_PAGES:
+                return pages
+            fk = str(body.get("ctx_area_fk100", ""))
+            nk = str(body.get("ctx_area_nk100", ""))
+            continuation = "N"
+        raise BrokerError(f"{tr_id}: {MAX_PAGES}쪽을 넘는 응답은 읽지 않습니다")
+
     def _call(
         self,
         method: str,
@@ -160,13 +251,25 @@ class KisPaperClient:
         params: Mapping[str, str] | None = None,
         json: Mapping[str, str] | None = None,
     ) -> JsonObject:
+        body, _ = self._call_with_flag(method, path, tr_id, params=params, json=json)
+        return body
+
+    def _call_with_flag(
+        self,
+        method: str,
+        path: str,
+        tr_id: str,
+        params: Mapping[str, str] | None = None,
+        json: Mapping[str, str] | None = None,
+        continuation: str = "",
+    ) -> tuple[JsonObject, str]:
         try:
             token = self._valid_token()
             try:
-                return self._request(method, path, tr_id, token, params, json)
+                return self._request(method, path, tr_id, token, params, json, continuation)
             except _KisAuthError:
                 token = self._issue_token()
-                return self._request(method, path, tr_id, token, params, json)
+                return self._request(method, path, tr_id, token, params, json, continuation)
         except requests.RequestException as error:
             raise _KisTransportError(str(error)) from error
 
@@ -178,7 +281,8 @@ class KisPaperClient:
         token: str,
         params: Mapping[str, str] | None,
         json: Mapping[str, str] | None,
-    ) -> JsonObject:
+        continuation: str,
+    ) -> tuple[JsonObject, str]:
         headers = {
             "content-type": "application/json; charset=utf-8",
             "authorization": f"Bearer {token}",
@@ -186,17 +290,10 @@ class KisPaperClient:
             "appsecret": self._account.app_secret,
             "tr_id": tr_id,
             "custtype": "P",
+            "tr_cont": continuation,
         }
         for _ in range(RATE_LIMIT_ATTEMPTS):
-            self._wait_for_slot()
-            response = self._session.request(
-                method,
-                self._base_url + path,
-                headers=headers,
-                params=params,
-                json=json,
-                timeout=REQUEST_TIMEOUT_SECONDS,
-            )
+            response = self._send(method, path, headers, params, json)
             body = _json_body(response)
             msg_cd = str(body.get("msg_cd", ""))
             if msg_cd != RATE_LIMIT_CODE:
@@ -205,7 +302,36 @@ class KisPaperClient:
             raise _KisAuthError(msg_cd)
         if response.status_code != 200 or body.get("rt_cd") != "0":
             raise _KisError(f"[{msg_cd}] {body.get('msg1', response.text)}".strip())
-        return body
+        return body, str(response.headers.get("tr_cont", ""))
+
+    def _send(
+        self,
+        method: str,
+        path: str,
+        headers: Mapping[str, str],
+        params: Mapping[str, str] | None,
+        json: Mapping[str, str] | None,
+    ) -> requests.Response:
+        def send() -> requests.Response:
+            self._wait_for_slot()
+            return self._session.request(
+                method,
+                self._base_url + path,
+                headers=headers,
+                params=params,
+                json=json,
+                timeout=REQUEST_TIMEOUT_SECONDS,
+            )
+
+        # KIS 서버는 쉬던 연결을 응답 없이 끊는다. 주문은 다시 보낼 수 없어 새 연결로 보내고,
+        # 조회는 끊기면 한 번 다시 보낸다.
+        if method != "GET":
+            self._session.close()
+            return send()
+        try:
+            return send()
+        except requests.ConnectionError:
+            return send()
 
     def _valid_token(self) -> str:
         cached = self._token_store.load(PAPER_MODE)

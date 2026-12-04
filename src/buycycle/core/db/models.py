@@ -16,14 +16,15 @@ class KisTokenRow(Base):
     expires_at_utc: Mapped[datetime] = mapped_column(DateTime)
 
 
-class BuyOrderRow(Base):
-    __tablename__ = "buy_orders"
+class OrderRow(Base):
+    __tablename__ = "orders"
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
     request_key: Mapped[str] = mapped_column(String(64), unique=True)
     mode: Mapped[str] = mapped_column(String(8))
+    side: Mapped[str] = mapped_column(String(4), server_default="buy")
     stock_code: Mapped[str] = mapped_column(String(12))
-    requested_amount: Mapped[int] = mapped_column(Integer)
+    requested_amount: Mapped[int | None] = mapped_column(Integer)
     quoted_price: Mapped[int] = mapped_column(Integer)
     quantity: Mapped[int] = mapped_column(Integer)
     order_no: Mapped[str | None] = mapped_column(String(20))

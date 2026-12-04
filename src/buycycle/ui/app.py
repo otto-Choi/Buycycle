@@ -3,51 +3,87 @@ import uuid
 import streamlit as st
 
 from buycycle.services import (
-    BuyError,
-    BuyOrderView,
-    BuyService,
+    SELL_KIND_LABELS,
+    OrderView,
     Quote,
+    SellKind,
+    SellPlan,
+    SellQuote,
+    Services,
     SetupError,
-    create_buy_service,
+    TradeError,
+    create_services,
 )
 
 MODE_LABELS = {"paper": "모의투자", "live": "실전투자"}
 STATUS_NOTICES = {"rejected": st.error, "unknown": st.warning}
+SELL_INPUTS = ("수량", "금액")
 
 
 @st.cache_resource
-def get_service() -> BuyService:
-    return create_buy_service()
+def get_services() -> Services:
+    return create_services()
 
 
-def render_mode_banner(service: BuyService) -> None:
-    label = MODE_LABELS.get(service.mode, service.mode)
-    if service.mode == "paper":
+def render_mode_banner(services: Services) -> None:
+    label = MODE_LABELS.get(services.mode, services.mode)
+    if services.mode == "paper":
         st.info(f"현재 모드: {label}")
     else:
         st.error(f"현재 모드: {label}")
 
 
-def render_quote_form(service: BuyService) -> None:
-    st.subheader("1. 시세 조회와 수량 계산")
+def render_account(services: Services) -> None:
+    st.subheader("잔고")
+    if st.button("잔고 조회"):
+        try:
+            st.session_state["account"] = services.account.summary()
+        except TradeError as error:
+            st.session_state.pop("account", None)
+            st.error(str(error))
+    summary = st.session_state.get("account")
+    if summary is None:
+        return
+    columns = st.columns(3)
+    columns[0].metric("예수금(D+2)", f"{summary.cash:,}원")
+    columns[1].metric("주문가능금액", f"{summary.orderable_cash:,}원")
+    columns[2].metric("총평가금액", f"{summary.total_value:,}원")
+    if not summary.holdings:
+        st.write("보유 종목이 없습니다.")
+        return
+    st.dataframe(
+        [
+            {
+                "종목": h.stock_code,
+                "이름": h.name,
+                "보유 수량": h.quantity,
+                "매도가능수량": h.sellable_quantity,
+                "현재가": h.price,
+                "평가금액": h.value,
+            }
+            for h in summary.holdings
+        ],
+        hide_index=True,
+    )
+
+
+def render_buy(services: Services) -> None:
+    st.subheader("매수")
     with st.form("quote_form"):
         stock_code = st.text_input("ETF 종목코드", value="069500", max_chars=6)
         amount = st.number_input("매수 금액(원)", min_value=0, value=100_000, step=10_000)
         submitted = st.form_submit_button("시세 조회")
     if submitted:
         try:
-            st.session_state["quote"] = service.quote(stock_code, int(amount))
+            st.session_state["quote"] = services.buy.quote(stock_code, int(amount))
             st.session_state["request_key"] = uuid.uuid4().hex
-        except BuyError as error:
+        except TradeError as error:
             st.session_state.pop("quote", None)
             st.error(str(error))
 
-
-def render_order_step(service: BuyService) -> None:
     quote: Quote | None = st.session_state.get("quote")
     if quote is None:
         return
-    st.subheader("2. 매수 주문")
     columns = st.columns(4)
     columns[0].metric("현재가", f"{quote.price:,}원")
     columns[1].metric("매수 수량", f"{quote.quantity:,}주")
@@ -59,23 +95,125 @@ def render_order_step(service: BuyService) -> None:
     )
     if st.button(f"{quote.stock_code} 매수 주문", type="primary", disabled=quote.quantity < 1):
         try:
-            order = service.place_buy(
+            order = services.buy.place_buy(
                 quote.stock_code, quote.amount, st.session_state["request_key"]
             )
-        except BuyError as error:
+        except TradeError as error:
             st.error(str(error))
             return
         st.session_state.pop("quote", None)
-        notice = STATUS_NOTICES.get(order.status, st.success)
-        notice(
-            f"주문 {order.id}번: {order.status_label} "
-            f"({order.quantity}주, 시장가, 조회가 {order.quoted_price:,}원) {order.message or ''}"
-        )
+        show_order_result(order)
 
 
-def render_orders(service: BuyService) -> None:
-    st.subheader("3. 주문과 체결")
-    orders = service.list_orders()
+def render_sell_one(services: Services) -> None:
+    with st.form("sell_form"):
+        stock_code = st.text_input("매도 종목코드", value="069500", max_chars=6)
+        mode = st.radio("입력 방식", SELL_INPUTS, horizontal=True)
+        value = st.number_input("수량(주) 또는 금액(원)", min_value=0, value=1, step=1)
+        submitted = st.form_submit_button("매도 미리보기")
+    if submitted:
+        by_quantity = mode == SELL_INPUTS[0]
+        try:
+            st.session_state["sell_quote"] = services.sell.quote(
+                stock_code,
+                quantity=int(value) if by_quantity else None,
+                amount=None if by_quantity else int(value),
+            )
+            st.session_state["sell_key"] = uuid.uuid4().hex
+        except TradeError as error:
+            st.session_state.pop("sell_quote", None)
+            st.error(str(error))
+
+    quote: SellQuote | None = st.session_state.get("sell_quote")
+    if quote is None:
+        return
+    columns = st.columns(3)
+    columns[0].metric("현재가", f"{quote.price:,}원")
+    columns[1].metric("매도 수량", f"{quote.quantity:,}주 / 가능 {quote.sellable_quantity:,}주")
+    columns[2].metric("예상 매도 금액", f"{quote.estimated_amount:,}원")
+    if st.button(f"{quote.stock_code} 매도 주문", type="primary"):
+        try:
+            order = services.sell.place_sell(
+                quote.stock_code,
+                st.session_state["sell_key"],
+                quantity=quote.quantity if quote.requested_amount is None else None,
+                amount=quote.requested_amount,
+            )
+        except TradeError as error:
+            st.error(str(error))
+            return
+        st.session_state.pop("sell_quote", None)
+        show_order_result(order)
+
+
+def render_sell_plan(services: Services, kind: SellKind) -> None:
+    label = SELL_KIND_LABELS[kind]
+    state_key = f"plan_{kind.value}"
+    if st.button(f"{label} 목록 보기"):
+        try:
+            st.session_state[state_key] = services.sell.plan(kind)
+            st.session_state[f"{state_key}_key"] = uuid.uuid4().hex
+        except TradeError as error:
+            st.session_state.pop(state_key, None)
+            st.error(str(error))
+    plan: SellPlan | None = st.session_state.get(state_key)
+    if plan is None:
+        return
+    if not plan.lines:
+        st.write("팔 종목이 없습니다.")
+        return
+    st.dataframe(
+        [
+            {
+                "종목": line.stock_code,
+                "이름": line.name,
+                "보유 수량": line.held_quantity,
+                "매도가능수량": line.sellable_quantity,
+                "현재가": line.price,
+                "매도 수량": line.quantity,
+                "예상 매도 금액": line.estimated_amount,
+            }
+            for line in plan.lines
+        ],
+        hide_index=True,
+    )
+    st.caption("확인하면 잔고를 다시 조회해 목록이 그대로일 때만 시장가로 매도합니다.")
+    if st.button(f"목록대로 {label}", type="primary"):
+        try:
+            orders = services.sell.place_plan(
+                kind, plan.confirmation, st.session_state[f"{state_key}_key"]
+            )
+        except TradeError as error:
+            st.error(str(error))
+            return
+        st.session_state.pop(state_key, None)
+        for order in orders:
+            show_order_result(order)
+
+
+def render_sell(services: Services) -> None:
+    st.subheader("매도")
+    one, rebalance, everything = st.tabs(["종목 지정", "리밸런싱", "전량"])
+    with one:
+        render_sell_one(services)
+    with rebalance:
+        render_sell_plan(services, SellKind.REBALANCE)
+    with everything:
+        render_sell_plan(services, SellKind.ALL)
+
+
+def show_order_result(order: OrderView) -> None:
+    notice = STATUS_NOTICES.get(order.status, st.success)
+    notice(
+        f"주문 {order.id}번: {order.side_label} {order.status_label} "
+        f"({order.stock_code} {order.quantity}주, 시장가, 조회가 {order.quoted_price:,}원) "
+        f"{order.message or ''}"
+    )
+
+
+def render_orders(services: Services) -> None:
+    st.subheader("주문과 체결")
+    orders = services.orders.list_orders()
     if not orders:
         st.write("아직 주문이 없습니다.")
         return
@@ -83,19 +221,20 @@ def render_orders(service: BuyService) -> None:
     for order in orders:
         if order.can_check_fill and st.button(f"주문 {order.id}번 체결 확인"):
             try:
-                updated = service.refresh_fill(order.id)
-            except BuyError as error:
+                updated = services.orders.refresh_fill(order.id)
+            except TradeError as error:
                 st.error(str(error))
             else:
                 st.toast(f"주문 {updated.id}번: {updated.status_label}")
                 st.rerun()
 
 
-def _row(order: BuyOrderView) -> dict[str, object]:
+def _row(order: OrderView) -> dict[str, object]:
     return {
         "번호": order.id,
         "주문 시각": order.created_at.strftime("%Y-%m-%d %H:%M:%S"),
         "모드": MODE_LABELS.get(order.mode, order.mode),
+        "구분": order.side_label,
         "종목": order.stock_code,
         "입력 금액": order.requested_amount,
         "조회가": order.quoted_price,
@@ -112,14 +251,15 @@ def main() -> None:
     st.set_page_config(page_title="Buycycle", layout="wide")
     st.title("Buycycle")
     try:
-        service = get_service()
+        services = get_services()
     except SetupError as error:
         st.error(str(error))
         return
-    render_mode_banner(service)
-    render_quote_form(service)
-    render_order_step(service)
-    render_orders(service)
+    render_mode_banner(services)
+    render_account(services)
+    render_buy(services)
+    render_sell(services)
+    render_orders(services)
 
 
 main()

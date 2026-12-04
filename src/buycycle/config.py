@@ -10,6 +10,7 @@ BrokerKind = Literal["kis", "fake"]
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
 SETTINGS_ENV_FILE = PROJECT_ROOT / "config" / ".env"
 PAPER_KEYS_ENV_FILE = PROJECT_ROOT / "config" / ".env.paper"
+TARGETS_FILE = PROJECT_ROOT / "config" / "targets.csv"
 
 
 class Settings(BaseSettings):
@@ -21,6 +22,7 @@ class Settings(BaseSettings):
     broker: BrokerKind = "kis"
     database_path: Path = PROJECT_ROOT / "data" / "buycycle.db"
     backup_dir: Path = PROJECT_ROOT / "data" / "backup"
+    targets_path: Path = TARGETS_FILE
 
 
 class KisPaperKeys(BaseSettings):

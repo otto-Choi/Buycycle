@@ -11,9 +11,10 @@ from buycycle.core.broker.models import (
     OrderRejectedError,
     OrderStatusUnknownError,
 )
-from buycycle.core.db.repository import BuyOrderRepository
+from buycycle.core.db.repository import OrderRepository
 from buycycle.services.backup import backup_database
-from buycycle.services.buy import BuyError, BuyService
+from buycycle.services.buy import BuyService
+from buycycle.services.orders import OrderService, TradeError
 from buycycle.services.trading_hours import KST
 
 MARKET_OPEN = datetime(2026, 12, 3, 10, 0, tzinfo=KST)
@@ -50,11 +51,15 @@ def make_service(
 ) -> BuyService:
     return BuyService(
         broker or FakeBroker(prices={"069500": 35_000}),
-        BuyOrderRepository(sessions),
+        OrderRepository(sessions),
         "paper",
         backup or RecordingBackup(),
         now=lambda: now,
     )
+
+
+def order_service(sessions: sessionmaker[Session], broker: FakeBroker) -> OrderService:
+    return OrderService(broker, OrderRepository(sessions), now=lambda: MARKET_OPEN)
 
 
 def test_quote_computes_whole_shares_and_leftover(sessions: sessionmaker[Session]) -> None:
@@ -66,7 +71,7 @@ def test_quote_computes_whole_shares_and_leftover(sessions: sessionmaker[Session
 
 @pytest.mark.parametrize(("code", "amount"), [("69500", 100_000), ("069500", 0)])
 def test_quote_rejects_bad_input(sessions: sessionmaker[Session], code: str, amount: int) -> None:
-    with pytest.raises(BuyError):
+    with pytest.raises(TradeError):
         make_service(sessions).quote(code, amount)
 
 
@@ -80,7 +85,7 @@ def test_place_buy_saves_submitted_order(sessions: sessionmaker[Session]) -> Non
     assert (order.quantity, order.quoted_price, order.order_no) == (2, 35_000, "0000000001")
     assert order.mode == "paper"
     assert backup.calls == [MARKET_OPEN]
-    assert service.list_orders() == [order]
+    assert order_service(sessions, FakeBroker()).list_orders() == [order]
 
 
 def test_same_request_key_orders_once(sessions: sessionmaker[Session]) -> None:
@@ -105,14 +110,14 @@ def test_same_request_key_orders_once(sessions: sessionmaker[Session]) -> None:
 def test_no_order_outside_window(sessions: sessionmaker[Session], moment: datetime) -> None:
     broker = FakeBroker(prices={"069500": 35_000})
 
-    with pytest.raises(BuyError, match="9시 30분"):
+    with pytest.raises(TradeError, match="9시 30분"):
         make_service(sessions, broker, now=moment).place_buy("069500", 100_000, "key")
 
     assert broker.orders == {}
 
 
 def test_no_order_when_amount_below_one_share(sessions: sessionmaker[Session]) -> None:
-    with pytest.raises(BuyError, match="1주"):
+    with pytest.raises(TradeError, match="1주"):
         make_service(sessions).place_buy("069500", 30_000, "key")
 
 
@@ -133,10 +138,10 @@ def test_unknown_result_is_saved_without_retry(sessions: sessionmaker[Session]) 
 
 
 def test_refresh_fill_marks_filled(sessions: sessionmaker[Session]) -> None:
-    service = make_service(sessions)
-    order = service.place_buy("069500", 100_000, "key")
+    broker = FakeBroker(prices={"069500": 35_000})
+    order = make_service(sessions, broker).place_buy("069500", 100_000, "key")
 
-    updated = service.refresh_fill(order.id)
+    updated = order_service(sessions, broker).refresh_fill(order.id)
 
     assert updated.status == "filled"
     assert (updated.filled_quantity, updated.filled_amount) == (2, 70_000)
@@ -144,10 +149,10 @@ def test_refresh_fill_marks_filled(sessions: sessionmaker[Session]) -> None:
 
 
 def test_refresh_fill_marks_partial(sessions: sessionmaker[Session]) -> None:
-    service = make_service(sessions, PartialBroker(prices={"069500": 35_000}))
-    order = service.place_buy("069500", 110_000, "key")
+    broker = PartialBroker(prices={"069500": 35_000})
+    order = make_service(sessions, broker).place_buy("069500", 110_000, "key")
 
-    updated = service.refresh_fill(order.id)
+    updated = order_service(sessions, broker).refresh_fill(order.id)
 
     assert updated.status == "partial"
     assert updated.message == "미체결 2주"
@@ -162,10 +167,10 @@ def test_backup_copies_database(database_path: Path, tmp_path: Path) -> None:
 
 
 def test_fill_above_requested_amount_is_noted(sessions: sessionmaker[Session]) -> None:
-    service = make_service(sessions, FakeBroker(prices={"069500": 35_000}, slippage=20_000))
-    order = service.place_buy("069500", 100_000, "key")
+    broker = FakeBroker(prices={"069500": 35_000}, slippage=20_000)
+    order = make_service(sessions, broker).place_buy("069500", 100_000, "key")
 
-    updated = service.refresh_fill(order.id)
+    updated = order_service(sessions, broker).refresh_fill(order.id)
 
     assert updated.filled_amount == 110_000
     assert updated.message == "입력 금액보다 10,000원 많이 체결"
