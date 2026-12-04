@@ -347,15 +347,16 @@ class KisPaperClient:
         self._last_request_at = self._clock()
 
     def _issue_token(self) -> str:
-        self._wait_for_slot()
-        response = self._session.post(
-            self._base_url + TOKEN_PATH,
-            json={
+        response = self._send(
+            "POST",
+            TOKEN_PATH,
+            {},
+            None,
+            {
                 "grant_type": "client_credentials",
                 "appkey": self._account.app_key,
                 "appsecret": self._account.app_secret,
             },
-            timeout=REQUEST_TIMEOUT_SECONDS,
         )
         body = _json_body(response)
         access_token = body.get("access_token")

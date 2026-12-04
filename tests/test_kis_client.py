@@ -1,3 +1,5 @@
+import ast
+import inspect
 import json
 from datetime import date, datetime, timedelta
 
@@ -5,6 +7,7 @@ import pytest
 import requests
 import responses
 
+from buycycle.core.broker import kis
 from buycycle.core.broker.kis import (
     BALANCE_PATH,
     DAILY_FILLS_PATH,
@@ -370,3 +373,22 @@ def test_order_is_sent_on_a_new_connection() -> None:
     client.sell_market("069500", 1)
 
     assert events == ["close", "order"]
+
+
+def test_only_send_touches_the_http_session() -> None:
+    client_class = next(
+        node
+        for node in ast.parse(inspect.getsource(kis)).body
+        if isinstance(node, ast.ClassDef) and node.name == "KisPaperClient"
+    )
+    users = {
+        method.name
+        for method in client_class.body
+        if isinstance(method, ast.FunctionDef)
+        for node in ast.walk(method)
+        if isinstance(node, ast.Attribute) and node.attr == "_session"
+    }
+
+    assert users == {"__init__", "_send"}, (
+        "KIS 요청은 KisPaperClient._send로만 보낸다. 쉬던 연결 처리가 거기에만 있다 (D-063, D-064)"
+    )
