@@ -1,4 +1,5 @@
 import io
+import json
 import re
 import subprocess
 import tokenize
@@ -121,6 +122,14 @@ def test_docs_point_to_existing_folders() -> None:
     assert found == {}, (
         "문서가 없는 폴더를 가리킨다. 구조를 바꿨으면 같은 변경에서 문서 경로도 고친다 "
         f"(기록 문서 {sorted(HISTORY_DOCS)}는 제외): {found}"
+    )
+
+
+def test_agent_shell_prints_korean_as_utf8() -> None:
+    env = json.loads((REPO / ".claude" / "settings.json").read_text(encoding="utf-8"))["env"]
+    assert (env.get("PYTHONUTF8"), env.get("PYTHONIOENCODING")) == ("1", "utf-8"), (
+        "Windows 기본 cp949로는 Python이 한글·기호 출력에서 UnicodeEncodeError를 내거나 깨진다. "
+        ".claude/settings.json의 env에 PYTHONUTF8=1, PYTHONIOENCODING=utf-8을 둔다"
     )
 
 
