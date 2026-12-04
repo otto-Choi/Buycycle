@@ -9,6 +9,8 @@ DECISIONS = "docs/decisions.md"
 BOM = b"\xef\xbb\xbf"
 DECISION_HEADING = re.compile(r"^## D-(\d{3})\. ", re.MULTILINE)
 BANNED_COMMENT = re.compile(r"추후|나중에|단순화|현재는|임시로")
+DOC_PATH = re.compile(r"`([\w.-]+)/[^`\n]*`")
+HISTORY_DOCS = frozenset({"decisions.md", "log.md"})
 
 
 def git(*args: str) -> str:
@@ -91,6 +93,38 @@ def test_comments_do_not_describe_limits_or_future_work() -> None:
         "구현의 한계나 이후 작업은 주석이 아니라 docs/plan.md나 docs/decisions.md에 쓴다 "
         f"(.claude/rules/coding-style.md): {found}"
     )
+
+
+def known_folders() -> set[str]:
+    tracked = git("ls-files").split()
+    top = {path.split("/")[0] for path in tracked if "/" in path}
+    package = {p.name for p in (REPO / "src" / "buycycle").rglob("*") if p.is_dir()}
+    return top | package
+
+
+def missing_folder_paths(text: str, folders: set[str]) -> list[str]:
+    return sorted({m.group(0) for m in DOC_PATH.finditer(text) if m.group(1) not in folders})
+
+
+def test_docs_point_to_existing_folders() -> None:
+    folders = known_folders()
+    docs = [REPO / "README.md", REPO / "CLAUDE.md"]
+    docs += [p for p in (REPO / "docs").glob("*.md") if p.name not in HISTORY_DOCS]
+    docs += [*(REPO / ".claude" / "rules").glob("*.md"), *(REPO / "memory").glob("*.md")]
+    found = {
+        str(path.relative_to(REPO)): hits
+        for path in docs
+        if (hits := missing_folder_paths(path.read_text(encoding="utf-8"), folders))
+    }
+    assert found == {}, (
+        "문서가 없는 폴더를 가리킨다. 구조를 바꿨으면 같은 변경에서 문서 경로도 고친다 "
+        f"(기록 문서 {sorted(HISTORY_DOCS)}는 제외): {found}"
+    )
+
+
+def test_missing_folder_check_flags_removed_top_folder() -> None:
+    text = "`backend/`에서 실행한다. `src/buycycle/config.py`, `core/rebalance`, `/buy 금액`"
+    assert missing_folder_paths(text, {"src", "core"}) == ["`backend/`"]
 
 
 def test_banned_comment_check_ignores_strings() -> None:
