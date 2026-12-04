@@ -27,6 +27,8 @@ class Settings(BaseSettings):
     telegram_chat_id: str | None = None
     notifications_path: Path = PROJECT_ROOT / "data" / "logs" / "notifications.log"
     monthly_amount: int = Field(default=1_500_000, ge=0)
+    max_single_run_amount: int = Field(default=5_000_000, gt=0)
+    log_path: Path = PROJECT_ROOT / "data" / "logs" / "buycycle.log"
     database_path: Path = PROJECT_ROOT / "data" / "buycycle.db"
     backup_dir: Path = PROJECT_ROOT / "data" / "backup"
     targets_path: Path = TARGETS_FILE

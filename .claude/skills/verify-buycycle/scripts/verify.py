@@ -188,7 +188,7 @@ def do_stop(meta: dict[str, object]) -> int:
             os.killpg(pid, signal.SIGTERM)
     run_dir = RUNS / run_id
     evidence = EVIDENCE / run_id
-    for name in ("server.log", "notifications.log"):
+    for name in ("server.log", "notifications.log", "buycycle.log"):
         if (run_dir / name).exists():
             shutil.copy(run_dir / name, evidence / name)
     for _ in range(10):
@@ -223,6 +223,7 @@ def run_env(meta: dict[str, object]) -> dict[str, str]:
         BACKUP_DIR=str(run_dir / "backup"),
         NOTIFIER="file",
         NOTIFICATIONS_PATH=str(run_dir / "notifications.log"),
+        LOG_PATH=str(run_dir / "buycycle.log"),
         PYTHONIOENCODING="utf-8",
     )
     if meta["targets"]:

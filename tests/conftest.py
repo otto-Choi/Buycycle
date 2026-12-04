@@ -11,6 +11,7 @@ def notifications_to_file(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Pa
     path = tmp_path / "notifications.log"
     monkeypatch.setenv("NOTIFIER", "file")
     monkeypatch.setenv("NOTIFICATIONS_PATH", str(path))
+    monkeypatch.setenv("LOG_PATH", str(tmp_path / "buycycle.log"))
     return path
 
 

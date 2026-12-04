@@ -1,11 +1,13 @@
 from collections.abc import Callable
+from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta
 
 import pytest
 from sqlalchemy.orm import Session, sessionmaker
 
 from buycycle.core.broker.fake import FakeBroker
-from buycycle.core.db.repository import OrderRepository, ReservationRepository
+from buycycle.core.broker.models import OrderAck, OrderStatusUnknownError
+from buycycle.core.db.repository import CarryRepository, OrderRepository, ReservationRepository
 from buycycle.core.rebalance.quantity import RebalanceMode
 from buycycle.services.orders import OrderService, TradeError
 from buycycle.services.rebalance import RebalanceService
@@ -27,6 +29,17 @@ def next_weekday(day: date) -> date:
     while not weekday(day):
         day += timedelta(days=1)
     return day
+
+
+@dataclass
+class OnceLostBroker(FakeBroker):
+    lose: set[str] = field(default_factory=set)
+
+    def buy_market(self, stock_code: str, quantity: int) -> OrderAck:
+        if stock_code in self.lose:
+            self.lose.remove(stock_code)
+            raise OrderStatusUnknownError("응답 없음")
+        return super().buy_market(stock_code, quantity)
 
 
 class Clock:
@@ -63,6 +76,7 @@ def make(
         rebalance,
         OrderService(broker, orders, "paper", alerts, lambda moment: None, now=clock.now),
         ReservationRepository(sessions),
+        CarryRepository(sessions),
         alerts,
         weekday,
         next_weekday,
@@ -225,7 +239,88 @@ def test_monthly_failure_before_any_order_retries_next_trading_day(
     [*_, line] = service.run()
 
     assert "주문 전 실패, 2026-12-08에 다시 합니다" in line
+    assert "이체 확인: 예상 매수 금액" in line
     [reservation] = service.list_reservations()
     assert (reservation.trade_date, reservation.status_label) == (date(2026, 12, 8), "예약됨")
     assert broker.orders == {}
     assert "주문 전 실패" in notifier.sent[-1]
+
+
+def test_fill_above_the_reserved_amount_is_warned(sessions: sessionmaker[Session]) -> None:
+    broker = FakeBroker(holdings={"069500": 80}, slippage=1_000)
+    clock = Clock(FRIDAY_EVENING)
+    service, notifier = make(sessions, broker, clock)
+    service.reserve(RebalanceMode.BUY, 1_000_000)
+    clock.moment = MONDAY_MORNING
+
+    service.run()
+
+    assert "⚠️ 체결 금액" in notifier.sent[-1]
+    assert "투입 금액 1,000,000원을 넘었습니다" in notifier.sent[-1]
+    assert service.list_reservations()[0].status_label == "완료"
+
+
+def test_unexpected_error_closes_the_reservation_with_step_and_cause(
+    sessions: sessionmaker[Session], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def boom(self: FakeBroker, stock_code: str, quantity: int) -> None:
+        raise RuntimeError("boom")
+
+    broker = FakeBroker(holdings={"069500": 80})
+    clock = Clock(FRIDAY_EVENING)
+    service, notifier = make(sessions, broker, clock)
+    service.reserve(RebalanceMode.BUY, 1_000_000)
+    clock.moment = MONDAY_MORNING
+    monkeypatch.setattr(FakeBroker, "buy_market", boom)
+
+    [*_, line] = service.run()
+
+    reason = "주문 단계에서 멈춤: 예상하지 못한 오류 RuntimeError: boom"
+    assert line == f"예약 1번: 실패 {reason}"
+    assert reason in notifier.sent[-1]
+    assert service.list_reservations()[0].status_label == "실패"
+
+
+def test_monthly_leftover_is_carried_into_next_month(sessions: sessionmaker[Session]) -> None:
+    broker = FakeBroker(holdings={"069500": 80}, prices={"069500": 7_000})
+    clock = Clock(MONDAY_MORNING)
+    service, notifier = make(sessions, broker, clock, 1_500_000)
+
+    service.run()
+
+    bought = sum(qty * price for _, qty, price in broker.orders.values())
+    assert 0 < 1_500_000 - bought < 10_000
+    assert service.carry_balance() == 1_500_000 - bought
+    assert f"다음 정기 매수로 이월: {1_500_000 - bought:,}원" in notifier.sent[-1]
+
+    clock.moment = datetime(2026, 12, 31, 20, 0, tzinfo=KST)
+    service.run()
+
+    assert f"월 1,500,000원 + 이월 {1_500_000 - bought:,}원" in notifier.sent[-1]
+
+
+def test_cancelled_monthly_reservation_carries_the_month(sessions: sessionmaker[Session]) -> None:
+    clock = Clock(FRIDAY_EVENING)
+    service, _ = make(sessions, FakeBroker(holdings={"069500": 80}), clock, 1_500_000)
+    service.run()
+
+    service.cancel(1)
+
+    assert service.carry_balance() == 1_500_000
+
+
+def test_order_that_never_reached_the_broker_is_reordered(
+    sessions: sessionmaker[Session],
+) -> None:
+    broker = OnceLostBroker(holdings={"069500": 80}, lose={"360750"})
+    clock = Clock(FRIDAY_EVENING)
+    service, notifier = make(sessions, broker, clock)
+    service.reserve(RebalanceMode.BUY, 1_000_000)
+    clock.moment = MONDAY_MORNING
+
+    [*_, line] = service.run()
+
+    assert line.startswith("예약 1번: 완료")
+    assert [code for code, _, _ in broker.orders.values()].count("360750") == 1
+    assert broker.cancelled == set()
+    assert "주문 없음 확인" in notifier.sent[-1]

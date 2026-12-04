@@ -25,7 +25,7 @@ class BrokenNotifier:
 def services(
     sessions: sessionmaker[Session], broker: FakeBroker, notifier: object
 ) -> tuple[BuyService, OrderService]:
-    alerts = Alerts(notifier, "paper")  # type: ignore[arg-type]
+    alerts = Alerts(notifier, "paper", 5_000_000)  # type: ignore[arg-type]
     repository = OrderRepository(sessions)
     now = lambda: MARKET_OPEN  # noqa: E731
     return (
@@ -122,3 +122,30 @@ def test_file_notifier_appends(tmp_path: Path) -> None:
 
     text = path.read_text(encoding="utf-8")
     assert "하나" in text and "둘" in text
+
+
+def test_over_the_cap_is_warned_but_still_ordered(sessions: sessionmaker[Session]) -> None:
+    notifier = ListNotifier()
+    broker = FakeBroker()
+    repository = OrderRepository(sessions)
+    alerts = Alerts(notifier, "paper", 20_000)
+    buy = BuyService(broker, repository, "paper", alerts, lambda m: None, now=lambda: MARKET_OPEN)
+
+    buy.place_buy("069500", 30_000, "k")
+
+    assert notifier.sent[0].splitlines()[:3] == [
+        "[모의투자]",
+        "⚠️ 예상 주문 금액 30,000원이 1회 상한 20,000원을 넘습니다",
+        "매수 직전",
+    ]
+    assert len(broker.orders) == 1
+
+
+def test_plan_alert_warns_only_above_the_cap() -> None:
+    notifier = ListNotifier()
+    alerts = Alerts(notifier, "paper", 100)
+
+    alerts.send("계획", 100)
+    alerts.send("계획", 101)
+
+    assert ["상한" in text for text in notifier.sent] == [False, True]

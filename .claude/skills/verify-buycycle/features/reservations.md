@@ -9,7 +9,7 @@
 - `reservations-list`: `예약 거래` 표, `buycycle reservations`.
 - `reservation-cancel`: 대기 중 예약마다 `예약 N번 취소` 버튼, `buycycle cancel-reservation N`. 끝난 예약은 `상태라 취소할 수 없습니다`.
 - `run-reservations`: 18시 뒤면 다음 영업일 예약의 계획 알림, 영업일 9시∼14시 50분이면 오늘까지의 예약을 주문. 할 일이 없으면 `할 일이 없습니다.`.
-- `monthly`: `MONTHLY_AMOUNT`가 0보다 크면 `run-reservations`가 그 달 정기 예약을 하나 만든다(`정기 매수 예약` 줄, 목록에 `(정기)`, 화면 표 `구분` 열). 취소한 달은 다시 만들지 않는다.
+- `monthly`: `MONTHLY_AMOUNT`가 0보다 크면 `run-reservations`가 그 달 정기 예약을 하나 만든다(`정기 매수 예약` 줄, 목록에 `(정기)`, 화면 표 `구분` 열). 취소한 달은 다시 만들지 않고 그 달 금액을 이월한다. 정기 예약의 금액은 `월 X원 + 이월 Y원`으로 나뉘어 알림에 나온다.
 - `settle`: 예약 주문 뒤 체결을 30초마다 확인하고, 5분 안에 다 체결되지 않으면 미체결을 취소하고 재주문(최대 2번), 끝나면 `체결 결과` 알림.
 
 ## How to get to it (user POV)

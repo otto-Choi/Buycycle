@@ -31,6 +31,7 @@ Python, SQLite + SQLAlchemy, Streamlit, OS 스케줄러. uv, pytest, ruff, pydan
 | 구현의 한계나 이후 작업을 말하는 주석(추후, 나중에, 단순화, 현재는, 임시로) 금지 | `tests/test_repo_rules.py::test_comments_do_not_describe_limits_or_future_work` |
 | 코드가 하는 일을 반복하는 주석 금지, `type: ignore`의 이유 주석 (`.claude/rules/coding-style.md`, `backend.md`) | 규칙만. 판단 사항 |
 | KIS HTTP 요청(토큰 발급 포함)은 `KisPaperClient._send`로만 보낸다. 쉬던 연결이 끊기는 처리가 거기에만 있다 (D-063, D-064) | `tests/test_kis_client.py::test_only_send_touches_the_http_session` |
+| 모든 주문 경로는 직전 알림에 예상 주문 금액을 넘긴다. 1회 상한 경고가 거기서 붙는다 (D-070) | mypy: `Alerts.before_order`의 `amount`가 필수 인자 |
 | 구현은 명시적 요청 시에만. 질문이나 목표만 말한 턴에 찾은 문제는 보고하고 물어본다 | `.claude/hooks/implementation_gate.py` 훅이 구현 요청(구현, 수정, 추가, 삭제 등, `/pstack:correct`)이 없는 턴의 `src/`, `tests/` 편집을 막는다. `tests/test_implementation_gate.py` |
 | `docs/log.md`는 기능 단위로 기록 | 규칙만. 판단 사항 |
 | 파일은 정해진 자리에 하나만. 기존 파일과 충돌하면 다른 이름의 사본(예: 새 DB 파일)을 만들지 않고 같은 경로의 파일을 어떻게 할지 묻는다. 최상단에 흩어진 파일을 남기지 않는다 | `tests/test_repo_rules.py::test_data_and_config_hold_only_known_files`(허용 이름은 `src/buycycle/config.py`에서 가져온다), `test_root_has_no_untracked_files`. 코드가 모르는 버전의 DB는 `services/factory.py`가 같은 경로에서 처리하라는 오류로 멈춘다 (`tests/test_factory.py`) |

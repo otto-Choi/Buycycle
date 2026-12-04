@@ -11,4 +11,4 @@ class ListNotifier:
 
 def list_alerts() -> tuple[Alerts, ListNotifier]:
     notifier = ListNotifier()
-    return Alerts(notifier, "paper"), notifier
+    return Alerts(notifier, "paper", 5_000_000), notifier

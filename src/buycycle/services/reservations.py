@@ -1,3 +1,4 @@
+import logging
 import time
 from collections.abc import Callable
 from dataclasses import dataclass
@@ -5,14 +6,21 @@ from datetime import date, datetime, timedelta
 from datetime import time as clock
 from enum import StrEnum
 
-from buycycle.core.db.repository import ReservationRecord, ReservationRepository
+from buycycle.core.db.repository import (
+    CarryRepository,
+    ReservationRecord,
+    ReservationRepository,
+)
 from buycycle.core.rebalance.quantity import RebalanceMode
 from buycycle.services.orders import (
     Alerts,
+    InsufficientCashError,
     OrderService,
     OrderStatus,
     OrderView,
+    Side,
     TradeError,
+    describe_error,
     now_kst,
     orders_text,
 )
@@ -22,6 +30,8 @@ from buycycle.services.rebalance import (
     RebalanceService,
 )
 from buycycle.services.trading_hours import KST, ORDER_WINDOW_END, ORDER_WINDOW_START
+
+log = logging.getLogger(__name__)
 
 EVENING_START = clock(18, 0)
 MORNING_START = clock(9, 0)
@@ -100,6 +110,7 @@ class ReservationService:
         rebalance: RebalanceService,
         orders: OrderService,
         reservations: ReservationRepository,
+        carry: CarryRepository,
         alerts: Alerts,
         trading_day: Callable[[date], bool],
         next_trading_day: Callable[[date], date],
@@ -110,6 +121,7 @@ class ReservationService:
         self._rebalance = rebalance
         self._orders = orders
         self._reservations = reservations
+        self._carry = carry
         self._alerts = alerts
         self._trading_day = trading_day
         self._next_trading_day = next_trading_day
@@ -155,7 +167,28 @@ class ReservationService:
                 f"예약 {reservation_id}번은 {reservation_view(record).status_label} 상태라 "
                 "취소할 수 없습니다"
             )
+        if record.monthly_key and record.amount:
+            self._carry.add(
+                reservation_id=record.id,
+                amount=record.amount,
+                note="취소한 달의 월 금액",
+                now=self._now(),
+            )
         return reservation_view(record)
+
+    def carry_balance(self) -> int:
+        return self._carry.balance()
+
+    def _budget(self, record: ReservationRecord) -> int | None:
+        if record.monthly_key is None or record.amount is None:
+            return record.amount
+        return record.amount + self._carry.balance()
+
+    def _budget_text(self, record: ReservationRecord) -> str:
+        carry = self._carry.balance() if record.monthly_key else 0
+        if not carry or record.amount is None:
+            return ""
+        return f", 월 {record.amount:,}원 + 이월 {carry:,}원"
 
     def run(self) -> list[str]:
         now = self._now().astimezone(KST)
@@ -241,8 +274,9 @@ class ReservationService:
         try:
             self._rebalance.notify_plan(
                 RebalanceMode(record.mode),
-                record.amount,
-                f"{title} ({kind}예약 {record.id}번, 거래일 {record.trade_date})",
+                self._budget(record),
+                f"{title} ({kind}예약 {record.id}번, 거래일 {record.trade_date}"
+                f"{self._budget_text(record)})",
             )
         except TradeError as error:
             return f"예약 {record.id}번: 계획 알림 실패, 다음 실행에서 다시. {error}"
@@ -263,35 +297,60 @@ class ReservationService:
         ):
             return f"예약 {record.id}번: 취소되었거나 다른 실행이 맡아 주문하지 않음"
         mode = RebalanceMode(record.mode)
+        budget = self._budget(record)
         try:
-            plan = self._rebalance.plan(mode, record.amount)
+            plan = self._rebalance.plan(mode, budget)
             if not plan.sell_amount and not plan.buy_amount:
+                self._record_carry(record, 0)
                 return self._close(
                     record, ReservationStatus.DONE, "사거나 팔 종목이 없어 주문하지 않았습니다"
                 )
             result = self._rebalance.place(
-                mode, record.amount, plan.confirmation, f"reservation-{record.id}"
+                mode, budget, plan.confirmation, f"reservation-{record.id}"
             )
-        except TradeError as error:
+        except Exception as error:
+            if not isinstance(error, TradeError):
+                log.exception("예약 %s번 주문 단계 오류", record.id)
             return self._fail(record, error)
         chains, notes = self._settle(list(result.orders))
         orders = [order for chain in chains for order in chain]
         notes = [note for note in [result.note, *notes] if note]
+        bought = sum(o.filled_amount for o in orders if o.side == Side.BUY)
+        overrun = (
+            [f"⚠️ 체결 금액 {bought:,}원이 투입 금액 {budget:,}원을 넘었습니다"]
+            if mode is RebalanceMode.BUY and budget is not None and bought > budget
+            else []
+        )
+        carry = self._record_carry(record, bought)
         self._alerts.after(
             orders_text(f"예약 {record.id}번 체결 결과 ({REBALANCE_MODE_LABELS[mode]})", orders)
-            + "".join(f"\n{note}" for note in notes)
+            + "".join(f"\n{note}" for note in [*notes, *overrun, *carry])
         )
         unfilled = [chain for chain in chains if chain[-1].status != OrderStatus.FILLED]
         status = ReservationStatus.PARTIAL if notes or unfilled else ReservationStatus.DONE
         summary = ", ".join(f"주문 {o.id}번 {o.status_label}" for o in orders)
         return self._close(record, status, " ".join([summary, *notes]))
 
-    def _fail(self, record: ReservationRecord, error: TradeError) -> str:
+    def _record_carry(self, record: ReservationRecord, bought: int) -> list[str]:
+        if record.monthly_key is None or record.amount is None:
+            return []
+        self._carry.add(
+            reservation_id=record.id,
+            amount=record.amount - bought,
+            note=f"{record.monthly_key} 남은 금액",
+            now=self._now(),
+        )
+        return [f"다음 정기 매수로 이월: {self._carry.balance():,}원"]
+
+    def _fail(self, record: ReservationRecord, error: Exception) -> str:
+        reason = describe_error(error)
+        if isinstance(error, InsufficientCashError):
+            reason = f"이체 확인: {reason}"
         today = self._now().astimezone(KST).date()
         retry = self._following(today)
         placed = self._orders.has_orders(f"reservation-{record.id}:")
         if record.monthly_key and not placed and record.monthly_key.endswith(f"{retry:%Y-%m}"):
-            message = f"주문 전 실패, {retry}에 다시 합니다: {error}"
+            message = f"주문 전 실패, {retry}에 다시 합니다: {reason}"
             self._reservations.move(
                 record.id,
                 from_statuses=[ReservationStatus.ORDERING],
@@ -302,27 +361,35 @@ class ReservationService:
             )
             self._alerts.after(f"정기 예약 {record.id}번 {message}")
             return f"예약 {record.id}번: {message}"
-        self._alerts.after(f"예약 {record.id}번 실패: {error}")
-        return self._close(record, ReservationStatus.FAILED, str(error))
+        message = f"주문 단계에서 멈춤: {reason}"
+        if record.monthly_key and placed:
+            message += ". 체결을 알 수 없어 이월은 기록하지 않았습니다"
+        self._alerts.after(f"예약 {record.id}번 실패. {message}")
+        return self._close(record, ReservationStatus.FAILED, message)
 
     def _settle(self, orders: list[OrderView]) -> tuple[list[list[OrderView]], list[str]]:
         chains = [[order] for order in orders]
         try:
+            asked: set[int] = set()
             for round_no in range(MAX_REORDERS + 1):
                 self._poll(chains, FILL_WAIT)
-                open_chains = [chain for chain in chains if chain[-1].can_check_fill]
-                if not open_chains:
-                    return chains, []
-                for chain in open_chains:
+                to_cancel = [c for c in chains if c[-1].can_cancel and c[-1].id not in asked]
+                for chain in to_cancel:
+                    asked.add(chain[-1].id)
                     chain[-1] = self._orders.cancel(chain[-1].id)
-                self._poll(open_chains, CANCEL_WAIT)
+                if to_cancel:
+                    self._poll(to_cancel, CANCEL_WAIT)
                 if round_no == MAX_REORDERS:
                     break
-                for chain in open_chains:
-                    if chain[-1].can_reorder:
-                        chain.append(self._orders.reorder(chain[-1].id))
-        except TradeError as error:
-            return chains, [f"체결 확인·재주문을 멈췄습니다: {error}"]
+                to_reorder = [chain for chain in chains if chain[-1].can_reorder]
+                if not to_reorder and not any(c[-1].can_check_fill for c in chains):
+                    return chains, []
+                for chain in to_reorder:
+                    chain.append(self._orders.reorder(chain[-1].id))
+        except Exception as error:
+            if not isinstance(error, TradeError):
+                log.exception("체결 확인 단계 오류")
+            return chains, [f"체결 확인·재주문 단계에서 멈춤: {describe_error(error)}"]
         if any(chain[-1].can_check_fill for chain in chains):
             return chains, ["취소가 확인되지 않은 주문이 있습니다. 증권사 앱에서 확인해 주세요"]
         return chains, []

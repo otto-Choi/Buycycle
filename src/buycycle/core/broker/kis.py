@@ -52,6 +52,8 @@ CANCEL_CODE = "02"
 MARKET_ORDER = "01"
 NORMAL_SELL = "01"
 ALL_SIDES = "00"
+SELL_SIDE = "01"
+BUY_SIDE = "02"
 # 응답 헤더 tr_cont가 F 또는 M이면 다음 페이지가 있다.
 MORE_PAGES = frozenset({"F", "M"})
 MAX_PAGES = 20
@@ -193,7 +195,9 @@ class KisPaperClient:
             raise OrderStatusUnknownError("주문번호가 없는 응답을 받았습니다")
         return OrderAck(order_no=order_no)
 
-    def get_fill(self, order_no: str, order_date: date) -> OrderFill | None:
+    def _daily_orders(
+        self, order_date: date, *, side: str, stock_code: str, order_no: str
+    ) -> list[JsonObject]:
         day = order_date.strftime("%Y%m%d")
         body = self._call(
             "GET",
@@ -204,8 +208,8 @@ class KisPaperClient:
                 "ACNT_PRDT_CD": self._account.account_product_code,
                 "INQR_STRT_DT": day,
                 "INQR_END_DT": day,
-                "SLL_BUY_DVSN_CD": ALL_SIDES,
-                "PDNO": "",
+                "SLL_BUY_DVSN_CD": side,
+                "PDNO": stock_code,
                 "CCLD_DVSN": "00",
                 "INQR_DVSN": "00",
                 "INQR_DVSN_3": "00",
@@ -218,6 +222,10 @@ class KisPaperClient:
             },
         )
         rows: list[JsonObject] = body.get("output1") or []
+        return rows
+
+    def get_fill(self, order_no: str, order_date: date) -> OrderFill | None:
+        rows = self._daily_orders(order_date, side=ALL_SIDES, stock_code="", order_no=order_no)
         for row in rows:
             if _same_order_no(str(row.get("odno", "")), order_no):
                 return OrderFill(
@@ -231,6 +239,15 @@ class KisPaperClient:
                     branch_no=str(row.get("ord_gno_brno", "")),
                 )
         return None
+
+    def find_orders(self, order_date: date, stock_code: str, *, buy: bool) -> list[tuple[str, int]]:
+        side = BUY_SIDE if buy else SELL_SIDE
+        rows = self._daily_orders(order_date, side=side, stock_code=stock_code, order_no="")
+        return [
+            (str(row.get("odno", "")), _to_int(row.get("ord_qty")))
+            for row in rows
+            if row.get("odno") and not str(row.get("orgn_odno") or "").strip()
+        ]
 
     def cancel_order(self, order_no: str, branch_no: str) -> None:
         payload = {

@@ -118,3 +118,24 @@ def test_reserve_list_and_cancel(
     assert "매수만 100,000원, 예약됨" in captured.out
     assert "매수만 100,000원, 취소됨" in captured.out
     assert "취소됨 상태라 취소할 수 없습니다" in captured.err
+
+
+def test_scheduled_run_failure_prints_cause_logs_and_alerts(
+    broker: FakeBroker,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    notifications_to_file: Path,
+) -> None:
+    def boom(self: object) -> list[str]:
+        raise RuntimeError("boom")
+
+    monkeypatch.setattr("buycycle.services.reservations.ReservationService.run", boom)
+
+    assert main(["run-reservations"]) == 1
+
+    err = capsys.readouterr().err
+    assert "오류: 예상하지 못한 오류 RuntimeError: boom" in err
+    assert "buycycle.log" in err
+    assert "Traceback" in (tmp_path / "buycycle.log").read_text(encoding="utf-8")
+    assert "run-reservations)이 멈췄습니다" in notifications_to_file.read_text(encoding="utf-8")

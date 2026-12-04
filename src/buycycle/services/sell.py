@@ -109,7 +109,8 @@ class SellService:
         quote = self.quote(stock_code, quantity=quantity, amount=amount)
         self._alerts.before_order(
             f"매도 직전\n{quote.stock_code} {quote.quantity}주 시장가, 조회가 {quote.price:,}원, "
-            f"예상 {quote.estimated_amount:,}원"
+            f"예상 {quote.estimated_amount:,}원",
+            quote.estimated_amount,
         )
         self._backup(now)
         order = NewOrder(
@@ -154,7 +155,8 @@ class SellService:
             + "\n".join(
                 f"{line.stock_code} {line.quantity}주 시장가, 예상 {line.estimated_amount:,}원"
                 for line in plan.lines
-            )
+            ),
+            sum(line.estimated_amount for line in plan.lines),
         )
         self._backup(now)
         placed = [

@@ -4,10 +4,11 @@ import pytest
 from sqlalchemy.orm import Session, sessionmaker
 
 from buycycle.core.broker.fake import FakeBroker
+from buycycle.core.broker.models import Balance, Holding, PriceUnavailableError
 from buycycle.core.db.repository import OrderRepository
 from buycycle.core.rebalance.quantity import RebalanceMode
 from buycycle.services.orders import TradeError
-from buycycle.services.rebalance import RebalanceService
+from buycycle.services.rebalance import RebalanceService, plan_text
 from buycycle.services.trading_hours import KST
 from notifiers import list_alerts
 
@@ -106,3 +107,48 @@ def test_changed_holdings_cancel_rebalance(sessions: sessionmaker[Session]) -> N
     with pytest.raises(TradeError, match="목록이 달라"):
         service.place(RebalanceMode.BOTH, 0, plan.confirmation, "k")
     assert fake.orders == {}
+
+
+class HaltedBroker(FakeBroker):
+    halted: frozenset[str] = frozenset({"069500"})
+
+    def get_price(self, stock_code: str) -> int:
+        if stock_code in self.halted:
+            raise PriceUnavailableError(f"{stock_code}: 거래정지 종목입니다")
+        return super().get_price(stock_code)
+
+    def get_balance(self) -> Balance:
+        return Balance(
+            tuple(
+                Holding(code, code, qty, qty, self.default_price, qty * self.default_price)
+                for code, qty in sorted(self.holdings.items())
+            ),
+            self.cash,
+            self.cash,
+        )
+
+
+def test_unpriced_target_is_left_out_and_the_rest_takes_its_weight(
+    sessions: sessionmaker[Session],
+) -> None:
+    fake = FakeBroker(holdings={"069500": 80}, prices={"360750": 0})
+    service = make_service(sessions, fake)
+
+    plan = service.plan(RebalanceMode.BUY, 100_000)
+
+    assert [line.stock_code for line in plan.lines] == ["069500"]
+    assert plan.lines[0].target_weight == 10_000
+    assert plan.excluded == (("360750", "360750: 현재가를 받지 못했습니다"),)
+    assert "⛔ 제외: 360750" in plan_text(plan, "계획")
+
+
+def test_halted_holding_is_checked_before_trading_and_left_out(
+    sessions: sessionmaker[Session],
+) -> None:
+    fake = HaltedBroker(holdings={"069500": 80})
+    service = make_service(sessions, fake)
+
+    plan = service.plan(RebalanceMode.BOTH, None)
+
+    assert plan.excluded == (("069500", "069500: 거래정지 종목입니다"),)
+    assert all(line.sell_quantity == 0 for line in plan.lines)

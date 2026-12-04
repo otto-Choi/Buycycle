@@ -4,7 +4,13 @@ from dataclasses import dataclass
 from datetime import datetime
 
 from buycycle.config import TradingMode
-from buycycle.core.broker.models import Balance, Broker, BrokerError, Holding
+from buycycle.core.broker.models import (
+    Balance,
+    Broker,
+    BrokerError,
+    Holding,
+    PriceUnavailableError,
+)
 from buycycle.core.db.repository import OrderRepository
 from buycycle.core.rebalance.quantity import (
     WEIGHT_SCALE,
@@ -15,6 +21,7 @@ from buycycle.core.rebalance.quantity import (
 )
 from buycycle.services.orders import (
     Alerts,
+    InsufficientCashError,
     NewOrder,
     OrderService,
     OrderStatus,
@@ -62,6 +69,7 @@ class RebalancePlan:
     confirmation: str
     cash: int
     total_value: int
+    excluded: tuple[tuple[str, str], ...]
 
 
 @dataclass(frozen=True)
@@ -93,12 +101,24 @@ class RebalanceService:
         self._fills = OrderService(broker, orders, mode, alerts, backup, now)
 
     def plan(self, mode: RebalanceMode, amount: int | None) -> RebalancePlan:
-        targets = self._targets()
-        balance, holdings, positions = self._positions(targets)
-        try:
-            result = rebalance(mode, targets, positions, amount)
-        except ValueError as error:
-            raise TradeError(f"리밸런싱 계산 실패: {error}") from error
+        all_targets = self._targets()
+        balance, holdings, all_positions, excluded = self._positions(all_targets)
+        checked = {code for code in all_targets if code not in holdings} | set(excluded)
+        while True:
+            targets, positions = _without(all_targets, all_positions, excluded)
+            try:
+                result = rebalance(mode, targets, positions, amount)
+            except ValueError as error:
+                raise TradeError(f"리밸런싱 계산 실패: {error}") from error
+            traded = {c for c, q in [*result.sells.items(), *result.buys.items()] if q}
+            unchecked = sorted(traded - checked)
+            if not unchecked:
+                break
+            for code in unchecked:
+                checked.add(code)
+                reason = self._untradable(code)
+                if reason:
+                    excluded[code] = reason
         after = {
             code: p.quantity - result.sells.get(code, 0) + result.buys.get(code, 0)
             for code, p in positions.items()
@@ -134,11 +154,12 @@ class RebalanceService:
             or "none",
             balance.cash,
             balance.total_value,
+            tuple(sorted(excluded.items())),
         )
 
     def notify_plan(self, mode: RebalanceMode, amount: int | None, title: str) -> RebalancePlan:
         plan = self.plan(mode, amount)
-        self._alerts.send(plan_text(plan, title))
+        self._alerts.send(plan_text(plan, title), plan.sell_amount + plan.buy_amount)
         return plan
 
     def place(
@@ -160,11 +181,14 @@ class RebalanceService:
         if mode is RebalanceMode.BUY:
             orderable = self._orderable_cash()
             if plan.buy_amount > orderable:
-                raise TradeError(
+                raise InsufficientCashError(
                     f"예상 매수 금액 {plan.buy_amount:,}원이 "
                     f"주문가능금액 {orderable:,}원보다 큽니다"
                 )
-        self._alerts.before_order(plan_text(plan, f"리밸런싱 {REBALANCE_MODE_LABELS[mode]} 직전"))
+        self._alerts.before_order(
+            plan_text(plan, f"리밸런싱 {REBALANCE_MODE_LABELS[mode]} 직전"),
+            plan.sell_amount + plan.buy_amount,
+        )
         self._backup(now)
         sells = [
             self._submit(request_key, Side.SELL, line.stock_code, line.price, line.sell_quantity)
@@ -183,8 +207,10 @@ class RebalanceService:
                 "매도가 모두 체결되지 않아 매수하지 않았습니다. 판 돈은 현금으로 남습니다. "
                 "체결을 확인한 뒤 '매수만'으로 판 돈만큼 다시 실행해 주세요",
             )
-        targets = self._targets()
-        _, _, positions = self._positions(targets)
+        _, _, all_positions, excluded = self._positions(self._targets())
+        targets, positions = _without(
+            self._targets(), all_positions, dict(plan.excluded) | excluded
+        )
         cash = sum(order.filled_amount for order in sells) + (amount or 0)
         cash = min(cash, self._orderable_cash())
         try:
@@ -199,7 +225,8 @@ class RebalanceService:
                     + "\n".join(
                         f"{code} {qty}주 시장가, 조회가 {price:,}원"
                         for code, (price, qty) in sorted(buys.items())
-                    )
+                    ),
+                    sum(price * qty for price, qty in buys.values()),
                 )
             except TradeError as error:
                 return self._finish(sells, f"{error}. 판 돈은 현금으로 남습니다")
@@ -236,7 +263,8 @@ class RebalanceService:
 
     def _positions(
         self, targets: Mapping[str, int]
-    ) -> tuple[Balance, dict[str, Holding], dict[str, Position]]:
+    ) -> tuple[Balance, dict[str, Holding], dict[str, Position], dict[str, str]]:
+        excluded: dict[str, str] = {}
         try:
             balance = self._broker.get_balance()
             holdings = {h.stock_code: h for h in balance.holdings}
@@ -247,18 +275,45 @@ class RebalanceService:
             for code in targets:
                 if code not in positions or positions[code].price <= 0:
                     held = positions.get(code, Position(0, 0, 0))
-                    positions[code] = Position(
-                        held.quantity, self._broker.get_price(code), held.sellable
-                    )
+                    try:
+                        price = self._broker.get_price(code)
+                    except PriceUnavailableError as error:
+                        excluded[code] = str(error)
+                        continue
+                    positions[code] = Position(held.quantity, price, held.sellable)
         except BrokerError as error:
             raise TradeError(f"잔고·시세 조회 실패: {error}") from error
-        return balance, holdings, positions
+        return balance, holdings, positions, excluded
+
+    def _untradable(self, code: str) -> str | None:
+        try:
+            self._broker.get_price(code)
+        except PriceUnavailableError as error:
+            return str(error)
+        except BrokerError as error:
+            raise TradeError(f"시세 조회 실패: {error}") from error
+        return None
 
     def _orderable_cash(self) -> int:
         try:
             return self._broker.get_orderable_cash()
         except BrokerError as error:
             raise TradeError(f"주문가능금액 조회 실패: {error}") from error
+
+
+def _without(
+    targets: Mapping[str, int], positions: Mapping[str, Position], excluded: Mapping[str, str]
+) -> tuple[dict[str, int], dict[str, Position]]:
+    remaining = {code: w for code, w in targets.items() if code not in excluded}
+    total = sum(remaining.values())
+    if total <= 0:
+        raise TradeError(f"사고팔 수 있는 목표 종목이 없습니다: {dict(excluded)}")
+    weights = {code: w * WEIGHT_SCALE // total for code, w in remaining.items()}
+    weights[max(sorted(remaining), key=remaining.__getitem__)] += WEIGHT_SCALE - sum(
+        weights.values()
+    )
+    kept = {code: p for code, p in positions.items() if code not in excluded}
+    return weights, kept
 
 
 def plan_text(plan: RebalancePlan, title: str) -> str:
@@ -277,6 +332,7 @@ def plan_text(plan: RebalancePlan, title: str) -> str:
             f"{_label(line)}  {percent(line.weight_before)} → {percent(line.weight_after)} "
             f"({percent(line.target_weight)})"
         )
+    lines += [f"⛔ 제외: {code} ({reason})" for code, reason in plan.excluded]
     for side, amount, trades in (
         ("매도", plan.sell_amount, [(line, line.sell_quantity) for line in plan.lines]),
         ("매수", plan.buy_amount, [(line, line.buy_quantity) for line in plan.lines]),

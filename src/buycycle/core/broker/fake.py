@@ -73,6 +73,9 @@ class FakeBroker:
     def cancel_order(self, order_no: str, branch_no: str) -> None:
         self.cancelled.add(order_no)
 
+    def find_orders(self, order_date: date, stock_code: str, *, buy: bool) -> list[tuple[str, int]]:
+        return [(no, qty) for no, (code, qty, _) in self.orders.items() if code == stock_code]
+
     def _order(self, stock_code: str, quantity: int, fill_price: int) -> OrderAck:
         order_no = f"{len(self.orders) + 1:010d}"
         self.orders[order_no] = (stock_code, quantity, fill_price)

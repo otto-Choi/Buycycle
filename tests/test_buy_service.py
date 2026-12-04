@@ -1,4 +1,5 @@
-from datetime import date, datetime
+from dataclasses import dataclass
+from datetime import date, datetime, timedelta
 from pathlib import Path
 
 import pytest
@@ -39,6 +40,16 @@ class SilentBroker(FakeBroker):
         raise OrderStatusUnknownError("응답 없음")
 
 
+@dataclass
+class LostReplyBroker(FakeBroker):
+    reaches_broker: bool = True
+
+    def buy_market(self, stock_code: str, quantity: int) -> OrderAck:
+        if self.reaches_broker:
+            super().buy_market(stock_code, quantity)
+        raise OrderStatusUnknownError("응답 없음")
+
+
 class PartialBroker(FakeBroker):
     def get_fill(self, order_no: str, order_date: date) -> OrderFill | None:
         return OrderFill(order_no, 3, 1, 35_000, 2, 0)
@@ -60,14 +71,16 @@ def make_service(
     )
 
 
-def order_service(sessions: sessionmaker[Session], broker: FakeBroker) -> OrderService:
+def order_service(
+    sessions: sessionmaker[Session], broker: FakeBroker, now: datetime = MARKET_OPEN
+) -> OrderService:
     return OrderService(
         broker,
         OrderRepository(sessions),
         "paper",
         list_alerts()[0],
         lambda moment: None,
-        now=lambda: MARKET_OPEN,
+        now=lambda: now,
     )
 
 
@@ -143,7 +156,7 @@ def test_unknown_result_is_saved_without_retry(sessions: sessionmaker[Session]) 
 
     assert order.status == "unknown"
     assert order.order_no is None
-    assert not order.can_check_fill
+    assert order.can_check_fill and not order.can_cancel and not order.can_reorder
 
 
 def test_refresh_fill_marks_filled(sessions: sessionmaker[Session]) -> None:
@@ -183,3 +196,37 @@ def test_fill_above_requested_amount_is_noted(sessions: sessionmaker[Session]) -
 
     assert updated.filled_amount == 110_000
     assert updated.message == "입력 금액보다 10,000원 많이 체결"
+
+
+def test_unknown_order_found_in_the_daily_orders_is_tracked(
+    sessions: sessionmaker[Session],
+) -> None:
+    broker = LostReplyBroker(prices={"069500": 35_000})
+    order = make_service(sessions, broker).place_buy("069500", 100_000, "key")
+
+    updated = order_service(sessions, broker).refresh_fill(order.id)
+
+    assert (updated.status, updated.order_no) == ("filled", "0000000001")
+    assert updated.filled_amount == 70_000
+
+
+def test_unknown_order_missing_from_the_daily_orders_becomes_reorderable(
+    sessions: sessionmaker[Session],
+) -> None:
+    broker = LostReplyBroker(prices={"069500": 35_000})
+    broker.reaches_broker = False
+    make_service(sessions, FakeBroker(prices={"069500": 35_000})).place_buy("069500", 100_000, "a")
+    broker.orders = {"0000000001": ("069500", 2, 35_000)}
+    order = make_service(sessions, broker).place_buy("069500", 100_000, "b")
+
+    soon = order_service(sessions, broker, MARKET_OPEN + timedelta(seconds=10))
+    assert soon.refresh_fill(order.id).status == "unknown"
+
+    later = order_service(sessions, broker, MARKET_OPEN + timedelta(seconds=30))
+    missing = later.refresh_fill(order.id)
+    assert (missing.status, missing.status_label) == ("not_placed", "주문 없음 확인")
+    assert missing.can_reorder and not missing.can_check_fill
+
+    broker.reaches_broker = True
+    assert later.reorder(order.id).status == "unknown"
+    assert later.refresh_fill(order.id + 1).order_no == "0000000002"

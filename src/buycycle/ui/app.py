@@ -366,6 +366,7 @@ def render_orders(services: Services) -> None:
         shown: list[tuple[str, Callable[[int], OrderView]]] = []
         if order.can_check_fill:
             shown += [("체결 확인", services.orders.refresh_fill)]
+        if order.can_cancel:
             shown += [("미체결 취소", services.orders.cancel)]
         if order.can_reorder:
             shown += [("재주문", services.orders.reorder)]

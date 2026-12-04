@@ -76,7 +76,8 @@ class BuyService:
 
         self._alerts.before_order(
             f"매수 직전\n{quote.stock_code} {quote.quantity}주 시장가, 조회가 {quote.price:,}원, "
-            f"예상 {quote.estimated_cost:,}원 (입력 {amount:,}원)"
+            f"예상 {quote.estimated_cost:,}원 (입력 {amount:,}원)",
+            quote.estimated_cost,
         )
         self._backup(now)
         order = NewOrder(

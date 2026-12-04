@@ -58,6 +58,10 @@ class Broker(Protocol):
 
     def cancel_order(self, order_no: str, branch_no: str) -> None: ...
 
+    def find_orders(
+        self, order_date: date, stock_code: str, *, buy: bool
+    ) -> list[tuple[str, int]]: ...
+
 
 class TokenStore(Protocol):
     def load(self, mode: str) -> CachedToken | None: ...

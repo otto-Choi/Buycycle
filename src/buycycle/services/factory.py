@@ -12,7 +12,12 @@ from buycycle.core.db.engine import (
     create_session_factory,
     upgrade_to_head,
 )
-from buycycle.core.db.repository import DbTokenStore, OrderRepository, ReservationRepository
+from buycycle.core.db.repository import (
+    CarryRepository,
+    DbTokenStore,
+    OrderRepository,
+    ReservationRepository,
+)
 from buycycle.core.notify import FileNotifier, Notifier, TelegramNotifier
 from buycycle.services.account import AccountService
 from buycycle.services.backup import backup_database
@@ -38,6 +43,7 @@ class Services:
     rebalance: RebalanceService
     reservations: ReservationService
     orders: OrderService
+    alerts: Alerts
 
 
 def create_services(settings: Settings | None = None) -> Services:
@@ -66,7 +72,7 @@ def create_services(settings: Settings | None = None) -> Services:
 
     orders = OrderRepository(sessions)
     mode = settings.trading_mode
-    alerts = Alerts(_notifier(settings), mode)
+    alerts = Alerts(_notifier(settings), mode, settings.max_single_run_amount)
     targets_path = settings.targets_path
     rebalance = RebalanceService(
         broker, orders, mode, alerts, backup, lambda: load_targets(targets_path)
@@ -82,12 +88,14 @@ def create_services(settings: Settings | None = None) -> Services:
             rebalance,
             order_service,
             ReservationRepository(sessions),
+            CarryRepository(sessions),
             alerts,
             trading_day,
             following_trading_day,
             monthly_amount=settings.monthly_amount,
         ),
         orders=order_service,
+        alerts=alerts,
     )
 
 

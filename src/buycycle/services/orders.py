@@ -1,7 +1,7 @@
 import re
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, replace
-from datetime import datetime
+from datetime import datetime, timedelta
 from enum import StrEnum
 
 from buycycle.config import TradingMode
@@ -23,6 +23,16 @@ class TradeError(Exception):
     pass
 
 
+class InsufficientCashError(TradeError):
+    pass
+
+
+def describe_error(error: Exception) -> str:
+    if isinstance(error, TradeError):
+        return str(error)
+    return f"예상하지 못한 오류 {type(error).__name__}: {error}"
+
+
 class Side(StrEnum):
     BUY = "buy"
     SELL = "sell"
@@ -36,6 +46,7 @@ class OrderStatus(StrEnum):
     REJECTED = "rejected"
     UNKNOWN = "unknown"
     CANCELLED = "cancelled"
+    NOT_PLACED = "not_placed"
 
 
 SIDE_LABELS = {Side.BUY: "매수", Side.SELL: "매도"}
@@ -47,6 +58,7 @@ STATUS_LABELS = {
     OrderStatus.REJECTED: "거부",
     OrderStatus.UNKNOWN: "확인 필요",
     OrderStatus.CANCELLED: "미체결 취소",
+    OrderStatus.NOT_PLACED: "주문 없음 확인",
 }
 MODE_HEADERS = {"paper": "[모의투자]", "live": "[실전투자]"}
 CHECKABLE_STATUSES = frozenset({OrderStatus.SUBMITTED, OrderStatus.PARTIAL})
@@ -58,7 +70,10 @@ STATUS_ICONS = {
     OrderStatus.REJECTED: "❌",
     OrderStatus.UNKNOWN: "❓",
     OrderStatus.CANCELLED: "⚠️",
+    OrderStatus.NOT_PLACED: "🚫",
 }
+REORDERABLE_STATUSES = frozenset({OrderStatus.CANCELLED, OrderStatus.NOT_PLACED})
+UNKNOWN_GRACE = timedelta(seconds=25)
 
 
 @dataclass(frozen=True)
@@ -79,12 +94,14 @@ class OrderView:
     filled_amount: int
     message: str | None
     can_check_fill: bool
+    can_cancel: bool
     can_reorder: bool
 
 
 def view(record: OrderRecord) -> OrderView:
     status = OrderStatus(record.status)
     side = Side(record.side)
+    can_cancel = status in CHECKABLE_STATUSES and record.order_no is not None
     return OrderView(
         id=record.id,
         created_at=record.created_at.astimezone(KST),
@@ -101,8 +118,9 @@ def view(record: OrderRecord) -> OrderView:
         filled_quantity=record.filled_quantity,
         filled_amount=record.filled_amount,
         message=record.message,
-        can_check_fill=status in CHECKABLE_STATUSES and record.order_no is not None,
-        can_reorder=status is OrderStatus.CANCELLED and record.quantity > record.filled_quantity,
+        can_check_fill=can_cancel or status is OrderStatus.UNKNOWN,
+        can_cancel=can_cancel,
+        can_reorder=status in REORDERABLE_STATUSES and record.quantity > record.filled_quantity,
     )
 
 
@@ -141,27 +159,36 @@ def orders_text(title: str, orders: Sequence[OrderView]) -> str:
 
 
 class Alerts:
-    def __init__(self, notifier: Notifier, mode: TradingMode) -> None:
+    def __init__(self, notifier: Notifier, mode: TradingMode, max_amount: int) -> None:
         self._notifier = notifier
         self._header = MODE_HEADERS[mode]
+        self._max_amount = max_amount
 
-    def send(self, text: str) -> None:
+    def send(self, text: str, amount: int | None = None) -> None:
         try:
-            self._notifier.send(f"{self._header}\n{text}")
+            self._notifier.send(self._compose(text, amount))
         except NotifyError as error:
             raise TradeError(f"알림을 보내지 못했습니다: {error}") from error
 
-    def before_order(self, text: str) -> None:
+    def before_order(self, text: str, amount: int) -> None:
         try:
-            self.send(text)
+            self.send(text, amount)
         except TradeError as error:
             raise TradeError(f"{error}. 주문하지 않았습니다") from error
 
     def after(self, text: str) -> None:
         try:
-            self._notifier.send(f"{self._header}\n{text}")
+            self._notifier.send(self._compose(text, None))
         except NotifyError:
             return
+
+    def _compose(self, text: str, amount: int | None) -> str:
+        if amount is None or amount <= self._max_amount:
+            return f"{self._header}\n{text}"
+        return (
+            f"{self._header}\n⚠️ 예상 주문 금액 {amount:,}원이 1회 상한 "
+            f"{self._max_amount:,}원을 넘습니다\n{text}"
+        )
 
 
 def normalize_code(stock_code: str) -> str:
@@ -223,7 +250,7 @@ def submit_order(
             record.id,
             now=now(),
             status=OrderStatus.UNKNOWN,
-            message=f"{error}. 재주문하지 않습니다. 증권사 앱에서 주문 내역을 확인해 주세요",
+            message=f"{error}. 체결 확인 때 그날 주문 내역과 대조합니다",
         )
     else:
         record = orders.update(
@@ -273,6 +300,8 @@ class OrderService:
 
     def refresh_fill(self, order_id: int) -> OrderView:
         record = self._record(order_id)
+        if record.status == OrderStatus.UNKNOWN:
+            return self._reconcile(record)
         if record.order_no is None:
             return view(record)
         fill = self._fill(record)
@@ -338,13 +367,50 @@ class OrderService:
         order = NewOrder(request_key, side, record.stock_code, budget, price, quantity)
         self._alerts.before_order(
             f"재주문 직전 (주문 {order_id}번의 취소 수량)\n"
-            f"{SIDE_LABELS[side]} {record.stock_code} {quantity}주 시장가, 조회가 {price:,}원"
+            f"{SIDE_LABELS[side]} {record.stock_code} {quantity}주 시장가, 조회가 {price:,}원",
+            quantity * price,
         )
         self._backup(now)
         send = self._broker.buy_market if side is Side.BUY else self._broker.sell_market
         placed = submit_order(self._orders, self.mode, order, send, self._now)
         self._alerts.after(orders_text("재주문 결과", [placed]))
         return placed
+
+    def _reconcile(self, record: OrderRecord) -> OrderView:
+        try:
+            found = self._broker.find_orders(
+                record.created_at.astimezone(KST).date(),
+                record.stock_code,
+                buy=record.side == Side.BUY,
+            )
+        except BrokerError as error:
+            raise TradeError(f"주문 내역 조회 실패: {error}") from error
+        known = {r.order_no.lstrip("0") for r in self._orders.list_recent(500) if r.order_no}
+        match = next(
+            (no for no, qty in found if qty == record.quantity and no.lstrip("0") not in known),
+            None,
+        )
+        if match is not None:
+            self._orders.update(
+                record.id,
+                now=self._now(),
+                status=OrderStatus.SUBMITTED,
+                order_no=match,
+                message="응답이 끊겼지만 주문 내역에서 찾았습니다",
+            )
+            return self.refresh_fill(record.id)
+        if self._now() - record.created_at < UNKNOWN_GRACE:
+            return view(record)
+        updated = view(
+            self._orders.update(
+                record.id,
+                now=self._now(),
+                status=OrderStatus.NOT_PLACED,
+                message="주문 내역에 없어 증권사에 닿지 않은 주문으로 봅니다. 재주문할 수 있습니다",
+            )
+        )
+        self._alerts.after(f"체결 상태 변경\n{order_line(updated)}")
+        return updated
 
     def has_orders(self, request_key_prefix: str) -> bool:
         return bool(self._orders.find_by_request_key_prefix(request_key_prefix))

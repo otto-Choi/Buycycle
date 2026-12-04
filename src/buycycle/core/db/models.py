@@ -48,3 +48,13 @@ class ReservationRow(Base):
     monthly_key: Mapped[str | None] = mapped_column(String(16), unique=True)
     created_at_utc: Mapped[datetime] = mapped_column(DateTime)
     updated_at_utc: Mapped[datetime] = mapped_column(DateTime)
+
+
+class CarryEntryRow(Base):
+    __tablename__ = "carry_entries"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    reservation_id: Mapped[int] = mapped_column(Integer)
+    amount: Mapped[int] = mapped_column(Integer)
+    note: Mapped[str] = mapped_column(String)
+    created_at_utc: Mapped[datetime] = mapped_column(DateTime)

@@ -2,11 +2,11 @@ from collections.abc import Collection
 from dataclasses import dataclass
 from datetime import UTC, date, datetime
 
-from sqlalchemy import select, update
+from sqlalchemy import func, select, update
 from sqlalchemy.orm import Session, sessionmaker
 
 from buycycle.core.broker.models import CachedToken
-from buycycle.core.db.models import KisTokenRow, OrderRow, ReservationRow
+from buycycle.core.db.models import CarryEntryRow, KisTokenRow, OrderRow, ReservationRow
 
 
 def _to_utc_naive(moment: datetime) -> datetime:
@@ -277,3 +277,23 @@ class ReservationRepository:
                 )
             )
             return bool(result.rowcount)
+
+
+class CarryRepository:
+    def __init__(self, sessions: sessionmaker[Session]) -> None:
+        self._sessions = sessions
+
+    def add(self, *, reservation_id: int, amount: int, note: str, now: datetime) -> None:
+        with self._sessions.begin() as session:
+            session.add(
+                CarryEntryRow(
+                    reservation_id=reservation_id,
+                    amount=amount,
+                    note=note,
+                    created_at_utc=_to_utc_naive(now),
+                )
+            )
+
+    def balance(self) -> int:
+        with self._sessions() as session:
+            return int(session.scalar(select(func.sum(CarryEntryRow.amount))) or 0)
