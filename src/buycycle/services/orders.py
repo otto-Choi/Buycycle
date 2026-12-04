@@ -50,6 +50,15 @@ STATUS_LABELS = {
 }
 MODE_HEADERS = {"paper": "[모의투자]", "live": "[실전투자]"}
 CHECKABLE_STATUSES = frozenset({OrderStatus.SUBMITTED, OrderStatus.PARTIAL})
+STATUS_ICONS = {
+    OrderStatus.ORDERING: "❓",
+    OrderStatus.SUBMITTED: "⏳",
+    OrderStatus.PARTIAL: "⚠️",
+    OrderStatus.FILLED: "✅",
+    OrderStatus.REJECTED: "❌",
+    OrderStatus.UNKNOWN: "❓",
+    OrderStatus.CANCELLED: "⚠️",
+}
 
 
 @dataclass(frozen=True)
@@ -105,8 +114,30 @@ def describe_order(order: OrderView) -> str:
     ).rstrip()
 
 
+def order_line(order: OrderView) -> str:
+    status = OrderStatus(order.status)
+    if status is OrderStatus.FILLED:
+        result = f"{order.quantity}주 체결 완료 {order.filled_amount:,}원"
+    elif order.filled_quantity:
+        result = (
+            f"{order.quantity}주 중 {order.filled_quantity}주 체결 {order.filled_amount:,}원, "
+            f"{order.status_label}"
+        )
+    else:
+        result = f"{order.quantity}주 {order.status_label}"
+    line = (
+        f"{STATUS_ICONS[status]} {order.stock_code} {order.side_label} {result} (주문 {order.id}번)"
+    )
+    return f"{line}\n  {order.message}" if order.message else line
+
+
 def orders_text(title: str, orders: Sequence[OrderView]) -> str:
-    return "\n".join([title, *(describe_order(order) for order in orders)])
+    totals: dict[str, int] = {}
+    for order in orders:
+        totals[order.side_label] = totals.get(order.side_label, 0) + order.filled_amount
+    summary = " · ".join(f"{side} {amount:,}원" for side, amount in totals.items())
+    head = [title, f"체결 합계 {summary}"] if any(totals.values()) else [title]
+    return "\n".join([*head, "", *(order_line(o) for o in orders)])
 
 
 class Alerts:
@@ -261,7 +292,7 @@ class OrderService:
             )
         )
         if updated.status != record.status:
-            self._alerts.after(f"체결 상태 변경\n{describe_order(updated)}")
+            self._alerts.after(f"체결 상태 변경\n{order_line(updated)}")
         return updated
 
     def cancel(self, order_id: int) -> OrderView:
@@ -314,6 +345,9 @@ class OrderService:
         placed = submit_order(self._orders, self.mode, order, send, self._now)
         self._alerts.after(orders_text("재주문 결과", [placed]))
         return placed
+
+    def has_orders(self, request_key_prefix: str) -> bool:
+        return bool(self._orders.find_by_request_key_prefix(request_key_prefix))
 
     def list_orders(self) -> list[OrderView]:
         records = self._orders.list_recent()

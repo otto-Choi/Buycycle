@@ -45,5 +45,6 @@ class ReservationRow(Base):
     amount: Mapped[int | None] = mapped_column(Integer)
     status: Mapped[str] = mapped_column(String(16))
     message: Mapped[str | None] = mapped_column(String)
+    monthly_key: Mapped[str | None] = mapped_column(String(16), unique=True)
     created_at_utc: Mapped[datetime] = mapped_column(DateTime)
     updated_at_utc: Mapped[datetime] = mapped_column(DateTime)

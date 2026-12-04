@@ -1,7 +1,7 @@
 from pathlib import Path
 from typing import Literal
 
-from pydantic import SecretStr
+from pydantic import Field, SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 TradingMode = Literal["paper", "live"]
@@ -26,6 +26,7 @@ class Settings(BaseSettings):
     telegram_bot_token: SecretStr | None = None
     telegram_chat_id: str | None = None
     notifications_path: Path = PROJECT_ROOT / "data" / "logs" / "notifications.log"
+    monthly_amount: int = Field(default=1_500_000, ge=0)
     database_path: Path = PROJECT_ROOT / "data" / "buycycle.db"
     backup_dir: Path = PROJECT_ROOT / "data" / "backup"
     targets_path: Path = TARGETS_FILE

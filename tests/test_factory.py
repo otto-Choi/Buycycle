@@ -43,8 +43,8 @@ def test_database_from_unknown_version_explains_what_to_do(tmp_path: Path) -> No
     database = tmp_path / "buycycle.db"
     with sqlite3.connect(database) as connection:
         connection.execute("CREATE TABLE alembic_version (version_num VARCHAR(32) NOT NULL)")
-        connection.execute("INSERT INTO alembic_version VALUES ('0004')")
+        connection.execute("INSERT INTO alembic_version VALUES ('9999')")
     connection.close()
 
-    with pytest.raises(SetupError, match=r"buycycle\.db는 이 코드가 모르는 DB 버전.*0004"):
+    with pytest.raises(SetupError, match=r"buycycle\.db는 이 코드가 모르는 DB 버전.*9999"):
         create_services(settings(tmp_path, broker="fake"))

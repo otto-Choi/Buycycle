@@ -324,6 +324,7 @@ def render_reservations(services: Services) -> None:
         [
             {
                 "번호": r.id,
+                "구분": "정기" if r.monthly else "임의",
                 "거래일": r.trade_date.isoformat(),
                 "방식": r.mode_label,
                 "금액": r.amount,

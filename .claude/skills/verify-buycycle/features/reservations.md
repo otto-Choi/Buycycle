@@ -9,6 +9,8 @@
 - `reservations-list`: `예약 거래` 표, `buycycle reservations`.
 - `reservation-cancel`: 대기 중 예약마다 `예약 N번 취소` 버튼, `buycycle cancel-reservation N`. 끝난 예약은 `상태라 취소할 수 없습니다`.
 - `run-reservations`: 18시 뒤면 다음 영업일 예약의 계획 알림, 영업일 9시∼14시 50분이면 오늘까지의 예약을 주문. 할 일이 없으면 `할 일이 없습니다.`.
+- `monthly`: `MONTHLY_AMOUNT`가 0보다 크면 `run-reservations`가 그 달 정기 예약을 하나 만든다(`정기 매수 예약` 줄, 목록에 `(정기)`, 화면 표 `구분` 열). 취소한 달은 다시 만들지 않는다.
+- `settle`: 예약 주문 뒤 체결을 30초마다 확인하고, 5분 안에 다 체결되지 않으면 미체결을 취소하고 재주문(최대 2번), 끝나면 `체결 결과` 알림.
 
 ## How to get to it (user POV)
 - 화면 `리밸런싱` 구역의 `계획 알림 보내기`, `예약 거래` 구역.
@@ -25,10 +27,12 @@
 - **명령 계획 알림.** `verify.py cli -- plan --amount 1500000`. exit 0, stdout에 `알림을 보냈습니다.`, 로그에 `매수 계획`이 하나 더 있다.
 - **예약.** `예약 거래` 폼에서 `매수만`, 금액 1500000, 거래일은 비우고 `예약`을 누른다. `예약 1번: <다음 영업일> 매수만 1,500,000원, 예약됨`과 예상 계획이 뜬다. `verify.py cli -- reservations`도 같은 줄을 출력한다.
 - **취소.** `예약 1번 취소`를 누른다. `verify.py cli -- reservations`에 `취소됨`이 나오고, `verify.py cli -- cancel-reservation 1`은 exit 1, stderr에 `상태라 취소할 수 없습니다`.
-- **실행기.** 새 예약을 만들고 `verify.py cli -- run-reservations`를 실행한다. 18시 뒤면 `계획 알림 보냄`과 로그의 `내일 예약 거래 계획`, 그 밖의 시각이면 `할 일이 없습니다.`가 정상이다.
+- **정기 예약.** 18시 뒤에 `verify.py cli -- run-reservations`를 실행하면 `정기 매수 예약` 줄과 `계획 알림 보냄`이 나온다. `verify.py cli -- reservations`에 `(정기)`가 붙는다. 한 번 더 실행해도 정기 예약은 늘지 않는다. 검증 실행은 `MONTHLY_AMOUNT`를 사용자 설정에서 그대로 받으므로, 0이면 이 줄이 없다.
+- **실행기.** 새 예약을 만들고 `verify.py cli -- run-reservations`를 실행한다. 18시 뒤면 `계획 알림 보냄`과 로그의 `내일 예약 거래 계획`이 나온다. 정기 예약이 이미 있고 18시 전이면 `할 일이 없습니다.`가 정상이다.
 
 ## Gotchas
 - 오전 주문 경로는 직전 알림 뒤 실제로 10분을 기다리므로 `cli`가 그동안 끝나지 않는다. 대기, 취소, 따라잡기, 늦은 시각 거부는 `tests/test_reservations.py`가 시계를 바꿔 증명한다. 실제 경로는 거래일 오전에 kis로 한 번 돌려 본다.
+- 자동 체결 확인과 재주문은 fake에서 늘 전량 체결되어 보이지 않는다. 미체결·재주문 경로는 `tests/test_reservations.py`가 증명하고, 실제 경로는 kis 장중 실행에서 본다.
 - 계획 알림 시각은 실행 시각에 달렸다. 18시 전에 `run-reservations`를 돌리면 계획 알림이 나가지 않는다.
 - 직전 알림이 실패하면 주문하지 않고 예약을 다음 실행으로 남긴다. 결과·체결 알림 실패는 주문을 막지 않는다 (D-067).
 - 휴장일은 `holidays`의 KRX 달력과 `config/market-holidays.txt`(한 줄에 YYYY-MM-DD)로 판단한다.

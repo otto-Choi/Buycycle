@@ -42,7 +42,7 @@ def test_buy_sends_pre_order_and_result_alerts(sessions: sessionmaker[Session]) 
 
     assert notifier.sent[0].splitlines()[:2] == ["[모의투자]", "매수 직전"]
     assert "069500 3주 시장가" in notifier.sent[0]
-    assert "주문 1번: 매수 접수(미체결)" in notifier.sent[1]
+    assert notifier.sent[1] == "[모의투자]\n매수 결과\n\n⏳ 069500 매수 3주 접수(미체결) (주문 1번)"
 
 
 def test_failed_pre_order_alert_blocks_the_order(sessions: sessionmaker[Session]) -> None:
@@ -64,6 +64,7 @@ def test_fill_change_is_alerted_once(sessions: sessionmaker[Session]) -> None:
     orders.refresh_fill(order.id)
 
     assert ["체결 상태 변경" in text for text in notifier.sent] == [False, False, True]
+    assert notifier.sent[2].endswith("✅ 069500 매수 3주 체결 완료 30,000원 (주문 1번)")
 
 
 def test_cancel_then_reorder_the_cancelled_quantity_once(

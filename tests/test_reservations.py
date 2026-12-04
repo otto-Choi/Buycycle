@@ -7,7 +7,7 @@ from sqlalchemy.orm import Session, sessionmaker
 from buycycle.core.broker.fake import FakeBroker
 from buycycle.core.db.repository import OrderRepository, ReservationRepository
 from buycycle.core.rebalance.quantity import RebalanceMode
-from buycycle.services.orders import TradeError
+from buycycle.services.orders import OrderService, TradeError
 from buycycle.services.rebalance import RebalanceService
 from buycycle.services.reservations import ReservationService
 from buycycle.services.trading_hours import KST
@@ -45,12 +45,13 @@ class Clock:
 
 
 def make(
-    sessions: sessionmaker[Session], broker: FakeBroker, clock: Clock
+    sessions: sessionmaker[Session], broker: FakeBroker, clock: Clock, monthly_amount: int = 0
 ) -> tuple[ReservationService, ListNotifier]:
     alerts, notifier = list_alerts()
+    orders = OrderRepository(sessions)
     rebalance = RebalanceService(
         broker,
-        OrderRepository(sessions),
+        orders,
         "paper",
         alerts,
         lambda moment: None,
@@ -60,10 +61,12 @@ def make(
     )
     service = ReservationService(
         rebalance,
+        OrderService(broker, orders, "paper", alerts, lambda moment: None, now=clock.now),
         ReservationRepository(sessions),
         alerts,
         weekday,
         next_weekday,
+        monthly_amount=monthly_amount,
         now=clock.now,
         sleep=clock.sleep,
     )
@@ -89,9 +92,10 @@ def test_evening_plan_then_morning_order_with_ten_minute_wait(
     clock.moment = MONDAY_MORNING
     log = service.run()
 
-    assert clock.slept == [600]
+    assert clock.slept == [600, 30]
     assert "09:30에 주문합니다" in notifier.sent[1]
-    assert log == ["예약 1번: 완료 주문 1번 접수(미체결), 주문 2번 접수(미체결)"]
+    assert log == ["예약 1번: 완료 주문 1번 체결 완료, 주문 2번 체결 완료"]
+    assert "예약 1번 체결 결과 (매수만)" in notifier.sent[-1]
     assert [code for code, _, _ in broker.orders.values()] == ["069500", "360750"]
     assert service.list_reservations()[0].status_label == "완료"
 
@@ -158,3 +162,70 @@ def test_finished_reservation_cannot_be_cancelled(sessions: sessionmaker[Session
 
     with pytest.raises(TradeError, match="취소됨 상태라"):
         service.cancel(reservation.id)
+
+
+def test_monthly_reservation_is_made_once_and_cancel_skips_the_month(
+    sessions: sessionmaker[Session],
+) -> None:
+    clock = Clock(FRIDAY_EVENING)
+    service, notifier = make(sessions, FakeBroker(holdings={"069500": 80}), clock, 1_500_000)
+
+    log = service.run()
+
+    assert log == [
+        "예약 1번: 2026-12 정기 매수 예약 (2026-12-07, 1,500,000원)",
+        "예약 1번: 계획 알림 보냄",
+    ]
+    assert "정기 예약 1번" in notifier.sent[0]
+    service.cancel(1)
+    assert service.run() == []
+    assert [r.monthly for r in service.list_reservations()] == [True]
+
+
+def test_month_whose_chances_are_over_is_skipped_and_next_month_is_reserved(
+    sessions: sessionmaker[Session],
+) -> None:
+    clock = Clock(datetime(2026, 12, 31, 20, 0, tzinfo=KST))
+    service, _ = make(sessions, FakeBroker(holdings={"069500": 80}), clock, 1_500_000)
+
+    service.run()
+
+    [reservation] = service.list_reservations()
+    assert (reservation.trade_date, reservation.status_label) == (
+        date(2027, 1, 1),
+        "계획 알림 보냄",
+    )
+
+
+def test_unfilled_orders_are_cancelled_and_reordered_twice(
+    sessions: sessionmaker[Session],
+) -> None:
+    broker = FakeBroker(holdings={"069500": 80}, fill_ratio_percent=50)
+    clock = Clock(FRIDAY_EVENING)
+    service, notifier = make(sessions, broker, clock)
+    service.reserve(RebalanceMode.BUY, 1_000_000)
+    clock.moment = MONDAY_MORNING
+
+    [*_, line] = service.run()
+
+    assert line.startswith("예약 1번: 일부 완료")
+    codes = [code for code, _, _ in broker.orders.values()]
+    assert codes.count("069500") == 3 and codes.count("360750") == 3
+    assert broker.cancelled == set(broker.orders)
+    assert "예약 1번 체결 결과" in notifier.sent[-1]
+
+
+def test_monthly_failure_before_any_order_retries_next_trading_day(
+    sessions: sessionmaker[Session],
+) -> None:
+    broker = FakeBroker(holdings={"069500": 80}, cash=0)
+    clock = Clock(MONDAY_MORNING)
+    service, notifier = make(sessions, broker, clock, 1_500_000)
+
+    [*_, line] = service.run()
+
+    assert "주문 전 실패, 2026-12-08에 다시 합니다" in line
+    [reservation] = service.list_reservations()
+    assert (reservation.trade_date, reservation.status_label) == (date(2026, 12, 8), "예약됨")
+    assert broker.orders == {}
+    assert "주문 전 실패" in notifier.sent[-1]

@@ -71,6 +71,7 @@ def create_services(settings: Settings | None = None) -> Services:
     rebalance = RebalanceService(
         broker, orders, mode, alerts, backup, lambda: load_targets(targets_path)
     )
+    order_service = OrderService(broker, orders, mode, alerts, backup)
     return Services(
         mode=mode,
         account=AccountService(broker),
@@ -79,12 +80,14 @@ def create_services(settings: Settings | None = None) -> Services:
         rebalance=rebalance,
         reservations=ReservationService(
             rebalance,
+            order_service,
             ReservationRepository(sessions),
             alerts,
             trading_day,
             following_trading_day,
+            monthly_amount=settings.monthly_amount,
         ),
-        orders=OrderService(broker, orders, mode, alerts, backup),
+        orders=order_service,
     )
 
 

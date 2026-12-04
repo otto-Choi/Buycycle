@@ -176,6 +176,7 @@ class ReservationRecord:
     amount: int | None
     status: str
     message: str | None
+    monthly_key: str | None
     created_at: datetime
     updated_at: datetime
 
@@ -188,6 +189,7 @@ def _reservation(row: ReservationRow) -> ReservationRecord:
         amount=row.amount,
         status=row.status,
         message=row.message,
+        monthly_key=row.monthly_key,
         created_at=_from_utc_naive(row.created_at_utc),
         updated_at=_from_utc_naive(row.updated_at_utc),
     )
@@ -198,7 +200,14 @@ class ReservationRepository:
         self._sessions = sessions
 
     def create(
-        self, *, trade_date: date, mode: str, amount: int | None, status: str, now: datetime
+        self,
+        *,
+        trade_date: date,
+        mode: str,
+        amount: int | None,
+        status: str,
+        now: datetime,
+        monthly_key: str | None = None,
     ) -> ReservationRecord:
         with self._sessions.begin() as session:
             row = ReservationRow(
@@ -207,6 +216,7 @@ class ReservationRepository:
                 amount=amount,
                 status=status,
                 message=None,
+                monthly_key=monthly_key,
                 created_at_utc=_to_utc_naive(now),
                 updated_at_utc=_to_utc_naive(now),
             )
@@ -226,6 +236,13 @@ class ReservationRepository:
             )
             return [_reservation(row) for row in rows]
 
+    def has_monthly(self, monthly_key: str) -> bool:
+        with self._sessions() as session:
+            found = session.scalar(
+                select(ReservationRow.id).where(ReservationRow.monthly_key == monthly_key)
+            )
+            return found is not None
+
     def list_with_status(self, statuses: Collection[str]) -> list[ReservationRecord]:
         with self._sessions() as session:
             rows = session.scalars(
@@ -243,6 +260,7 @@ class ReservationRepository:
         to_status: str,
         now: datetime,
         message: str | None = None,
+        trade_date: date | None = None,
     ) -> bool:
         with self._sessions.begin() as session:
             result = session.connection().execute(
@@ -255,6 +273,7 @@ class ReservationRepository:
                     status=to_status,
                     updated_at_utc=_to_utc_naive(now),
                     **({} if message is None else {"message": message}),
+                    **({} if trade_date is None else {"trade_date": trade_date}),
                 )
             )
             return bool(result.rowcount)
