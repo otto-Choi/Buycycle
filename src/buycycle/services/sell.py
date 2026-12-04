@@ -1,13 +1,11 @@
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from datetime import datetime
-from enum import StrEnum
 
 from buycycle.config import TradingMode
 from buycycle.core.broker.models import Balance, Broker, BrokerError, Holding
 from buycycle.core.db.repository import OrderRepository
-from buycycle.core.rebalance.quantity import shares_for_amount
-from buycycle.core.rebalance.sells import Position, rebalance_sells, sell_all
+from buycycle.core.rebalance.quantity import Position, sell_all, shares_for_amount
 from buycycle.services.orders import (
     NewOrder,
     OrderView,
@@ -19,14 +17,6 @@ from buycycle.services.orders import (
     submit_order,
     view,
 )
-
-
-class SellKind(StrEnum):
-    REBALANCE = "rebalance"
-    ALL = "all"
-
-
-SELL_KIND_LABELS = {SellKind.REBALANCE: "리밸런싱 매도", SellKind.ALL: "전량 매도"}
 
 
 @dataclass(frozen=True)
@@ -53,7 +43,6 @@ class SellLine:
 
 @dataclass(frozen=True)
 class SellPlan:
-    kind: SellKind
     lines: tuple[SellLine, ...]
     confirmation: str
 
@@ -69,14 +58,12 @@ class SellService:
         orders: OrderRepository,
         mode: TradingMode,
         backup: Callable[[datetime], object],
-        targets: Callable[[], Mapping[str, int]],
         now: Callable[[], datetime] = now_kst,
     ) -> None:
         self._broker = broker
         self._orders = orders
         self.mode = mode
         self._backup = backup
-        self._targets = targets
         self._now = now
 
     def quote(
@@ -127,32 +114,26 @@ class SellService:
         )
         return submit_order(self._orders, self.mode, order, self._broker.sell_market, self._now)
 
-    def plan(self, kind: SellKind) -> SellPlan:
+    def plan_all(self) -> SellPlan:
         balance = self._balance()
         positions = {
             h.stock_code: Position(h.quantity, h.price, h.sellable_quantity)
             for h in balance.holdings
         }
-        if kind is SellKind.ALL:
-            quantities = sell_all(positions)
-        else:
-            try:
-                quantities = rebalance_sells(self._targets(), positions, balance.cash)
-            except ValueError as error:
-                raise TradeError(f"리밸런싱 계산 실패: {error}") from error
+        quantities = sell_all(positions)
         by_code = {h.stock_code: h for h in balance.holdings}
         lines = tuple(_line(by_code[code], qty) for code, qty in sorted(quantities.items()))
-        return SellPlan(kind, lines, confirmation_of(quantities))
+        return SellPlan(lines, confirmation_of(quantities))
 
-    def place_plan(self, kind: SellKind, confirmation: str, request_key: str) -> list[OrderView]:
+    def place_all(self, confirmation: str, request_key: str) -> list[OrderView]:
         done = self._orders.find_by_request_key_prefix(f"{request_key}:")
         if done:
             return [view(record) for record in done]
         now = self._now()
         ensure_order_window(now)
-        plan = self.plan(kind)
+        plan = self.plan_all()
         if not plan.lines:
-            raise TradeError(f"{SELL_KIND_LABELS[kind]}로 팔 종목이 없습니다")
+            raise TradeError("팔 종목이 없습니다")
         if plan.confirmation != confirmation:
             raise TradeError(
                 "확인한 목록과 지금 잔고로 계산한 목록이 달라 주문하지 않았습니다. "

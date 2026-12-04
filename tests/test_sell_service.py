@@ -8,7 +8,7 @@ from buycycle.core.broker.fake import FakeBroker
 from buycycle.core.broker.models import OrderAck, OrderStatusUnknownError
 from buycycle.core.db.repository import OrderRepository
 from buycycle.services.orders import TradeError
-from buycycle.services.sell import SellKind, SellService
+from buycycle.services.sell import SellService
 from buycycle.services.targets import load_targets
 from buycycle.services.trading_hours import KST
 
@@ -24,7 +24,6 @@ def make_service(
         OrderRepository(sessions),
         "paper",
         lambda moment: None,
-        lambda: TARGETS,
         now=lambda: now,
     )
 
@@ -92,27 +91,27 @@ def test_unknown_sell_response_is_not_retried(sessions: sessionmaker[Session]) -
     assert again.id == first.id
 
 
-def test_rebalance_plan_and_confirmed_sell(sessions: sessionmaker[Session]) -> None:
+def test_sell_all_plan_and_confirmed_sell(sessions: sessionmaker[Session]) -> None:
     fake = broker()
     service = make_service(sessions, fake)
 
-    plan = service.plan(SellKind.REBALANCE)
-    orders = service.place_plan(SellKind.REBALANCE, plan.confirmation, "batch")
+    plan = service.plan_all()
+    orders = service.place_all(plan.confirmation, "batch")
 
-    assert plan.confirmation == "069500=20"
-    assert [(o.stock_code, o.quantity) for o in orders] == [("069500", 20)]
-    assert service.place_plan(SellKind.REBALANCE, plan.confirmation, "batch") == orders
-    assert len(fake.orders) == 1
+    assert plan.confirmation == "069500=80,360750=20"
+    assert [(o.stock_code, o.quantity) for o in orders] == [("069500", 80), ("360750", 20)]
+    assert service.place_all(plan.confirmation, "batch") == orders
+    assert len(fake.orders) == 2
 
 
 def test_changed_holdings_cancel_confirmed_sell_all(sessions: sessionmaker[Session]) -> None:
     fake = broker()
     service = make_service(sessions, fake)
-    plan = service.plan(SellKind.ALL)
+    plan = service.plan_all()
     fake.holdings["360750"] = 19
 
     with pytest.raises(TradeError, match="목록이 달라"):
-        service.place_plan(SellKind.ALL, plan.confirmation, "batch")
+        service.place_all(plan.confirmation, "batch")
     assert fake.orders == {}
 
 

@@ -7,6 +7,7 @@ from streamlit.testing.v1.element_tree import Button
 
 from buycycle.core.broker.fake import FakeBroker
 from buycycle.core.broker.models import OrderAck, OrderRejectedError
+from buycycle.core.rebalance.quantity import RebalanceMode
 
 APP_PATH = Path(__file__).resolve().parents[1] / "src" / "buycycle" / "ui" / "app.py"
 
@@ -76,7 +77,7 @@ def test_rejected_order_is_shown_as_error(app: AppTest, monkeypatch: pytest.Monk
 
 def test_sell_by_amount_rounds_down_to_whole_shares(app: AppTest, broker: FakeBroker) -> None:
     app.run()
-    app.radio[0].set_value("금액")
+    next(r for r in app.radio if r.label == "입력 방식").set_value("금액")
     sell_value = next(n for n in app.number_input if "수량(주) 또는 금액" in n.label)
     sell_value.set_value(25_000)
     app.button(key="FormSubmitter:sell_form-매도 미리보기").click().run()
@@ -88,15 +89,17 @@ def test_sell_by_amount_rounds_down_to_whole_shares(app: AppTest, broker: FakeBr
     assert broker.holdings["069500"] == 8
 
 
-def test_rebalance_sell_shows_list_then_sells_confirmed_lines(
+def test_rebalance_sell_only_shows_weights_then_sells_confirmed_lines(
     app: AppTest, broker: FakeBroker
 ) -> None:
     app.run()
-    button(app, "리밸런싱 매도 목록 보기").click().run()
-    assert app.dataframe[0].value["매도 수량"].tolist() == [2]
-    assert app.dataframe[0].value["종목"].tolist() == ["999999"]
+    next(r for r in app.radio if r.label == "방식").set_value(RebalanceMode.SELL)
+    app.button(key="FormSubmitter:rebalance_form-리밸런싱 목록 보기").click().run()
+    table = app.dataframe[0].value
+    assert table["매도 수량"].tolist() == [0, 0, 2]
+    assert table["목표 비중(%)"].tolist() == [60.0, 40.0, 0.0]
 
-    button(app, "목록대로 리밸런싱 매도").click().run()
+    button(app, "목록대로 매도만 리밸런싱").click().run()
 
     assert "999999 2주" in app.success[0].value
     assert broker.holdings["999999"] == 0

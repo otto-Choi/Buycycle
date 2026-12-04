@@ -68,3 +68,4 @@
 - 토큰 발급도 `_send`로 보내고, `KisPaperClient`에서 `_session`을 `_send` 밖에서 쓰면 검사 실패. 쉬던 연결 끊김이 조회(D-063)와 주문(D-064)에서 따로 터진 뒤 마지막 우회 경로를 막음
 - 검증 스킬 `.claude/skills/verify-buycycle/` 추가: `scripts/verify.py`(launch, doctor, cli, db, stop)로 격리된 DB의 화면 서버와 명령을 띄우고 증거를 `.cache/verify-buycycle/evidence/`에 남김, 기능 지도 5개(잔고, 매수, 종목 지정 매도, 리밸런싱·전량 매도, 주문과 체결). fake 증권사로 매수 기능을 화면과 명령에서 실행해 증명
 - 리밸런싱 옵션과 수량 계산 모듈 결정(D-065): 매수만, 매도만(금액 지정), 매수+매도(± 금액)를 한 계산의 옵션으로 두고 수량 계산을 `core/rebalance/quantity.py` 한 파일로 합치기로 함. 서비스 전체 흐름을 TLA+ 상태도로 검토(장 마감까지 일부만 팔리면 판 돈이 남는 경로, 정기 매수의 장 마감 뒤 주문 확인 빈칸 발견)
+- 리밸런싱 세 옵션 구현(D-065, D-066): `core/rebalance/quantity.py`에 매수만·매도만·매수+매도 계산(`sells.py` 합침), `services/rebalance.py`에 목록(지금·주문 뒤·목표 비중)과 확인 뒤 주문, 매수+매도는 매도 체결을 기다렸다가 새 잔고로 매수. 화면 `리밸런싱` 구역과 `buycycle rebalance` 명령 추가, `rebalance-sell`과 매도의 리밸런싱 탭 삭제. 모의계좌 목록 확인(장 마감 뒤): 매수+매도로 5종목 모두 목표 비중 ±0.5%p 안

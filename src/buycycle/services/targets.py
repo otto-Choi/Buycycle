@@ -1,7 +1,7 @@
 import csv
 from pathlib import Path
 
-from buycycle.core.rebalance.sells import WEIGHT_SCALE
+from buycycle.core.rebalance.quantity import WEIGHT_SCALE
 from buycycle.services.orders import STOCK_CODE_PATTERN, TradeError
 
 CODE_COLUMN = "종목코드"

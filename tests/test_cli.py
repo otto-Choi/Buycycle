@@ -63,3 +63,25 @@ def test_sell_then_fill(broker: FakeBroker, capsys: pytest.CaptureFixture[str]) 
     assert main(["fill", "1"]) == 0
 
     assert "매도 체결 완료 (069500 2주" in capsys.readouterr().out
+
+
+def test_rebalance_lists_then_orders_with_withdrawal(
+    broker: FakeBroker,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    targets = tmp_path / "targets.csv"
+    targets.write_text("종목코드,비중\n069500,6000\n360750,4000\n", encoding="utf-8")
+    monkeypatch.setenv("TARGETS_PATH", str(targets))
+
+    assert main(["rebalance", "--mode", "both", "--amount", "-10000"]) == 0
+    out = capsys.readouterr().out
+    assert "069500 069500: 보유 4주, 현재가 10,000원, 매도 2주, 80.00% → 66.66% / 60.00%" in out
+    assert "--mode both --amount -10000 --confirm s069500=2" in out
+    assert broker.orders == {}
+
+    args = ["rebalance", "--mode", "both", "--amount", "-10000", "--confirm", "s069500=2"]
+    assert main(args) == 0
+    assert "매도 체결 완료 (069500 2주" in capsys.readouterr().out
+    assert broker.holdings["069500"] == 2

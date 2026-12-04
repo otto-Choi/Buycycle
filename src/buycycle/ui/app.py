@@ -3,10 +3,11 @@ import uuid
 import streamlit as st
 
 from buycycle.services import (
-    SELL_KIND_LABELS,
+    REBALANCE_MODE_LABELS,
     OrderView,
     Quote,
-    SellKind,
+    RebalanceMode,
+    RebalancePlan,
     SellPlan,
     SellQuote,
     Services,
@@ -146,12 +147,12 @@ def render_sell_one(services: Services) -> None:
         show_order_result(order)
 
 
-def render_sell_plan(services: Services, kind: SellKind) -> None:
-    label = SELL_KIND_LABELS[kind]
-    state_key = f"plan_{kind.value}"
+def render_sell_all(services: Services) -> None:
+    label = "전량 매도"
+    state_key = "plan_all"
     if st.button(f"{label} 목록 보기"):
         try:
-            st.session_state[state_key] = services.sell.plan(kind)
+            st.session_state[state_key] = services.sell.plan_all()
             st.session_state[f"{state_key}_key"] = uuid.uuid4().hex
         except TradeError as error:
             st.session_state.pop(state_key, None)
@@ -180,8 +181,8 @@ def render_sell_plan(services: Services, kind: SellKind) -> None:
     st.caption("확인하면 잔고를 다시 조회해 목록이 그대로일 때만 시장가로 매도합니다.")
     if st.button(f"목록대로 {label}", type="primary"):
         try:
-            orders = services.sell.place_plan(
-                kind, plan.confirmation, st.session_state[f"{state_key}_key"]
+            orders = services.sell.place_all(
+                plan.confirmation, st.session_state[f"{state_key}_key"]
             )
         except TradeError as error:
             st.error(str(error))
@@ -193,13 +194,87 @@ def render_sell_plan(services: Services, kind: SellKind) -> None:
 
 def render_sell(services: Services) -> None:
     st.subheader("매도")
-    one, rebalance, everything = st.tabs(["종목 지정", "리밸런싱", "전량"])
+    one, everything = st.tabs(["종목 지정", "전량"])
     with one:
         render_sell_one(services)
-    with rebalance:
-        render_sell_plan(services, SellKind.REBALANCE)
     with everything:
-        render_sell_plan(services, SellKind.ALL)
+        render_sell_all(services)
+
+
+def render_rebalance(services: Services) -> None:
+    st.subheader("리밸런싱")
+    with st.form("rebalance_form"):
+        mode = st.radio(
+            "방식",
+            list(RebalanceMode),
+            format_func=lambda m: REBALANCE_MODE_LABELS[m],
+            horizontal=True,
+        )
+        amount = st.number_input(
+            "금액(원): 매수만은 매수 금액, 매도만은 매도 금액(0이면 넘친 몫만), "
+            "매수+매도는 추가 투자(음수면 인출)",
+            value=0,
+            step=100_000,
+        )
+        submitted = st.form_submit_button("리밸런싱 목록 보기")
+    if submitted and mode is not None:
+        value = int(amount)
+        try:
+            st.session_state["rebalance"] = services.rebalance.plan(
+                mode, None if mode is RebalanceMode.SELL and value == 0 else value
+            )
+            st.session_state["rebalance_key"] = uuid.uuid4().hex
+        except TradeError as error:
+            st.session_state.pop("rebalance", None)
+            st.error(str(error))
+    plan: RebalancePlan | None = st.session_state.get("rebalance")
+    if plan is None:
+        return
+    st.dataframe(
+        [
+            {
+                "종목": line.stock_code,
+                "이름": line.name,
+                "현재가": line.price,
+                "보유 수량": line.held_quantity,
+                "매도가능수량": line.sellable_quantity,
+                "매도 수량": line.sell_quantity,
+                "매수 수량": line.buy_quantity,
+                "지금 비중(%)": line.weight_before / 100,
+                "주문 뒤 비중(%)": line.weight_after / 100,
+                "목표 비중(%)": line.target_weight / 100,
+            }
+            for line in plan.lines
+        ],
+        hide_index=True,
+    )
+    columns = st.columns(2)
+    columns[0].metric("예상 매도 금액", f"{plan.sell_amount:,}원")
+    columns[1].metric("예상 매수 금액", f"{plan.buy_amount:,}원")
+    if not plan.sell_amount and not plan.buy_amount:
+        st.write("사거나 팔 종목이 없습니다.")
+        return
+    caption = "확인하면 잔고를 다시 조회해 목록이 그대로일 때만 시장가로 주문합니다."
+    if plan.mode is RebalanceMode.BOTH:
+        caption += (
+            " 매도가 모두 체결되면(최대 1분 대기) "
+            "그때 잔고와 판 돈으로 매수 수량을 다시 계산합니다."
+        )
+    st.caption(caption)
+    if st.button(f"목록대로 {REBALANCE_MODE_LABELS[plan.mode]} 리밸런싱", type="primary"):
+        try:
+            with st.spinner("주문 중"):
+                result = services.rebalance.place(
+                    plan.mode, plan.amount, plan.confirmation, st.session_state["rebalance_key"]
+                )
+        except TradeError as error:
+            st.error(str(error))
+            return
+        st.session_state.pop("rebalance", None)
+        for order in result.orders:
+            show_order_result(order)
+        if result.note:
+            st.warning(result.note)
 
 
 def show_order_result(order: OrderView) -> None:
@@ -258,6 +333,7 @@ def main() -> None:
     render_mode_banner(services)
     render_account(services)
     render_buy(services)
+    render_rebalance(services)
     render_sell(services)
     render_orders(services)
 

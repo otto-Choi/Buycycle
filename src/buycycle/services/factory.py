@@ -17,6 +17,7 @@ from buycycle.services.account import AccountService
 from buycycle.services.backup import backup_database
 from buycycle.services.buy import BuyService
 from buycycle.services.orders import OrderService
+from buycycle.services.rebalance import RebalanceService
 from buycycle.services.sell import SellService
 from buycycle.services.targets import load_targets
 
@@ -31,6 +32,7 @@ class Services:
     account: AccountService
     buy: BuyService
     sell: SellService
+    rebalance: RebalanceService
     orders: OrderService
 
 
@@ -65,7 +67,10 @@ def create_services(settings: Settings | None = None) -> Services:
         mode=mode,
         account=AccountService(broker),
         buy=BuyService(broker, orders, mode, backup),
-        sell=SellService(broker, orders, mode, backup, lambda: load_targets(targets_path)),
+        sell=SellService(broker, orders, mode, backup),
+        rebalance=RebalanceService(
+            broker, orders, mode, backup, lambda: load_targets(targets_path)
+        ),
         orders=OrderService(broker, orders),
     )
 

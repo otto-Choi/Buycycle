@@ -168,11 +168,10 @@
 
 ## 구현 현황 (2026-12-04)
 - 1단계 뼈대, 1.5단계 중 D-038, D-040 범위의 한 종목 매수(D-059), 조회와 매도(D-062, D-063)가 있다.
-  - 설정(`src/buycycle/config.py`), KIS 모의 클라이언트와 가짜 브로커(`core/broker/`), DB(`core/db/`, 주문 테이블 `orders`), 수량 계산과 리밸런싱 매도 수량(`core/rebalance/`)
-  - 서비스(`services/`): 잔고·주문가능금액 조회(`account.py`), 매수(`buy.py`), 종목 지정·리밸런싱·전량 매도(`sell.py`), 주문 목록과 체결 확인(`orders.py`), 목표 비중 파일 읽기(`targets.py`)
-  - 화면(`ui/app.py`, `uv run poe ui`)과 명령(`jobs/cli.py`, `uv run buycycle`). 조회, 매수, 매도 3가지, 주문 목록, 체결 확인을 둘 다에서 할 수 있다
-- 리밸런싱 옵션(매수만, 매도만, 매수+매도, D-065)은 결정만 했고 코드는 아직 넘친 몫 매도만 있다.
-- 1.5단계의 휴장일, 미체결 취소와 재주문, 텔레그램 알림, 리밸런싱 재매수와 2∼8단계는 없다. 이전 구현은 git 기록에만 있다 (D-051, D-055).
+  - 설정(`src/buycycle/config.py`), KIS 모의 클라이언트와 가짜 브로커(`core/broker/`), DB(`core/db/`, 주문 테이블 `orders`), 수량 계산과 리밸런싱 세 옵션(`core/rebalance/quantity.py`)
+  - 서비스(`services/`): 잔고·주문가능금액 조회(`account.py`), 매수(`buy.py`), 종목 지정·전량 매도(`sell.py`), 리밸런싱 매수만·매도만·매수+매도(`rebalance.py`, D-065, D-066), 주문 목록과 체결 확인(`orders.py`), 목표 비중 파일 읽기(`targets.py`)
+  - 화면(`ui/app.py`, `uv run poe ui`)과 명령(`jobs/cli.py`, `uv run buycycle`). 조회, 매수, 리밸런싱, 매도 2가지, 주문 목록, 체결 확인을 둘 다에서 할 수 있다
+- 1.5단계의 휴장일, 미체결 취소와 재주문, 텔레그램 알림과 2∼8단계는 없다. 이전 구현은 git 기록에만 있다 (D-051, D-055).
 
 ## 추후 발전 방향
 - 보유 비중이 목표 비중과 크게 벗어나면 매수+매도 리밸런싱을 제안 (D-065)

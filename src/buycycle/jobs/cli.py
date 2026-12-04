@@ -4,16 +4,14 @@ import uuid
 from collections.abc import Sequence
 
 from buycycle.services import (
-    SELL_KIND_LABELS,
+    REBALANCE_MODE_LABELS,
     OrderView,
-    SellKind,
+    RebalanceMode,
     Services,
     SetupError,
     TradeError,
     create_services,
 )
-
-PLAN_COMMANDS = {"rebalance-sell": SellKind.REBALANCE, "sell-all": SellKind.ALL}
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -31,11 +29,21 @@ def build_parser() -> argparse.ArgumentParser:
     amount.add_argument("--quantity", type=int, help="매도 수량(주)")
     amount.add_argument("--amount", type=int, help="매도 금액(원), 현재가로 나눈 내림 수량")
 
-    for name, kind in PLAN_COMMANDS.items():
-        plan = commands.add_parser(name, help=f"{SELL_KIND_LABELS[kind]}: 목록 확인 후 매도")
-        plan.add_argument(
-            "--confirm", metavar="종목코드=수량,...", help="목록에서 받은 확인 문자열"
-        )
+    rebalance = commands.add_parser("rebalance", help="목표 비중 리밸런싱: 목록 확인 후 주문")
+    rebalance.add_argument(
+        "--mode",
+        choices=[m.value for m in RebalanceMode],
+        required=True,
+        help="buy: 매수만(--amount 필수), sell: 매도만(--amount 없으면 넘친 몫만), "
+        "both: 매수+매도(--amount 추가 투자, 음수면 인출)",
+    )
+    rebalance.add_argument("--amount", type=int, help="금액(원)")
+    rebalance.add_argument("--confirm", help="목록에서 받은 확인 문자열")
+
+    sell_all = commands.add_parser("sell-all", help="전량 매도: 목록 확인 후 매도")
+    sell_all.add_argument(
+        "--confirm", metavar="종목코드=수량,...", help="목록에서 받은 확인 문자열"
+    )
 
     commands.add_parser("orders", help="최근 주문과 체결 목록")
     fill = commands.add_parser("fill", help="주문 체결 확인")
@@ -86,9 +94,10 @@ def run(services: Services, args: argparse.Namespace) -> int:
     if args.command == "fill":
         print(describe(services.orders.refresh_fill(args.order_id)))
         return 0
-    kind = PLAN_COMMANDS[args.command]
+    if args.command == "rebalance":
+        return run_rebalance(services, args)
     if args.confirm is None:
-        plan = services.sell.plan(kind)
+        plan = services.sell.plan_all()
         if not plan.lines:
             print("팔 종목이 없습니다.")
             return 0
@@ -98,12 +107,50 @@ def run(services: Services, args: argparse.Namespace) -> int:
                 f"(보유 {line.held_quantity}주, 현재가 {line.price:,}원, "
                 f"예상 {line.estimated_amount:,}원)"
             )
-        print(f"매도하려면: buycycle {args.command} --confirm {plan.confirmation}")
+        print(f"매도하려면: buycycle sell-all --confirm {plan.confirmation}")
         return 0
-    orders = services.sell.place_plan(kind, args.confirm, uuid.uuid4().hex)
+    orders = services.sell.place_all(args.confirm, uuid.uuid4().hex)
     for order in orders:
         print(describe(order))
     return 0 if all(order.status != "rejected" for order in orders) else 1
+
+
+def run_rebalance(services: Services, args: argparse.Namespace) -> int:
+    mode = RebalanceMode(args.mode)
+    if args.confirm is None:
+        plan = services.rebalance.plan(mode, args.amount)
+        print(f"리밸런싱 {REBALANCE_MODE_LABELS[mode]} (비중: 지금 → 주문 뒤 / 목표)")
+        for line in plan.lines:
+            change = f"매도 {line.sell_quantity}주" if line.sell_quantity else ""
+            change += f"매수 {line.buy_quantity}주" if line.buy_quantity else ""
+            print(
+                f"{line.stock_code} {line.name}: 보유 {line.held_quantity}주, "
+                f"현재가 {line.price:,}원, {change or '그대로'}, "
+                f"{percent(line.weight_before)} → {percent(line.weight_after)} "
+                f"/ {percent(line.target_weight)}"
+            )
+        print(f"예상 매도 {plan.sell_amount:,}원, 예상 매수 {plan.buy_amount:,}원")
+        if mode is RebalanceMode.BOTH:
+            print("매수 수량은 매도 체결 뒤 그때 잔고와 판 돈으로 다시 계산합니다.")
+        if not plan.sell_amount and not plan.buy_amount:
+            print("사거나 팔 종목이 없습니다.")
+            return 0
+        amount = f" --amount {args.amount}" if args.amount is not None else ""
+        print(
+            f"주문하려면: buycycle rebalance --mode {mode.value}{amount} "
+            f"--confirm {plan.confirmation}"
+        )
+        return 0
+    result = services.rebalance.place(mode, args.amount, args.confirm, uuid.uuid4().hex)
+    for order in result.orders:
+        print(describe(order))
+    if result.note:
+        print(result.note)
+    return 0 if all(order.status != "rejected" for order in result.orders) else 1
+
+
+def percent(weight: int) -> str:
+    return f"{weight / 100:.2f}%"
 
 
 def describe(order: OrderView) -> str:
