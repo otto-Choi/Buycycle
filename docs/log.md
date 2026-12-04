@@ -58,3 +58,4 @@
 - 구조·문서 정합성 점검: `docs/operations.md` 삭제(D-055), 실전 키 파일 미리 생성 허용(D-056), `docs/plan.md` 구현 현황과 README 갱신
 - 문서 경로 검사 추가(D-057): 문서가 없는 폴더를 가리키면 `uv run poe check` 실패, `CLAUDE.md` 규칙 표 갱신
 - 구현 요청 없는 코드 편집 차단 훅 추가(D-058): `.claude/hooks/implementation_gate.py`, `.claude/settings.json` 훅 설정, 판정 테스트, `CLAUDE.md` 규칙 표 갱신
+- CI 액션 버전 갱신: `actions/checkout@v7`, `astral-sh/setup-uv@v10`(Node.js 24 기반)으로 올려 Node.js 20 지원 종료 경고 해소
