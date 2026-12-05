@@ -449,3 +449,35 @@ def test_monthly_carry_is_not_recorded_while_fills_are_unknown(
     assert line.startswith("예약 1번: 일부 완료")
     assert service.carry_balance() == 0
     assert "체결을 알 수 없어 이월은 기록하지 않았습니다" in notifier.sent[-1]
+
+
+def test_monthly_plan_alert_lists_stocks_missed_in_a_row(sessions: sessionmaker[Session]) -> None:
+    broker = FakeBroker(holdings={"069500": 1000})
+    clock = Clock(FRIDAY_EVENING)
+    service, notifier = make(sessions, broker, clock, 1_500_000)
+    service.run()
+    assert "연속 미매수" not in notifier.sent[0]
+    clock.moment = MONDAY_MORNING
+    service.run()
+    assert {code for code, _, _ in broker.orders.values()} == {"360750"}
+
+    clock.moment = datetime(2026, 12, 31, 20, 0, tzinfo=KST)
+    service.run()
+
+    plan = notifier.sent[-1]
+    assert "거래일 2027-01-01" in plan
+    assert plan.splitlines()[-1] == "⏸ 연속 미매수: 069500 2번째"
+
+
+def test_monthly_buy_runs_before_a_manual_reservation_on_the_same_day(
+    sessions: sessionmaker[Session],
+) -> None:
+    clock = Clock(FRIDAY_EVENING)
+    service, _ = make(sessions, FakeBroker(holdings={"069500": 80}), clock, 1_500_000)
+    manual, _ = service.reserve(RebalanceMode.BUY, 1_000_000)
+    service.run()
+    clock.moment = MONDAY_MORNING
+
+    *_, first, second = service.run()
+
+    assert first.startswith("예약 2번: 완료") and second.startswith(f"예약 {manual.id}번: 완료")

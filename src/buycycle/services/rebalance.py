@@ -42,6 +42,7 @@ REBALANCE_MODE_LABELS = {
     RebalanceMode.BOTH: "매수+매도",
 }
 FILL_WAIT_SECONDS = 60
+MISSED_STREAK_SHOWN = 2
 FILL_CHECK_INTERVAL_SECONDS = 3
 
 
@@ -181,9 +182,16 @@ class RebalanceService:
             for code in sorted(set(held) | set(targets))
         )
 
-    def notify_plan(self, mode: RebalanceMode, amount: int | None, title: str) -> RebalancePlan:
+    def notify_plan(
+        self,
+        mode: RebalanceMode,
+        amount: int | None,
+        title: str,
+        past_buys: Sequence[frozenset[str]] = (),
+    ) -> RebalancePlan:
         plan = self.plan(mode, amount)
-        self._alerts.send(plan_text(plan, title), plan.sell_amount + plan.buy_amount)
+        text = plan_text(plan, title) + missed_text(plan, past_buys)
+        self._alerts.send(text, plan.sell_amount + plan.buy_amount)
         return plan
 
     def place(
@@ -383,6 +391,18 @@ def plan_text(plan: RebalancePlan, title: str) -> str:
     if plan.mode is RebalanceMode.BOTH and plan.buy_amount:
         lines.append("매수 수량은 매도 체결 뒤 다시 계산합니다.")
     return "\n".join(lines)
+
+
+def missed_text(plan: RebalancePlan, past_buys: Sequence[frozenset[str]]) -> str:
+    streaks = []
+    for line in plan.lines:
+        if line.buy_quantity:
+            continue
+        missed = next((i for i, bought in enumerate(past_buys) if line.stock_code in bought), None)
+        count = (len(past_buys) if missed is None else missed) + 1
+        if count >= MISSED_STREAK_SHOWN:
+            streaks.append(f"{_label(line)} {count}번째")
+    return f"\n⏸ 연속 미매수: {', '.join(streaks)}" if streaks else ""
 
 
 def _label(line: RebalanceLine) -> str:
