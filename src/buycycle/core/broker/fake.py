@@ -1,6 +1,6 @@
 from collections.abc import Callable
 from dataclasses import dataclass, field
-from datetime import date
+from datetime import date, timedelta
 
 from buycycle.core.broker.models import (
     Balance,
@@ -27,6 +27,7 @@ class FakeBroker:
     sell_orders: set[str] = field(default_factory=set)
     order_dates: dict[str, date] = field(default_factory=dict)
     today: Callable[[], date] | None = None
+    daily_prices: dict[tuple[str, date], int] = field(default_factory=dict)
 
     def get_price(self, stock_code: str) -> int:
         price = self.prices.get(stock_code, self.default_price)
@@ -96,6 +97,15 @@ class FakeBroker:
             if code == stock_code
             and (no in self.sell_orders) != buy
             and self._placed_on(no, order_date)
+        ]
+
+    def get_daily_closes(self, stock_code: str, start: date, end: date) -> list[tuple[date, int]]:
+        price = self.get_price(stock_code)
+        days = (start + timedelta(days=offset) for offset in range((end - start).days + 1))
+        return [
+            (day, self.daily_prices.get((stock_code, day), price))
+            for day in days
+            if day.weekday() < 5
         ]
 
     def _order(self, stock_code: str, quantity: int, fill_price: int) -> OrderAck:

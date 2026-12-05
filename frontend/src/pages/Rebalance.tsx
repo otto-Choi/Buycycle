@@ -1,11 +1,14 @@
 import { Banner } from '@astryxdesign/core/Banner'
 import { Button } from '@astryxdesign/core/Button'
+import { Card } from '@astryxdesign/core/Card'
 import { HStack } from '@astryxdesign/core/HStack'
-import { Table } from '@astryxdesign/core/Table'
 import { Text } from '@astryxdesign/core/Text'
 import { useState } from 'react'
 import { DEFAULT_MODE_AMOUNT, api, call, requestAmount, newRequestKey, shares, useAction, won, type Info, type OrderView, type Schemas } from '../api'
-import { ErrorBanner, Figures, ModeAmountFields, Note, OrderResults, Page } from '../parts'
+import { WeightChart } from '../charts'
+import { label } from '../chartData'
+import { FormCard, ErrorBanner, Figures, ModeAmountFields, Note, OrderResults, Page } from '../parts'
+import { FitTable } from '../table'
 
 type RebalanceLine = Schemas['RebalanceLine']
 
@@ -66,16 +69,29 @@ export function Rebalance({ info }: { info: Info }) {
   const trades = plan && (plan.plan.sell_amount || plan.plan.buy_amount)
   return (
     <Page title="리밸런싱">
-      <ModeAmountFields info={info} value={input} onChange={setInput} />
-      <HStack gap={2}>
-        <Button label="리밸런싱 목록 보기" isLoading={running === 'plan'} onClick={load} />
-        <Button label="계획 알림 보내기" isLoading={running === 'notify'} onClick={notify} />
-      </HStack>
+      <FormCard>
+        <ModeAmountFields info={info} value={input} onChange={setInput} />
+        <HStack gap={2}>
+          <Button label="리밸런싱 목록 보기" isLoading={running === 'plan'} onClick={load} />
+          <Button label="계획 알림 보내기" isLoading={running === 'notify'} onClick={notify} />
+        </HStack>
+      </FormCard>
       <ErrorBanner message={error} />
       {notified && <Banner status="success" title="계획 알림을 보냈습니다." />}
       {plan && (
         <>
-          <Table data={plan.plan.lines} columns={COLUMNS} idKey="stock_code" density="compact" />
+          <Card>
+            <WeightChart
+              rows={plan.plan.lines.map(l => ({
+                key: l.stock_code,
+                label: label(l),
+                now: l.weight_before,
+                after: l.weight_after,
+                target: l.target_weight,
+              }))}
+            />
+          </Card>
+          <FitTable data={plan.plan.lines} columns={COLUMNS} idKey="stock_code" density="compact" />
           <Figures
             items={[
               ['예상 매도 금액', won(plan.plan.sell_amount)],

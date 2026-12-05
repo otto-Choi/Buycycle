@@ -39,9 +39,13 @@ DAILY_FILLS_PATH = "/uapi/domestic-stock/v1/trading/inquire-daily-ccld"
 BALANCE_PATH = "/uapi/domestic-stock/v1/trading/inquire-balance"
 ORDERABLE_PATH = "/uapi/domestic-stock/v1/trading/inquire-psbl-order"
 CANCEL_PATH = "/uapi/domestic-stock/v1/trading/order-rvsecncl"
+DAILY_PRICE_PATH = "/uapi/domestic-stock/v1/quotations/inquire-daily-itemchartprice"
 TOKEN_PATH = "/oauth2/tokenP"
 
 PRICE_TR_ID = "FHKST01010100"
+DAILY_PRICE_TR_ID = "FHKST03010100"
+# 기간별시세는 한 번에 100건까지 준다. 130일 안의 영업일은 100일을 넘지 않는다.
+DAILY_PRICE_WINDOW = timedelta(days=130)
 PAPER_BUY_TR_ID = "VTTC0012U"
 PAPER_SELL_TR_ID = "VTTC0011U"
 PAPER_DAILY_FILLS_TR_ID = "VTTC0081R"
@@ -261,6 +265,32 @@ class KisPaperClient:
             self._call("POST", CANCEL_PATH, PAPER_CANCEL_TR_ID, json=payload)
         except _KisTransportError as error:
             raise OrderStatusUnknownError(f"취소 응답을 받지 못했습니다: {error}") from error
+
+    def get_daily_closes(self, stock_code: str, start: date, end: date) -> list[tuple[date, int]]:
+        closes: dict[date, int] = {}
+        window_start = start
+        while window_start <= end:
+            window_end = min(window_start + DAILY_PRICE_WINDOW, end)
+            body = self._call(
+                "GET",
+                DAILY_PRICE_PATH,
+                DAILY_PRICE_TR_ID,
+                params={
+                    "FID_COND_MRKT_DIV_CODE": "J",
+                    "FID_INPUT_ISCD": stock_code,
+                    "FID_INPUT_DATE_1": window_start.strftime("%Y%m%d"),
+                    "FID_INPUT_DATE_2": window_end.strftime("%Y%m%d"),
+                    "FID_PERIOD_DIV_CODE": "D",
+                    "FID_ORG_ADJ_PRC": "1",
+                },
+            )
+            for row in body.get("output2") or []:
+                day = str(row.get("stck_bsop_date") or "")
+                close = _to_int(row.get("stck_clpr"))
+                if day and close > 0:
+                    closes[datetime.strptime(day, "%Y%m%d").date()] = close
+            window_start = window_end + timedelta(days=1)
+        return sorted(closes.items())
 
     def _pages(self, path: str, tr_id: str, params: Mapping[str, str]) -> list[JsonObject]:
         pages: list[JsonObject] = []

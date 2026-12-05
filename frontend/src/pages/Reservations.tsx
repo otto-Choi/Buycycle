@@ -2,13 +2,14 @@ import { Banner } from '@astryxdesign/core/Banner'
 import { Button } from '@astryxdesign/core/Button'
 import { HStack } from '@astryxdesign/core/HStack'
 import { DateInput } from '@astryxdesign/core/DateInput'
-import { pixel, Table } from '@astryxdesign/core/Table'
 import { Text } from '@astryxdesign/core/Text'
 import { useToast } from '@astryxdesign/core/Toast'
 import type { ISODateString } from '@astryxdesign/core/Calendar'
 import { useState } from 'react'
 import { DEFAULT_MODE_AMOUNT, api, call, requestAmount, useAction, useOnMount, won, type Info, type Schemas } from '../api'
-import { ErrorBanner, Lines, ModeAmountFields, Note, Page } from '../parts'
+import { FormCard, ErrorBanner, Lines, ModeAmountFields, Note, Page, Status } from '../parts'
+import { FitTable } from '../table'
+import { reservationTone } from '../status'
 
 type Reservation = Schemas['ReservationView']
 
@@ -52,12 +53,13 @@ export function Reservations({ info }: { info: Info }) {
     { key: 'trade_date', header: '거래일' },
     { key: 'mode_label', header: '방식' },
     { key: 'amount', header: '금액', align: 'end' as const, renderCell: (r: Reservation) => (r.amount === null ? '' : won(r.amount)) },
-    { key: 'status_label', header: '상태' },
+    { key: 'status_label', header: '상태', fit: (r: Reservation) => r.status_label, fitAs: 'status' as const, renderCell: (r: Reservation) => <Status tone={reservationTone(r.status)} label={r.status_label} /> },
     { key: 'message', header: '메모', renderCell: (r: Reservation) => r.message ?? '' },
     {
       key: 'actions',
       header: '',
-      width: pixel(140),
+      fit: (r: Reservation) => (r.can_cancel ? `예약 ${r.id}번 취소` : ''),
+      fitAs: 'button' as const,
       renderCell: (r: Reservation) =>
         r.can_cancel && (
           <Button
@@ -74,11 +76,13 @@ export function Reservations({ info }: { info: Info }) {
   return (
     <Page title="예약 거래">
       <Note>{info.reservation_text} OS 스케줄러가 buycycle run-reservations를 실행해야 합니다.</Note>
-      <ModeAmountFields info={info} value={input} onChange={setInput} />
-      <DateInput label="거래일" placeholder="비우면 다음 영업일" format="system_date" value={tradeDate} onChange={setTradeDate} hasClear />
-      <HStack>
-        <Button label="예약" variant="primary" isLoading={running === 'reserve'} onClick={reserve} />
-      </HStack>
+      <FormCard>
+        <ModeAmountFields info={info} value={input} onChange={setInput} />
+        <DateInput label="거래일" placeholder="비우면 다음 영업일" format="system_date" value={tradeDate} onChange={setTradeDate} hasClear />
+        <HStack>
+          <Button label="예약" variant="primary" isLoading={running === 'reserve'} onClick={reserve} />
+        </HStack>
+      </FormCard>
       <ErrorBanner message={error} />
       {reserved && (
         <Banner status="success" title={reserved.description}>
@@ -87,7 +91,7 @@ export function Reservations({ info }: { info: Info }) {
       )}
       {reservations &&
         (reservations.length ? (
-          <Table data={reservations} columns={columns} idKey="id" />
+          <FitTable data={reservations} columns={columns} idKey="id" />
         ) : (
           <Text>예약이 없습니다.</Text>
         ))}

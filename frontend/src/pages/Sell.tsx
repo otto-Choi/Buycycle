@@ -2,12 +2,12 @@ import { Button } from '@astryxdesign/core/Button'
 import { HStack } from '@astryxdesign/core/HStack'
 import { NumberInput } from '@astryxdesign/core/NumberInput'
 import { SegmentedControl, SegmentedControlItem } from '@astryxdesign/core/SegmentedControl'
-import { Table } from '@astryxdesign/core/Table'
 import { Text } from '@astryxdesign/core/Text'
 import { TextInput } from '@astryxdesign/core/TextInput'
 import { useState } from 'react'
 import { api, call, newRequestKey, shares, useAction, won, type OrderView, type Schemas } from '../api'
-import { ErrorBanner, Figures, Note, OrderResults, Page } from '../parts'
+import { FormCard, ErrorBanner, Figures, Note, OrderResults, Page } from '../parts'
+import { FitTable } from '../table'
 
 type SellLine = Schemas['SellLine']
 
@@ -66,7 +66,7 @@ function SellOne() {
 
   return (
     <>
-      <HStack gap={3} vAlign="end" wrap="wrap">
+      <FormCard isRow>
         <TextInput label="매도 종목코드" value={stockCode} onChange={setStockCode} />
         <SegmentedControl label="입력 방식" value={byQuantity ? 'quantity' : 'amount'} onChange={v => setByQuantity(v === 'quantity')}>
           <SegmentedControlItem value="quantity" label="수량" />
@@ -74,7 +74,7 @@ function SellOne() {
         </SegmentedControl>
         <NumberInput label={byQuantity ? '수량(주)' : '금액(원)'} value={value} min={0} onChange={setValue} />
         <Button label="매도 미리보기" isLoading={running === 'quote'} onClick={preview} />
-      </HStack>
+      </FormCard>
       <ErrorBanner message={error} />
       {quote && (
         <>
@@ -131,7 +131,7 @@ function SellAll() {
       {plan &&
         (plan.plan.lines.length ? (
           <>
-            <Table data={plan.plan.lines} columns={COLUMNS} idKey="stock_code" />
+            <FitTable data={plan.plan.lines} columns={COLUMNS} idKey="stock_code" />
             <Note>확인하면 잔고를 다시 조회해 목록이 그대로일 때만 시장가로 매도합니다.</Note>
             <HStack>
               <Button label="목록대로 전량 매도" variant="primary" isLoading={running === 'order'} onClick={order} />

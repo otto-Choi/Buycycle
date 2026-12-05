@@ -17,6 +17,7 @@ from buycycle.services import (
     REBALANCE_MODE_LABELS,
     AccountSummary,
     OrderView,
+    Performance,
     Quote,
     RebalanceMode,
     RebalancePlan,
@@ -27,6 +28,7 @@ from buycycle.services import (
     Services,
     SetupError,
     TradeError,
+    WeightLine,
     create_services,
     describe_error,
     describe_reservation,
@@ -97,6 +99,14 @@ class ReserveRequest(RebalanceRequest):
     trade_date: date | None = None
 
 
+class Overview(BaseModel):
+    account: AccountSummary
+    weights: list[WeightLine]
+    targets_error: str | None
+    carry_balance: int
+    monthly_amount: int
+
+
 class Reserved(BaseModel):
     reservation: ReservationView
     description: str
@@ -151,6 +161,25 @@ def create_app() -> FastAPI:
     @app.get("/api/account")
     def account(services: Svc) -> AccountSummary:
         return services.account.summary()
+
+    @app.get("/api/overview")
+    def overview(services: Svc) -> Overview:
+        summary = services.account.summary()
+        try:
+            weights, targets_error = list(services.rebalance.weights(summary.holdings)), None
+        except TradeError as error:
+            weights, targets_error = [], str(error)
+        return Overview(
+            account=summary,
+            weights=weights,
+            targets_error=targets_error,
+            carry_balance=services.reservations.carry_balance(),
+            monthly_amount=services.reservations.monthly_amount,
+        )
+
+    @app.get("/api/performance")
+    def performance(services: Svc) -> Performance:
+        return services.performance.history()
 
     @app.post("/api/buy/quote")
     def buy_quote(body: BuyQuoteRequest, services: Svc) -> Quote:

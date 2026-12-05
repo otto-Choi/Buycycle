@@ -9,7 +9,7 @@
 - `balance-error`: 조회가 실패하면 빨간 오류가 뜨고 이전 결과가 사라진다.
 
 ## How to get to it (user POV)
-- 화면 첫 메뉴 `잔고`(`#account`)의 `잔고 조회` 버튼.
+- 화면 메뉴 `잔고`(`#account`)의 `잔고 조회` 버튼.
 - 터미널에서 `uv run buycycle balance`.
 
 ## Driving it with verify.py and the built-in browser
@@ -17,7 +17,7 @@
 - `verify.py doctor`가 모두 `OK`.
 - 이 기능은 시간 제한이 없다.
 
-- **화면 열기.** `navigate http://127.0.0.1:<포트>`를 연다. `find "잔고 조회"`가 버튼 하나를 찾는다.
+- **화면 열기.** `navigate http://127.0.0.1:<포트>/#account`를 연다. `find "잔고 조회"`가 버튼 하나를 찾는다.
 - **조회.** `잔고 조회`를 누르고 `find "주문가능금액"`이 나올 때까지 기다린다. `예수금(D+2)`, `주문가능금액`, `총평가금액` 세 값이 원 단위로 보인다.
   - fake면 세 값 모두 `10,000,000원`이고 `보유 종목이 없습니다.`가 보인다.
   - kis면 보유 표에 `종목`, `보유 수량`, `매도가능수량` 열이 있다.

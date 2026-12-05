@@ -47,7 +47,7 @@ Buycycle/
 
 1. `config/.env.example`을 참고해 `config/.env.paper`에 모의투자 키(`KIS_PAPER_APP_KEY`, `KIS_PAPER_APP_SECRET`, `KIS_PAPER_ACCOUNT_NO`)를 적는다. 키 없이 화면만 보려면 `config/.env`에 `BROKER=fake`를 적는다.
    - 알림은 텔레그램으로 간다. `config/.env`에 `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID`를 적는다. 텔레그램 없이 쓰려면 `NOTIFIER=file`을 적는다(알림이 `data/logs/notifications.log`에 쌓인다).
-2. `npm --prefix frontend ci`로 화면 의존성을 설치하고 `uv run poe ui`로 화면을 연다(http://127.0.0.1:8501, 이 PC에서만 열린다). 왼쪽 메뉴에 잔고, 매수, 매도, 리밸런싱, 예약 거래, 주문과 체결이 있다. DB(`data/buycycle.db`)는 처음 실행할 때 만들어진다.
+2. `npm --prefix frontend ci`로 화면 의존성을 설치하고 `uv run poe ui`로 화면을 연다(http://127.0.0.1:8501, 이 PC에서만 열린다). 처음 화면 `현황`에 금액 요약, 지금·목표 비중 차트, 자산 구성, 정기 매수와 예약, 최근 주문, 같은 돈을 연 n% 예금에 넣었을 때와의 비교 그래프가 보인다. 왼쪽 메뉴에 현황, 잔고, 매수, 매도, 리밸런싱, 예약 거래, 주문과 체결이 있다. DB(`data/buycycle.db`)는 처음 실행할 때 만들어진다.
 3. 종목코드와 금액으로 시세를 조회하고, 매수 주문을 낸 뒤 "체결 확인"으로 체결을 저장한다. 주문은 영업일 9시 30분∼15시에만 낼 수 있다. 휴장일은 KRX 달력으로 판단하고, 달력에 없는 휴장일은 `config/market-holidays.txt`에 한 줄에 하나씩(`2026-12-31`) 적는다(`market-holidays.example.txt` 참고).
    - 모든 주문은 직전 알림과 결과 알림을 보낸다. 직전 알림을 못 보내면 주문하지 않는다. 예상 주문 금액이 1회 상한(`MAX_SINGLE_RUN_AMOUNT`, 기본 5000000)을 넘으면 막지 않고 직전·계획 알림 맨 위에 경고를 붙인다. 미체결 주문은 "미체결 취소" 뒤 "재주문"으로 취소된 수량을 한 번 다시 낼 수 있다.
 4. 리밸런싱은 목표 비중(`config/targets.csv`)에 맞추는 수량을 매수만, 매도만, 매수+매도 중 하나로 계산한다. 매수+매도는 매도가 모두 체결된 뒤 판 돈으로 매수한다.

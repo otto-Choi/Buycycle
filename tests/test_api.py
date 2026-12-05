@@ -60,6 +60,19 @@ def test_balance_shows_cash_and_sellable_quantities(client: TestClient) -> None:
     ]
 
 
+def test_overview_shows_weights_against_targets(client: TestClient) -> None:
+    overview = ok(client, "GET", "/api/overview")
+
+    weights = overview["weights"]
+    assert isinstance(weights, list)
+    assert [(w["stock_code"], w["weight"], w["target_weight"]) for w in weights] == [
+        ("069500", 5882, 6000),
+        ("360750", 2941, 4000),
+        ("999999", 1176, 0),
+    ]
+    assert (overview["targets_error"], overview["carry_balance"]) == (None, 0)
+
+
 def test_buy_order_and_fill_check_flow(client: TestClient) -> None:
     assert ok(client, "GET", "/api/info")["mode_label"] == "모의투자"
     quote = ok(client, "POST", "/api/buy/quote", {"stock_code": "069500", "amount": 100_000})
@@ -77,6 +90,12 @@ def test_buy_order_and_fill_check_flow(client: TestClient) -> None:
     filled = ok(client, "POST", f"/api/orders/{order['id']}/fill")
     assert (filled["status_label"], filled["filled_amount"]) == ("체결 완료", 100_000)
     assert client.get("/api/orders").json() == [filled]
+
+    history = client.get("/api/performance").json()
+    today = str(filled["created_at"])[:10]
+    assert history["flows"] == [{"day": today, "amount": 100_000}]
+    assert history["points"][-1] == {"day": today, "value": 100_000, "invested": 100_000}
+    assert "360750(기록 0주, 잔고 5주)" in history["mismatch"]
 
 
 def test_sell_by_amount_rounds_down_to_whole_shares(client: TestClient, broker: FakeBroker) -> None:

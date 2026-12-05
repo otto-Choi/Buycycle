@@ -174,3 +174,15 @@ def test_both_stops_before_buying_when_fill_check_fails(sessions: sessionmaker[S
 
     assert orders_of(fake) == [("360750", 30)]
     assert "체결 조회 실패" in result.note and "매수하지 않았습니다" in result.note
+
+
+def test_weights_cover_holdings_and_targets(sessions: sessionmaker[Session]) -> None:
+    fake = FakeBroker(holdings={"069500": 30, "999999": 10})
+
+    weights = make_service(sessions, fake).weights(fake.get_balance().holdings)
+
+    assert [(w.stock_code, w.value, w.weight, w.target_weight) for w in weights] == [
+        ("069500", 300_000, 7500, 6000),
+        ("360750", 0, 0, 4000),
+        ("999999", 100_000, 2500, 0),
+    ]
