@@ -262,11 +262,16 @@ class ReservationService:
             log.warning("텔레그램 명령 확인 실패: %s", error)
             return []
         replies = []
-        for text in texts:
-            match = CANCEL_COMMAND.fullmatch(text.strip())
+        for text in (text.strip() for text in texts):
+            match = CANCEL_COMMAND.fullmatch(text)
             if match is None:
-                continue
-            if match.group(1) is None:
+                if not text.startswith("/"):
+                    continue
+                reply = (
+                    f"텔레그램 {text.split()[0]}: 모르는 명령입니다. "
+                    "쓸 수 있는 명령은 /cancel 예약번호 (예약 거래 멈춤)"
+                )
+            elif match.group(1) is None:
                 reply = "텔레그램 /cancel: 멈출 예약 번호를 붙여 보내 주세요 (예: /cancel 1)"
             else:
                 try:
