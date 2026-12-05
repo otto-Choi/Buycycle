@@ -16,7 +16,8 @@ REPO = Path(__file__).resolve().parents[4]
 ROOT = REPO / ".cache" / "verify-buycycle"
 RUNS = ROOT / "runs"
 EVIDENCE = ROOT / "evidence"
-APP = REPO / "src" / "buycycle" / "ui" / "app.py"
+APP_FACTORY = "buycycle.api.app:create_app"
+NPM = shutil.which("npm") or "npm"
 DEFAULT_PORT = 8599
 READY_TIMEOUT_SECONDS = 90
 CLI_ENTRY = "import sys; from buycycle.jobs.cli import main; sys.exit(main(sys.argv[1:]))"
@@ -76,13 +77,19 @@ def do_launch(broker: str, port: int, targets: Path | None) -> int:
         "started": datetime.now().isoformat(timespec="seconds"),
     }
     log = (run_dir / "server.log").open("wb")
+    built = subprocess.run(
+        [NPM, "--prefix", "frontend", "run", "build"],
+        cwd=REPO,
+        stdout=log,
+        stderr=subprocess.STDOUT,
+    )
+    if built.returncode != 0:
+        raise VerifyError(f"화면 빌드 실패. {run_dir / 'server.log'}를 보세요")
     process = subprocess.Popen(
         [
-            sys.executable, "-m", "streamlit", "run", str(APP),
-            "--server.headless", "true",
-            "--server.address", "127.0.0.1",
-            "--server.port", str(port),
-            "--browser.gatherUsageStats", "false",
+            sys.executable, "-m", "uvicorn", "--factory", APP_FACTORY,
+            "--host", "127.0.0.1",
+            "--port", str(port),
         ],
         cwd=REPO,
         env=run_env(meta),
@@ -234,8 +241,8 @@ def save_evidence(meta: dict[str, object], name: str, text: str) -> Path:
 
 def health(port: int) -> bool:
     try:
-        with urllib.request.urlopen(f"http://127.0.0.1:{port}/_stcore/health", timeout=2) as r:
-            return bool(r.read().strip() == b"ok")
+        with urllib.request.urlopen(f"http://127.0.0.1:{port}/api/info", timeout=2) as r:
+            return bool(r.status == 200)
     except (urllib.error.URLError, OSError):
         return False
 
@@ -265,7 +272,9 @@ def pid_alive(pid: int) -> bool:
 def listener_pid(port: int) -> int | None:
     if not WINDOWS:
         return None
-    result = subprocess.run(["netstat", "-ano", "-p", "TCP"], capture_output=True, text=True)
+    result = subprocess.run(
+        ["netstat", "-ano", "-p", "TCP"], capture_output=True, text=True, errors="replace"
+    )
     for line in result.stdout.splitlines():
         parts = line.split()
         if len(parts) == 5 and parts[3] == "LISTENING" and parts[1].endswith(f":{port}"):

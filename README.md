@@ -2,7 +2,7 @@
 
 한국투자증권(KIS) Open API로 ISA 계좌의 ETF를 매달 초 목표 비중에 맞춰 자동 매수하는 시스템.
 
-- 스택: Python, SQLite + SQLAlchemy, Streamlit, OS 스케줄러 (uv, pytest, ruff, pydantic-settings)
+- 스택: Python, SQLite + SQLAlchemy, FastAPI, React(Vite + TypeScript, Astryx), OS 스케줄러 (uv, pytest, ruff, pydantic-settings, npm)
 - 정기 매수는 월 150만원(1주 미만 잔액은 다음 달 이월), 여윳돈은 금액을 적어 임의 매수
 - 매수는 목표 비중에 부족한 종목부터 채우는 방식(매도 없음)
 - 매수 계획, 매수 직전, 체결을 텔레그램으로 알림
@@ -15,7 +15,8 @@
 Buycycle/
 ├── README.md, CLAUDE.md       소개, 에이전트 지침
 ├── pyproject.toml, uv.lock    uv 프로젝트 설정과 잠금 (패키지 buycycle, Python 3.13)
-├── src/buycycle/              코드 (core, services, jobs, ui)
+├── src/buycycle/              코드 (core, services, jobs, api)
+├── frontend/                  화면 (React, Vite, Astryx). 타입은 API 명세 openapi.json에서 만든다
 ├── tests/                     테스트
 ├── config/                    환경 변수(.env, .env.paper, .env.live)와 입력 파일(targets.csv, market-holidays.txt)
 ├── data/                      DB, 백업, 로그(logs/)
@@ -27,15 +28,18 @@ Buycycle/
 
 ## 개발 명령
 
-저장소 최상단에서 실행한다. [uv](https://docs.astral.sh/uv/)만 설치되어 있으면 된다.
+저장소 최상단에서 실행한다. [uv](https://docs.astral.sh/uv/)와 Node.js(npm, 버전은 `frontend/.nvmrc`)가 필요하다.
 
 | 명령 | 내용 |
 |---|---|
 | `uv sync` | 가상환경과 의존성 설치 |
-| `uv run poe check` | 린트, 포맷 확인, 타입 검사, 테스트를 한 번에 실행 |
+| `npm --prefix frontend ci` | 화면 의존성 설치 |
+| `uv run poe check` | 린트, 포맷 확인, 타입 검사, import 방향, 테스트, 화면 검사를 한 번에 실행 |
 | `uv run poe format` | 코드 포맷 적용 |
 | `uv run poe fix` | 자동 수정 가능한 린트 오류 수정 |
-| `uv run poe ui` | Streamlit 화면 실행 |
+| `uv run poe ui` | 화면을 빌드하고 http://127.0.0.1:8501 에서 실행 |
+| `uv run poe api-schema` | API를 바꾼 뒤 화면용 명세(`frontend/openapi.json`)를 다시 씀 |
+| `npm --prefix frontend run dev` | 화면 개발 서버(바뀐 화면 코드를 바로 반영, API는 `uv run poe ui`의 8501로 넘김) |
 
 ## 처음 실행
 
@@ -43,7 +47,7 @@ Buycycle/
 
 1. `config/.env.example`을 참고해 `config/.env.paper`에 모의투자 키(`KIS_PAPER_APP_KEY`, `KIS_PAPER_APP_SECRET`, `KIS_PAPER_ACCOUNT_NO`)를 적는다. 키 없이 화면만 보려면 `config/.env`에 `BROKER=fake`를 적는다.
    - 알림은 텔레그램으로 간다. `config/.env`에 `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID`를 적는다. 텔레그램 없이 쓰려면 `NOTIFIER=file`을 적는다(알림이 `data/logs/notifications.log`에 쌓인다).
-2. `uv run poe ui`로 화면을 연다. DB(`data/buycycle.db`)는 처음 실행할 때 만들어진다.
+2. `npm --prefix frontend ci`로 화면 의존성을 설치하고 `uv run poe ui`로 화면을 연다(http://127.0.0.1:8501, 이 PC에서만 열린다). 왼쪽 메뉴에 잔고, 매수, 매도, 리밸런싱, 예약 거래, 주문과 체결이 있다. DB(`data/buycycle.db`)는 처음 실행할 때 만들어진다.
 3. 종목코드와 금액으로 시세를 조회하고, 매수 주문을 낸 뒤 "체결 확인"으로 체결을 저장한다. 주문은 영업일 9시 30분∼15시에만 낼 수 있다. 휴장일은 KRX 달력으로 판단하고, 달력에 없는 휴장일은 `config/market-holidays.txt`에 한 줄에 하나씩(`2026-12-31`) 적는다(`market-holidays.example.txt` 참고).
    - 모든 주문은 직전 알림과 결과 알림을 보낸다. 직전 알림을 못 보내면 주문하지 않는다. 예상 주문 금액이 1회 상한(`MAX_SINGLE_RUN_AMOUNT`, 기본 5000000)을 넘으면 막지 않고 직전·계획 알림 맨 위에 경고를 붙인다. 미체결 주문은 "미체결 취소" 뒤 "재주문"으로 취소된 수량을 한 번 다시 낼 수 있다.
 4. 리밸런싱은 목표 비중(`config/targets.csv`)에 맞추는 수량을 매수만, 매도만, 매수+매도 중 하나로 계산한다. 매수+매도는 매도가 모두 체결된 뒤 판 돈으로 매수한다.

@@ -5,12 +5,13 @@ description = "KIS Open API로 ISA 계좌 ETF를 목표 비중에 맞춰 월초 
 requires-python = ">=3.13,<3.14"
 dependencies = [
     "alembic>=1.14",
+    "fastapi>=0.165.1",
     "holidays>=0.60",
     "pydantic-settings>=2.6",
     "requests>=2.32",
     "sqlalchemy>=2.0",
-    "streamlit>=1.40",
     "tzdata>=2026.6",
+    "uvicorn>=0.55.0",
 ]
 
 [project.scripts]
@@ -22,6 +23,7 @@ build-backend = "hatchling.build"
 
 [dependency-groups]
 dev = [
+    "httpx2>=2.18.0",
     "import-linter>=2.17",
     "mypy>=1.13",
     "poethepoet>=0.31",
@@ -39,11 +41,13 @@ imports = "lint-imports --cache-dir .cache/import-linter"
 test = "pytest"
 format = "ruff format"
 fix = "ruff check --fix"
-ui = "streamlit run src/buycycle/ui/app.py"
+api-schema = { script = "buycycle.api.app:write_schema", help = "API 명세를 frontend/openapi.json에 쓴다" }
+frontend = { shell = "npm --prefix frontend run check", help = "화면 타입 생성, 타입 검사, 린트, Astryx 규칙" }
+ui = { shell = "npm --prefix frontend run build && uvicorn --factory buycycle.api.app:create_app --host 127.0.0.1 --port 8501", help = "화면을 빌드하고 http://127.0.0.1:8501 에서 실행" }
 
 [tool.poe.tasks.check]
-help = "린트, 포맷 확인, 타입 검사, import 방향 검사, 테스트를 순서대로 실행"
-sequence = ["lint", "format-check", "typecheck", "imports", "test"]
+help = "린트, 포맷 확인, 타입 검사, import 방향 검사, 테스트, 화면 검사를 순서대로 실행"
+sequence = ["lint", "format-check", "typecheck", "imports", "test", "frontend"]
 ignore_fail = "return_non_zero"
 
 [tool.ruff]
@@ -76,14 +80,14 @@ cache_dir = ".cache/pytest"
 root_package = "buycycle"
 
 [[tool.importlinter.contracts]]
-name = "layers: ui | jobs -> services -> core"
+name = "layers: api | jobs -> services -> core"
 type = "layers"
-layers = ["buycycle.ui | buycycle.jobs", "buycycle.services", "buycycle.core"]
+layers = ["buycycle.api | buycycle.jobs", "buycycle.services", "buycycle.core"]
 
 [[tool.importlinter.contracts]]
-name = "ui and jobs reach core only through services"
+name = "api and jobs reach core only through services"
 type = "forbidden"
-source_modules = ["buycycle.ui", "buycycle.jobs"]
+source_modules = ["buycycle.api", "buycycle.jobs"]
 forbidden_modules = ["buycycle.core"]
 allow_indirect_imports = true
 

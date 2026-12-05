@@ -1,10 +1,8 @@
 import argparse
-import logging
 import sys
 import uuid
 from collections.abc import Sequence
 from datetime import date
-from pathlib import Path
 
 from pydantic import ValidationError
 
@@ -22,10 +20,10 @@ from buycycle.services import (
     describe_error,
     describe_order,
     describe_reservation,
+    log,
     plan_text,
+    start_log,
 )
-
-log = logging.getLogger("buycycle")
 
 MODE_HELP = (
     "buy: 매수만(--amount 필수), sell: 매도만(--amount 없으면 넘친 몫만), "
@@ -116,16 +114,6 @@ def main(argv: Sequence[str] | None = None) -> int:
     if args.command == "run-reservations" and services is not None:
         services.alerts.after(f"예약 실행(run-reservations)이 멈췄습니다: {reason}")
     return 1
-
-
-def start_log(path: Path) -> None:
-    path.parent.mkdir(parents=True, exist_ok=True)
-    handler = logging.FileHandler(path, encoding="utf-8")
-    handler.setFormatter(logging.Formatter("%(asctime)s %(levelname)s %(name)s %(message)s"))
-    for old in log.handlers:
-        old.close()
-    log.handlers = [handler]
-    log.setLevel(logging.INFO)
 
 
 def run(services: Services, args: argparse.Namespace) -> int:

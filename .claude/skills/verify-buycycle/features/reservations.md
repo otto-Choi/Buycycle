@@ -3,9 +3,9 @@
 계획 알림은 리밸런싱 계획(종목별 매수·매도 수량, 지금·주문 뒤·목표 비중)을 주문 없이 알림으로 보낸다. 예약 거래는 리밸런싱 방식·금액·거래일을 저장해 두면 `buycycle run-reservations`가 전날 18시 뒤 실행에서 계획 알림을, 거래일 9시 뒤 실행에서 직전 알림을 보내고 10분(최소 9시 30분까지) 기다렸다가 다시 계산해 주문하고 결과를 알린다 (D-068).
 
 ## Sub-features
-- `plan-alert-screen`: `리밸런싱` 구역의 `계획 알림 보내기` 버튼. `계획 알림을 보냈습니다.`가 뜬다.
+- `plan-alert-screen`: `리밸런싱` 메뉴의 `계획 알림 보내기` 버튼. `계획 알림을 보냈습니다.`가 뜬다.
 - `plan-alert-cli`: `buycycle plan --amount N`이 매수만 계획을 출력하고 알림을 보낸다.
-- `reserve`: `예약 거래` 구역 폼의 `예약` 버튼, `buycycle reserve --mode M [--amount N] [--date YYYY-MM-DD]`. 거래일 기본값은 다음 영업일이고, 오늘 이전이나 휴장일은 거부한다.
+- `reserve`: `예약 거래` 메뉴의 `예약` 버튼(거래일 칸을 비우면 다음 영업일), `buycycle reserve --mode M [--amount N] [--date YYYY-MM-DD]`. 거래일 기본값은 다음 영업일이고, 오늘 이전이나 휴장일은 거부한다.
 - `reservations-list`: `예약 거래` 표, `buycycle reservations`.
 - `reservation-cancel`: 대기 중 예약마다 `예약 N번 취소` 버튼, `buycycle cancel-reservation N`. 끝난 예약은 `상태라 취소할 수 없습니다`.
 - `run-reservations`: 18시 뒤면 다음 영업일 예약의 계획 알림, 영업일 9시∼14시 50분이면 오늘까지의 예약을 주문. 할 일이 없으면 `할 일이 없습니다.`.
@@ -14,7 +14,7 @@
 - `failure`: 주문 전 실패는 메모에 원인을 남긴다. 현금 부족이면 `이체 확인: `으로 시작하고, 정기 예약은 `주문 전 실패, <날짜>에 다시 합니다`로 같은 달 다음 영업일에 다시 한다. `run-reservations` 자체가 실패하면 stderr `오류: …`, `buycycle.log`, `예약 실행(run-reservations)이 멈췄습니다` 알림이 남는다.
 
 ## How to get to it (user POV)
-- 화면 `리밸런싱` 구역의 `계획 알림 보내기`, `예약 거래` 구역.
+- 화면 왼쪽 메뉴 `리밸런싱`(`#rebalance`)의 `계획 알림 보내기`, `예약 거래`(`#reservations`).
 - 터미널에서 `uv run buycycle plan --amount 1500000`, `uv run buycycle reserve --mode buy --amount 1500000`, `uv run buycycle reservations`, `uv run buycycle cancel-reservation 1`, `uv run buycycle run-reservations`.
 - 실제 운영에서는 OS 스케줄러가 `run-reservations`를 20시와 영업일 9시 20분에 실행한다.
 

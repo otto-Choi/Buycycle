@@ -13,7 +13,7 @@
 - `fill-alert`: 체결 상태가 바뀌면 `체결 상태 변경` 알림이 간다.
 
 ## How to get to it (user POV)
-- 화면 맨 아래 `주문과 체결` 구역.
+- 화면 왼쪽 메뉴 `주문과 체결`(`#orders`). 열 때 목록을 읽고, `새로 고침`으로 다시 읽는다.
 - 터미널에서 `uv run buycycle orders`, `uv run buycycle fill 1`, `uv run buycycle cancel 1`, `uv run buycycle reorder 1`.
 
 ## Driving it with verify.py and the built-in browser
@@ -21,8 +21,8 @@
 - `verify.py doctor`가 모두 `OK`.
 - 이 실행 DB에 미체결 주문이 하나 이상 있다. 없으면 [매수](./buy.md)의 화면 주문을 먼저 한다(주문 시간 안).
 
-- **목록.** 화면을 새로 고치고 `find "주문과 체결"`을 기다린다. 표 행은 `get_page_text`에 나오지 않는다. `find "접수(미체결)"`이 상태 `gridcell`을 찾고, 맨 위 행이 마지막 주문인지는 스크린샷으로 본다.
-- **화면 체결 확인.** `find "주문 1번 체결 확인"`을 누른다. 버튼이 사라지고, `verify.py db`에서 그 주문이 `filled`, 체결 수량이 주문 수량과 같다.
+- **목록.** `#orders`를 열고 `find "번호"`로 표 머리를 기다린다. 표 행은 `get_page_text`에도 나온다. 맨 위 행이 마지막 주문이다.
+- **화면 체결 확인.** `find "주문 1번 체결 확인"`을 누른다. `주문 1번: 체결 완료` 알림이 잠깐 뜨고 버튼이 사라지며, `verify.py db`에서 그 주문이 `filled`, 체결 수량이 주문 수량과 같다.
 - **명령 체결 확인.** 다른 미체결 주문(fake면 `cli`로 낸 주문)에 `verify.py cli -- fill <번호>`를 실행한다. exit 0이고 `체결 완료 (<코드> N주`가 나온다.
 - **없는 주문.** `verify.py cli -- fill 999`는 exit 1이고 stderr에 `찾을 수 없습니다`가 있다.
 - **취소와 재주문.** kis에서 장중에 거래가 적은 종목을 사서 미체결이 남을 때만 된다. `주문 N번 미체결 취소`를 누르고 `verify.py db`에서 `cancelled`를 본다. 이어 `주문 N번 재주문`을 누르면 새 행의 요청 키가 `reorder-N`이고 수량이 취소된 수량이다. 명령 경로는 `verify.py cli -- cancel N`, `verify.py cli -- reorder N`.

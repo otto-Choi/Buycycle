@@ -3,6 +3,7 @@ from buycycle.core.rebalance.quantity import RebalanceMode
 from buycycle.services.account import AccountService, AccountSummary
 from buycycle.services.buy import BuyService, Quote
 from buycycle.services.factory import Services, SetupError, create_services
+from buycycle.services.logs import log, start_log
 from buycycle.services.orders import (
     OrderService,
     OrderView,
@@ -62,5 +63,7 @@ __all__ = [
     "describe_error",
     "describe_order",
     "describe_reservation",
+    "log",
     "plan_text",
+    "start_log",
 ]

@@ -1,0 +1,71 @@
+import createClient from 'openapi-fetch'
+import { useEffect, useRef, useState } from 'react'
+import type { components, paths } from './schema'
+
+export type Schemas = components['schemas']
+export type Info = Schemas['Info']
+export type OrderView = Schemas['OrderView']
+export type RebalanceMode = Schemas['RebalanceMode']
+
+export const api = createClient<paths>()
+
+type Reply = { data?: unknown; error?: unknown; response: Response }
+
+export async function call<R extends Reply>(request: Promise<R>): Promise<NonNullable<R['data']>> {
+  let reply: R
+  try {
+    reply = await request
+  } catch {
+    throw new Error('서버에 연결하지 못했습니다. uv run poe ui로 서버가 켜져 있는지 확인해 주세요')
+  }
+  if (reply.data !== undefined) return reply.data as NonNullable<R['data']>
+  throw new Error(messageOf(reply.error, reply.response.status))
+}
+
+function messageOf(error: unknown, status: number): string {
+  if (typeof error === 'object' && error !== null && 'detail' in error) {
+    if (typeof error.detail === 'string') return error.detail
+  }
+  return status === 422 ? '입력 값이 잘못되었습니다' : `요청 실패 (${status})`
+}
+
+export function useAction() {
+  const [error, setError] = useState<string | null>(null)
+  const [running, setRunning] = useState<string | null>(null)
+
+  async function run<T>(name: string, task: () => Promise<T>): Promise<T | undefined> {
+    setRunning(name)
+    setError(null)
+    try {
+      return await task()
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : String(caught))
+      return undefined
+    } finally {
+      setRunning(null)
+    }
+  }
+
+  return { error, running, run }
+}
+
+export const newRequestKey = () => crypto.randomUUID()
+
+export const won = (value: number) => `${value.toLocaleString('ko-KR')}원`
+
+export const shares = (value: number) => `${value.toLocaleString('ko-KR')}주`
+
+export function useOnMount(task: () => unknown) {
+  const first = useRef(task)
+  useEffect(() => {
+    void first.current()
+  }, [])
+}
+
+export type ModeAmount = { mode: RebalanceMode; amount: number }
+
+export const DEFAULT_MODE_AMOUNT: ModeAmount = { mode: 'buy', amount: 0 }
+
+export function requestAmount({ mode, amount }: ModeAmount): number | null {
+  return mode === 'sell' && amount === 0 ? null : amount
+}
