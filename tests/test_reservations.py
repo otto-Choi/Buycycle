@@ -16,7 +16,12 @@ from buycycle.core.db.repository import CarryRepository, OrderRepository, Reserv
 from buycycle.core.rebalance.quantity import RebalanceMode
 from buycycle.services.orders import OrderService, TradeError
 from buycycle.services.rebalance import RebalanceService
-from buycycle.services.reservations import ReservationService, Resolution
+from buycycle.services.reservations import (
+    ORDER_STEP_TEXT,
+    PLAN_ALERT_TEXT,
+    ReservationService,
+    Resolution,
+)
 from buycycle.services.trading_hours import KST
 from notifiers import ListNotifier, list_alerts
 
@@ -191,10 +196,41 @@ def test_telegram_cancel_sent_before_the_morning_run_stops_it(
     assert service.run() == [
         "텔레그램 /cancel: 예약 1번: 2026-12-07 매수만 1,000,000원, 취소됨",
         "텔레그램 /cancel: 예약 1번은 취소됨 상태라 취소할 수 없습니다",
-        "텔레그램 /cancle: 모르는 명령입니다. 쓸 수 있는 명령은 /cancel 예약번호 (예약 거래 멈춤)",
+        "텔레그램 /cancle: 모르는 명령입니다. 쓸 수 있는 명령은 /cancel 예약번호 (예약 거래 멈춤), "
+        "/buy 금액 (다음 영업일 매수만 예약)",
     ]
     assert broker.orders == {}
     assert clock.slept == []
+
+
+def test_telegram_buy_reserves_a_buy_only_for_the_next_trading_day(
+    sessions: sessionmaker[Session],
+) -> None:
+    broker = FakeBroker(holdings={"069500": 80})
+    clock = Clock(datetime(2026, 12, 4, 17, 0, tzinfo=KST))
+    inbox = ListInbox()
+    service, notifier = make(sessions, broker, clock, inbox=inbox)
+    inbox.messages = ["/buy 1,000,000", "/buy@buycycle_bot 500000", "/buy", "/buy 0", "/buy 십만"]
+
+    log = service.run()
+
+    steps = f"{PLAN_ALERT_TEXT}, {ORDER_STEP_TEXT}합니다"
+    usage = "텔레그램 /buy: 매수 금액(원)을 붙여 보내 주세요 (예: /buy 1000000)"
+    assert log == [
+        f"텔레그램 /buy: 예약 1번: 2026-12-07 매수만 1,000,000원, 예약됨. {steps}. "
+        "멈추려면 /cancel 1",
+        f"텔레그램 /buy: 예약 2번: 2026-12-07 매수만 500,000원, 예약됨. {steps}. "
+        "멈추려면 /cancel 2",
+        usage,
+        usage,
+        usage,
+    ]
+    assert [sent.splitlines()[-1] for sent in notifier.sent] == log
+    assert [(r.mode, r.amount, r.status_label) for r in service.list_reservations()] == [
+        (RebalanceMode.BUY, 500_000, "예약됨"),
+        (RebalanceMode.BUY, 1_000_000, "예약됨"),
+    ]
+    assert broker.orders == {}
 
 
 def test_missed_reservation_catches_up_on_the_next_trading_day(
@@ -467,6 +503,39 @@ def test_monthly_plan_alert_lists_stocks_missed_in_a_row(sessions: sessionmaker[
     plan = notifier.sent[-1]
     assert "거래일 2027-01-01" in plan
     assert plan.splitlines()[-1] == "⏸ 연속 미매수: 069500 2번째"
+
+
+def test_monthly_plan_alert_suggests_buy_and_sell_when_the_buy_leaves_a_big_gap(
+    sessions: sessionmaker[Session],
+) -> None:
+    service, notifier = make(
+        sessions, FakeBroker(holdings={"069500": 1000}), Clock(FRIDAY_EVENING), 1_500_000
+    )
+
+    service.run()
+
+    assert "069500  100.0% → 87.0% (60.0%)" in notifier.sent[0]
+    assert notifier.sent[0].splitlines()[-1] == (
+        "⚖️ 목표 비중과 5.0%p 이상 차이: 069500 +26.9%p, 360750 -27.0%p. "
+        "매수+매도 리밸런싱을 고려해 주세요 "
+        "(리밸런싱 화면의 매수+매도 또는 buycycle rebalance --mode both)"
+    )
+
+
+@pytest.mark.parametrize(
+    "broker",
+    [FakeBroker(holdings={"069500": 80}), FakeBroker(prices={"360750": 300_000})],
+    ids=["buy-closes-the-gap", "nothing-held"],
+)
+def test_plan_alert_does_not_suggest_buy_and_sell_for_gaps_a_buy_can_close(
+    sessions: sessionmaker[Session], broker: FakeBroker
+) -> None:
+    service, notifier = make(sessions, broker, Clock(FRIDAY_EVENING), 1_000_000)
+
+    service.run()
+
+    assert "→" in notifier.sent[0]
+    assert "매수+매도 리밸런싱" not in notifier.sent[0]
 
 
 def test_monthly_buy_runs_before_a_manual_reservation_on_the_same_day(

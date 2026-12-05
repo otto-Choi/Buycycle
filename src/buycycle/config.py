@@ -32,6 +32,7 @@ class Settings(BaseSettings):
     database_path: Path = PROJECT_ROOT / "data" / "buycycle.db"
     backup_dir: Path = PROJECT_ROOT / "data" / "backup"
     targets_path: Path = TARGETS_FILE
+    fake_holdings: dict[str, int] = {}
 
 
 class KisPaperKeys(BaseSettings):

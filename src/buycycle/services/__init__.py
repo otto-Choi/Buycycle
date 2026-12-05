@@ -21,6 +21,7 @@ from buycycle.services.rebalance import (
     RebalanceService,
     WeightLine,
     plan_text,
+    weights_suggestion,
 )
 from buycycle.services.reservations import (
     EVENING_START,
@@ -80,4 +81,5 @@ __all__ = [
     "plan_text",
     "resolve_hint",
     "start_log",
+    "weights_suggestion",
 ]

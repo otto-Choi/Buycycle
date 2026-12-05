@@ -14,7 +14,7 @@ from buycycle.core.broker.models import (
 from buycycle.core.db.repository import OrderRepository
 from buycycle.core.rebalance.quantity import RebalanceMode
 from buycycle.services.orders import TradeError
-from buycycle.services.rebalance import RebalanceService, plan_text
+from buycycle.services.rebalance import RebalanceService, plan_text, weights_suggestion
 from buycycle.services.trading_hours import KST
 from notifiers import list_alerts
 
@@ -210,3 +210,10 @@ def test_weights_cover_holdings_and_targets(sessions: sessionmaker[Session]) -> 
         ("360750", 0, 0, 4000),
         ("999999", 100_000, 2500, 0),
     ]
+
+
+def test_weights_without_any_holding_suggest_nothing(sessions: sessionmaker[Session]) -> None:
+    weights = make_service(sessions, FakeBroker()).weights(())
+
+    assert [(w.weight, w.target_weight) for w in weights] == [(0, 6000), (0, 4000)]
+    assert weights_suggestion(weights) is None

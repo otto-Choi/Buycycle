@@ -125,7 +125,10 @@ export function Home() {
               {overview.targets_error ? (
                 <Banner status="warning" title={overview.targets_error} />
               ) : (
-                <WeightChart rows={weightRows(overview.weights)} />
+                <>
+                  {overview.rebalance_suggestion && <Banner status="info" title={overview.rebalance_suggestion} />}
+                  <WeightChart rows={weightRows(overview.weights)} />
+                </>
               )}
             </Section>
             <VStack gap={4}>

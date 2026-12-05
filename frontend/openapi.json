@@ -1592,6 +1592,17 @@
             ],
             "title": "Targets Error"
           },
+          "rebalance_suggestion": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rebalance Suggestion"
+          },
           "carry_balance": {
             "type": "integer",
             "title": "Carry Balance"
@@ -1606,6 +1617,7 @@
           "account",
           "weights",
           "targets_error",
+          "rebalance_suggestion",
           "carry_balance",
           "monthly_amount"
         ],

@@ -50,6 +50,10 @@ MAX_REORDERS = 2
 ORDERING_TIMEOUT = timedelta(hours=2)
 COMMAND_POLL_SECONDS = 15
 CANCEL_COMMAND = re.compile(r"/cancel(?:@\w+)?(?:\s+(\d+))?")
+BUY_COMMAND = re.compile(r"/buy(?:@\w+)?(?:\s+(.*))?")
+COMMANDS_TEXT = (
+    "쓸 수 있는 명령은 /cancel 예약번호 (예약 거래 멈춤), /buy 금액 (다음 영업일 매수만 예약)"
+)
 PLAN_ALERT_TEXT = f"전날 {clock_text(EVENING_START)} 뒤 실행에서 계획 알림"
 ORDER_STEP_TEXT = f"거래일 오전에 직전 알림 뒤 {PRE_ORDER_WAIT.seconds // 60}분 기다렸다가 주문"
 
@@ -366,25 +370,36 @@ class ReservationService:
             return []
         replies = []
         for text in (text.strip() for text in texts):
-            match = CANCEL_COMMAND.fullmatch(text)
-            if match is None:
-                if not text.startswith("/"):
-                    continue
-                reply = (
-                    f"텔레그램 {text.split()[0]}: 모르는 명령입니다. "
-                    "쓸 수 있는 명령은 /cancel 예약번호 (예약 거래 멈춤)"
-                )
-            elif match.group(1) is None:
-                reply = "텔레그램 /cancel: 멈출 예약 번호를 붙여 보내 주세요 (예: /cancel 1)"
-            else:
-                try:
-                    cancelled = self.cancel(int(match.group(1)))
-                    reply = f"텔레그램 /cancel: {describe_reservation(cancelled)}"
-                except TradeError as error:
-                    reply = f"텔레그램 /cancel: {error}"
+            if not text.startswith("/"):
+                continue
+            reply = self._command_reply(text)
             self._alerts.after(reply)
             replies.append(reply)
         return replies
+
+    def _command_reply(self, text: str) -> str:
+        if cancel := CANCEL_COMMAND.fullmatch(text):
+            if cancel.group(1) is None:
+                return "텔레그램 /cancel: 멈출 예약 번호를 붙여 보내 주세요 (예: /cancel 1)"
+            try:
+                return (
+                    f"텔레그램 /cancel: {describe_reservation(self.cancel(int(cancel.group(1))))}"
+                )
+            except TradeError as error:
+                return f"텔레그램 /cancel: {error}"
+        if buy := BUY_COMMAND.fullmatch(text):
+            amount = (buy.group(1) or "").replace(",", "")
+            if not (amount.isascii() and amount.isdigit() and int(amount) > 0):
+                return "텔레그램 /buy: 매수 금액(원)을 붙여 보내 주세요 (예: /buy 1000000)"
+            try:
+                reservation, _ = self.reserve(RebalanceMode.BUY, int(amount))
+            except TradeError as error:
+                return f"텔레그램 /buy: {error}"
+            return (
+                f"텔레그램 /buy: {describe_reservation(reservation)}. {PLAN_ALERT_TEXT}, "
+                f"{ORDER_STEP_TEXT}합니다. 멈추려면 /cancel {reservation.id}"
+            )
+        return f"텔레그램 {text.split()[0]}: 모르는 명령입니다. {COMMANDS_TEXT}"
 
     def _close_stale(self, now: datetime) -> list[str]:
         return [

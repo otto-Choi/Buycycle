@@ -43,6 +43,7 @@ REBALANCE_MODE_LABELS = {
 }
 FILL_WAIT_SECONDS = 60
 MISSED_STREAK_SHOWN = 2
+SUGGEST_BOTH_GAP = 500
 FILL_CHECK_INTERVAL_SECONDS = 3
 
 
@@ -194,7 +195,7 @@ class RebalanceService:
         past_buys: Sequence[frozenset[str]] = (),
     ) -> RebalancePlan:
         plan = self.plan(mode, amount)
-        text = plan_text(plan, title) + missed_text(plan, past_buys)
+        text = plan_text(plan, title) + suggestion_text(plan) + missed_text(plan, past_buys)
         self._alerts.send(text, plan.sell_amount + plan.buy_amount)
         return plan
 
@@ -401,6 +402,36 @@ def plan_text(plan: RebalancePlan, title: str) -> str:
     return "\n".join(lines)
 
 
+def _both_suggestion(weights: Mapping[str, tuple[int, int]]) -> str | None:
+    if not any(weight for weight, _ in weights.values()):
+        return None
+    far = [
+        f"{label} {'+' if weight > target else ''}{percent(weight - target)}p"
+        for label, (weight, target) in weights.items()
+        if abs(weight - target) >= SUGGEST_BOTH_GAP
+    ]
+    if not far:
+        return None
+    return (
+        f"목표 비중과 {percent(SUGGEST_BOTH_GAP)}p 이상 차이: {', '.join(far)}. "
+        "매수+매도 리밸런싱을 고려해 주세요 "
+        "(리밸런싱 화면의 매수+매도 또는 buycycle rebalance --mode both)"
+    )
+
+
+def weights_suggestion(weights: Sequence[WeightLine]) -> str | None:
+    return _both_suggestion({_label(w): (w.weight, w.target_weight) for w in weights})
+
+
+def suggestion_text(plan: RebalancePlan) -> str:
+    if plan.mode is not RebalanceMode.BUY or not any(line.held_quantity for line in plan.lines):
+        return ""
+    after = _both_suggestion(
+        {_label(line): (line.weight_after, line.target_weight) for line in plan.lines}
+    )
+    return f"\n⚖️ {after}" if after else ""
+
+
 def missed_text(plan: RebalancePlan, past_buys: Sequence[frozenset[str]]) -> str:
     streaks = []
     for line in plan.lines:
@@ -413,7 +444,7 @@ def missed_text(plan: RebalancePlan, past_buys: Sequence[frozenset[str]]) -> str
     return f"\n⏸ 연속 미매수: {', '.join(streaks)}" if streaks else ""
 
 
-def _label(line: RebalanceLine) -> str:
+def _label(line: RebalanceLine | WeightLine) -> str:
     return line.stock_code if line.name == line.stock_code else f"{line.name}({line.stock_code})"
 
 
