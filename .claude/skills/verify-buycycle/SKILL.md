@@ -60,7 +60,9 @@ uv run python .claude/skills/verify-buycycle/scripts/verify.py cli -- fill 1
 ```
 `cli`는 buycycle의 exit 코드를 그대로 돌려준다. Git Bash에서는 한글 출력이 깨지므로 PowerShell로 실행하거나 앞에 `PYTHONIOENCODING=utf-8`을 붙인다. 증거 파일은 어느 쪽이든 UTF-8이다.
 
-`주문과 체결` 표와 잔고 표는 캔버스 격자라 `get_page_text`에 행이 나오지 않는다. 표 내용은 `db`와 `cli -- orders`로 확인하고, 화면 증거가 필요하면 스크린샷을 쓴다.
+화면의 표(`st.dataframe`)는 `get_page_text`에 행이 나오지 않는다. 화면에 보이는 칸은 `find`가 `columnheader`, `gridcell`로 찾는다(예: 예약 표의 `취소됨`). 표 전체 내용은 `db`와 `cli -- orders`, `cli -- reservations`로 확인한다.
+
+Streamlit 탭은 접근성 이름이 없다. `find "tab"`으로 `tab` 목록을 받아 순서로 고른다(`매도` 구역은 첫째가 `종목 지정`, 둘째가 `전량`). 보이지 않는 탭 안의 버튼도 `find`에 나오지만 누를 수 없다.
 
 ## Evidence
 - 증거는 `.cache/verify-buycycle/evidence/<실행ID>/`에 번호를 붙여 쌓는다.
@@ -68,7 +70,7 @@ uv run python .claude/skills/verify-buycycle/scripts/verify.py cli -- fill 1
   - `db`: `orders` 테이블을 읽기 전용으로 덤프한다.
   - `stop`: `server.log`, `notifications.log`, `buycycle.log`(명령 실패 원인과 `run-reservations` 실행 줄)를 복사해 둔다.
   - 알림은 텔레그램 대신 실행 폴더의 `notifications.log`로 간다(`NOTIFIER=file`). 실행 중에는 `.cache/verify-buycycle/runs/<실행ID>/notifications.log`를 읽는다.
-- 화면 증거는 직접 저장한다. 행동 전후로 `get_page_text`를 실행해 그 내용을 Write 도구로 같은 폴더의 `NN-screen-<기능>-<before|after>.txt`에 쓴다.
+- 화면 증거는 직접 저장한다. 행동 전후로 `get_page_text`를 실행해 그 내용을 Write 도구로 같은 폴더의 `NN-screen-<기능>-<before|after>.txt`에 쓴다. `NN`은 그 순간 폴더의 파일 수 + 1이다(`cli`, `db`와 같은 규칙이라 번호가 겹치지 않는다).
   - 스크린샷(`computer screenshot`)은 대화에만 남고 파일로 남지 않으므로 보조 자료다.
 - 증명 기준:
   - 실제 사용자 경로로 한다. 화면 버튼이나 `buycycle` 명령을 쓰고, 서비스 함수를 직접 부르거나 `AppTest`를 쓰지 않는다.
