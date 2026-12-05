@@ -507,6 +507,13 @@ class OrderService:
     def has_orders(self, request_key_prefix: str) -> bool:
         return bool(self._orders.find_by_request_key_prefix(request_key_prefix))
 
+    def bought_codes(self, request_key_prefix: str) -> frozenset[str]:
+        return frozenset(
+            record.stock_code
+            for record in self._orders.find_by_request_key_prefix(request_key_prefix)
+            if record.side == Side.BUY and record.filled_quantity > 0
+        )
+
     def list_orders(self) -> list[OrderView]:
         records = self._orders.list_recent()
         keys = {record.request_key for record in records}

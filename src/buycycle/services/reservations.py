@@ -251,7 +251,8 @@ class ReservationService:
             self._sleep(min(wait, COMMAND_POLL_SECONDS) if self._inbox else wait)
             lines += self.handle_commands()
             wait = (start - self._now()).total_seconds()
-        return lines + [self._execute(record) for record in ready]
+        monthly_first = sorted(ready, key=lambda record: record.monthly_key is None)
+        return lines + [self._execute(record) for record in monthly_first]
 
     def handle_commands(self) -> list[str]:
         if self._inbox is None:
@@ -367,6 +368,7 @@ class ReservationService:
                 self._budget(record),
                 f"{title} ({kind}예약 {record.id}번, 거래일 {record.trade_date}"
                 f"{self._budget_text(record)})",
+                self._past_monthly_buys() if record.monthly_key else (),
             )
         except TradeError as error:
             return f"예약 {record.id}번: 계획 알림 실패, 다음 실행에서 다시. {error}"
@@ -377,6 +379,17 @@ class ReservationService:
             now=self._now(),
         )
         return f"예약 {record.id}번: 계획 알림 보냄"
+
+    def _past_monthly_buys(self) -> list[frozenset[str]]:
+        finished = self._reservations.list_with_status(
+            [ReservationStatus.DONE, ReservationStatus.PARTIAL]
+        )
+        monthly = sorted(
+            (record for record in finished if record.monthly_key),
+            key=lambda record: record.trade_date,
+            reverse=True,
+        )
+        return [self._orders.bought_codes(f"reservation-{record.id}:") for record in monthly]
 
     def _execute(self, record: ReservationRecord) -> str:
         if not self._reservations.move(
