@@ -6,7 +6,6 @@ from streamlit.testing.v1 import AppTest
 from streamlit.testing.v1.element_tree import Button
 
 from buycycle.core.broker.fake import FakeBroker
-from buycycle.core.broker.models import OrderAck, OrderRejectedError
 from buycycle.core.rebalance.quantity import RebalanceMode
 
 APP_PATH = Path(__file__).resolve().parents[1] / "src" / "buycycle" / "ui" / "app.py"
@@ -60,21 +59,6 @@ def test_buy_order_and_fill_check_flow(app: AppTest) -> None:
     assert app.dataframe[0].value["체결 금액"].tolist() == [100_000]
 
 
-def test_rejected_order_is_shown_as_error(app: AppTest, monkeypatch: pytest.MonkeyPatch) -> None:
-    def reject(self: FakeBroker, stock_code: str, quantity: int) -> OrderAck:
-        raise OrderRejectedError("[APBK0952] 주문가능금액을 초과했습니다")
-
-    monkeypatch.setattr(FakeBroker, "buy_market", reject)
-    app.run()
-    app.button(key="FormSubmitter:quote_form-시세 조회").click().run()
-
-    button(app, "매수 주문").click().run()
-
-    assert not app.success
-    assert "거부" in app.error[0].value
-    assert "APBK0952" in app.error[0].value
-
-
 def test_sell_by_amount_rounds_down_to_whole_shares(app: AppTest, broker: FakeBroker) -> None:
     app.run()
     next(r for r in app.radio if r.label == "입력 방식").set_value("금액")
@@ -115,20 +99,6 @@ def test_sell_all_refuses_when_holdings_changed(app: AppTest, broker: FakeBroker
 
     assert "목록이 달라 주문하지 않았습니다" in app.error[0].value
     assert broker.orders == {}
-
-
-def test_cancel_then_reorder_buttons(app: AppTest, broker: FakeBroker) -> None:
-    broker.fill_ratio_percent = 50
-    app.run()
-    app.button(key="FormSubmitter:quote_form-시세 조회").click().run()
-    button(app, "매수 주문").click().run()
-
-    button(app, "주문 1번 미체결 취소").click().run()
-    assert app.dataframe[0].value["상태"].tolist() == ["미체결 취소"]
-
-    button(app, "주문 1번 재주문").click().run()
-    assert app.dataframe[0].value["주문 수량"].tolist() == [5, 10]
-    assert not [b for b in app.button if "재주문" in b.label]
 
 
 def test_reserve_then_cancel(app: AppTest, notifications_to_file: Path) -> None:

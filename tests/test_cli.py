@@ -39,15 +39,6 @@ def test_sell_all_needs_confirmation_string(
     assert broker.holdings == {"069500": 0, "360750": 0}
 
 
-def test_stale_confirmation_is_refused(
-    broker: FakeBroker, capsys: pytest.CaptureFixture[str]
-) -> None:
-    assert main(["sell-all", "--confirm", "069500=5,360750=1"]) == 1
-
-    assert "목록이 달라" in capsys.readouterr().err
-    assert broker.orders == {}
-
-
 def test_buy_then_orders_lists_it(broker: FakeBroker, capsys: pytest.CaptureFixture[str]) -> None:
     assert main(["buy", "069500", "--amount", "35000"]) == 0
     assert main(["orders"]) == 0

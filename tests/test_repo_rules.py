@@ -68,12 +68,6 @@ def base_ref() -> str:
 
 
 def test_decisions_are_append_only() -> None:
-    base = git("show", f"{base_ref()}:{DECISIONS}")
-    current = (REPO / DECISIONS).read_text(encoding="utf-8")
-    assert decision_violations(base, current) == []
-
-
-def test_decision_check_catches_rewrite_and_reorder() -> None:
     base = "## D-001. a\n- 결정: x\n\n## D-002. b\n- 결정: y\n"
     rewritten = base.replace("결정: y", "결정: z")
     reordered = "## D-002. b\n- 결정: y\n\n## D-001. a\n- 결정: x\n"
@@ -82,6 +76,10 @@ def test_decision_check_catches_rewrite_and_reorder() -> None:
         "D-002가 바뀌었다. 고치지 말고 새 항목을 추가해 참조한다"
     ]
     assert decision_violations(base, reordered)[0].startswith("번호가")
+
+    base = git("show", f"{base_ref()}:{DECISIONS}")
+    current = (REPO / DECISIONS).read_text(encoding="utf-8")
+    assert decision_violations(base, current) == []
 
 
 def test_powershell_scripts_are_utf8_with_bom() -> None:
@@ -102,6 +100,9 @@ def banned_comments(source: str) -> list[str]:
 
 
 def test_comments_do_not_describe_limits_or_future_work() -> None:
+    source = 'x = "추후"  # 추후 개선\ny = 1  # 외부 API 제약\n'
+    assert banned_comments(source) == ["1: # 추후 개선"]
+
     found = {
         str(path.relative_to(REPO)): hits
         for folder in ("src", "tests")
@@ -126,6 +127,9 @@ def missing_folder_paths(text: str, folders: set[str]) -> list[str]:
 
 
 def test_docs_point_to_existing_folders() -> None:
+    text = "`backend/`에서 실행한다. `src/buycycle/config.py`, `core/rebalance`, `/buy 금액`"
+    assert missing_folder_paths(text, {"src", "core"}) == ["`backend/`"]
+
     folders = known_folders()
     docs = [REPO / "README.md", REPO / "CLAUDE.md"]
     docs += [p for p in (REPO / "docs").glob("*.md") if p.name not in HISTORY_DOCS]
@@ -159,6 +163,12 @@ def unknown_commands(text: str, commands: set[str]) -> list[str]:
 
 
 def test_docs_name_existing_cli_commands() -> None:
+    text = "`uv run buycycle rebalance-sell`, `verify.py cli -- plan`, `buycycle sell 069500`"
+    assert unknown_commands(text, {"sell", "rebalance"}) == [
+        "buycycle rebalance-sell",
+        "verify.py cli -- plan",
+    ]
+
     commands = cli_commands()
     found = {
         str(path.relative_to(REPO)): hits
@@ -171,30 +181,12 @@ def test_docs_name_existing_cli_commands() -> None:
     )
 
 
-def test_unknown_command_check_flags_removed_commands() -> None:
-    text = "`uv run buycycle rebalance-sell`, `verify.py cli -- plan`, `buycycle sell 069500`"
-    assert unknown_commands(text, {"sell", "rebalance"}) == [
-        "buycycle rebalance-sell",
-        "verify.py cli -- plan",
-    ]
-
-
 def test_agent_shell_prints_korean_as_utf8() -> None:
     env = json.loads((REPO / ".claude" / "settings.json").read_text(encoding="utf-8"))["env"]
     assert (env.get("PYTHONUTF8"), env.get("PYTHONIOENCODING")) == ("1", "utf-8"), (
         "Windows 기본 cp949로는 Python이 한글·기호 출력에서 UnicodeEncodeError를 내거나 깨진다. "
         ".claude/settings.json의 env에 PYTHONUTF8=1, PYTHONIOENCODING=utf-8을 둔다"
     )
-
-
-def test_missing_folder_check_flags_removed_top_folder() -> None:
-    text = "`backend/`에서 실행한다. `src/buycycle/config.py`, `core/rebalance`, `/buy 금액`"
-    assert missing_folder_paths(text, {"src", "core"}) == ["`backend/`"]
-
-
-def test_banned_comment_check_ignores_strings() -> None:
-    source = 'x = "추후"  # 추후 개선\ny = 1  # 외부 API 제약\n'
-    assert banned_comments(source) == ["1: # 추후 개선"]
 
 
 SQLITE_SIDE_FILES = ("-journal", "-wal", "-shm")
@@ -225,6 +217,12 @@ def unknown_names(present: set[str], allowed: set[str]) -> list[str]:
 
 
 def test_data_and_config_hold_only_known_files() -> None:
+    present = {"buycycle.db", "buycycle-mvp.db", "buycycle-before-mvp-20261204.db", "logs"}
+    assert unknown_names(present, allowed_data_names()) == [
+        "buycycle-before-mvp-20261204.db",
+        "buycycle-mvp.db",
+    ]
+
     found = {
         folder: hits
         for folder, allowed in (("data", allowed_data_names()), ("config", allowed_config_names()))
@@ -234,14 +232,6 @@ def test_data_and_config_hold_only_known_files() -> None:
         "data/, config/에는 코드가 가리키는 파일만 둔다. 기존 파일과 충돌하면 다른 이름의 사본을 "
         f"만들지 말고 같은 경로의 파일을 지우거나 옮길지 사용자에게 묻는다: {found}"
     )
-
-
-def test_unknown_file_check_flags_side_database() -> None:
-    present = {"buycycle.db", "buycycle-mvp.db", "buycycle-before-mvp-20261204.db", "logs"}
-    assert unknown_names(present, allowed_data_names()) == [
-        "buycycle-before-mvp-20261204.db",
-        "buycycle-mvp.db",
-    ]
 
 
 HARDCODED_TIME = re.compile(r"\d+\s*(?:시|분|초)")
@@ -258,6 +248,10 @@ def hardcoded_times(source: str) -> list[str]:
 
 
 def test_texts_take_times_from_constants() -> None:
+    before_fix = 'print(f"{describe_reservation(r)}. 전날 20시 계획 알림, 거래일 오전 주문")\n'
+    assert hardcoded_times(before_fix) == ["1: . 전날 20시 계획 알림, 거래일 오전 주문"]
+    assert hardcoded_times('x = f"전날 {clock_text(EVENING_START)} 뒤"\n') == []
+
     found = {
         str(path.relative_to(REPO)): hits
         for path in (REPO / "src").rglob("*.py")
@@ -268,12 +262,6 @@ def test_texts_take_times_from_constants() -> None:
         "services/trading_hours.py의 clock_text·ORDER_WINDOW_TEXT, services/reservations.py의 "
         f"PLAN_ALERT_TEXT·ORDER_STEP_TEXT처럼 상수에서 만든다: {found}"
     )
-
-
-def test_hardcoded_time_check_flags_the_past_drift() -> None:
-    before_fix = 'print(f"{describe_reservation(r)}. 전날 20시 계획 알림, 거래일 오전 주문")\n'
-    assert hardcoded_times(before_fix) == ["1: . 전날 20시 계획 알림, 거래일 오전 주문"]
-    assert hardcoded_times('x = f"전날 {clock_text(EVENING_START)} 뒤"\n') == []
 
 
 def ignored_protocol_args(implementation: type, protocol: type) -> list[str]:
@@ -290,13 +278,6 @@ def ignored_protocol_args(implementation: type, protocol: type) -> list[str]:
 
 
 def test_fake_broker_uses_every_broker_argument() -> None:
-    assert ignored_protocol_args(FakeBroker, Broker) == [], (
-        "FakeBroker가 Broker 메서드 인자를 무시하면 KIS와 다르게 동작해 테스트가 버그를 놓친다"
-        "(find_orders의 buy, order_date 사례). 인자로 결과를 거르거나 검증한다"
-    )
-
-
-def test_ignored_argument_check_flags_the_past_fake() -> None:
     class PastFake:
         orders: ClassVar[dict[str, tuple[str, int, int]]] = {}
 
@@ -307,6 +288,11 @@ def test_ignored_argument_check_flags_the_past_fake() -> None:
         "find_orders.order_date",
         "find_orders.buy",
     ]
+
+    assert ignored_protocol_args(FakeBroker, Broker) == [], (
+        "FakeBroker가 Broker 메서드 인자를 무시하면 KIS와 다르게 동작해 테스트가 버그를 놓친다"
+        "(find_orders의 buy, order_date 사례). 인자로 결과를 거르거나 검증한다"
+    )
 
 
 class OnlyFindOrders(Protocol):

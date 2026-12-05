@@ -4,6 +4,7 @@ from collections.abc import Callable, Sequence
 from dataclasses import dataclass, replace
 from datetime import datetime, timedelta
 from enum import StrEnum
+from typing import assert_never
 
 from buycycle.config import TradingMode
 from buycycle.core.broker.models import (
@@ -64,7 +65,6 @@ STATUS_LABELS = {
     OrderStatus.NOT_PLACED: "주문 없음 확인",
 }
 MODE_HEADERS = {"paper": "[모의투자]", "live": "[실전투자]"}
-CHECKABLE_STATUSES = frozenset({OrderStatus.SUBMITTED, OrderStatus.PARTIAL})
 STATUS_ICONS = {
     OrderStatus.ORDERING: "❓",
     OrderStatus.SUBMITTED: "⏳",
@@ -75,10 +75,56 @@ STATUS_ICONS = {
     OrderStatus.CANCELLED: "⚠️",
     OrderStatus.NOT_PLACED: "🚫",
 }
-REORDERABLE_STATUSES = frozenset({OrderStatus.CANCELLED, OrderStatus.NOT_PLACED})
 UNKNOWN_GRACE = timedelta(seconds=25)
 STALE_ORDERING = timedelta(minutes=2)
-RECONCILED_STATUSES = frozenset({OrderStatus.UNKNOWN, OrderStatus.ORDERING})
+SEND_RESULTS = frozenset({OrderStatus.SUBMITTED, OrderStatus.REJECTED, OrderStatus.UNKNOWN})
+RECONCILE_RESULTS = frozenset({OrderStatus.SUBMITTED, OrderStatus.NOT_PLACED})
+FILL_RESULTS = frozenset(
+    {
+        OrderStatus.SUBMITTED,
+        OrderStatus.PARTIAL,
+        OrderStatus.FILLED,
+        OrderStatus.CANCELLED,
+        OrderStatus.REJECTED,
+    }
+)
+
+
+class Recovery(StrEnum):
+    FILL = "fill"
+    RECONCILE = "reconcile"
+
+
+@dataclass(frozen=True)
+class Open:
+    recovery: Recovery
+    next: frozenset[OrderStatus]
+
+
+@dataclass(frozen=True)
+class Closed:
+    reorderable: bool
+
+
+def status_rule(status: OrderStatus) -> Open | Closed:
+    match status:
+        case OrderStatus.ORDERING:
+            return Open(Recovery.RECONCILE, SEND_RESULTS | RECONCILE_RESULTS)
+        case OrderStatus.UNKNOWN:
+            return Open(Recovery.RECONCILE, RECONCILE_RESULTS)
+        case OrderStatus.SUBMITTED | OrderStatus.PARTIAL:
+            return Open(Recovery.FILL, FILL_RESULTS)
+        case OrderStatus.CANCELLED | OrderStatus.NOT_PLACED:
+            return Closed(reorderable=True)
+        case OrderStatus.FILLED | OrderStatus.REJECTED:
+            return Closed(reorderable=False)
+        case _:
+            assert_never(status)
+
+
+def waits_for_fill(status: str) -> bool:
+    rule = status_rule(OrderStatus(status))
+    return isinstance(rule, Open) and rule.recovery is Recovery.FILL
 
 
 @dataclass(frozen=True)
@@ -106,7 +152,11 @@ class OrderView:
 def view(record: OrderRecord) -> OrderView:
     status = OrderStatus(record.status)
     side = Side(record.side)
-    can_cancel = status in CHECKABLE_STATUSES and record.order_no is not None
+    rule = status_rule(status)
+    can_cancel = waits_for_fill(status) and record.order_no is not None
+    can_check_fill = isinstance(rule, Open) and (
+        rule.recovery is Recovery.RECONCILE or record.order_no is not None
+    )
     return OrderView(
         id=record.id,
         created_at=record.created_at.astimezone(KST),
@@ -123,9 +173,11 @@ def view(record: OrderRecord) -> OrderView:
         filled_quantity=record.filled_quantity,
         filled_amount=record.filled_amount,
         message=record.message,
-        can_check_fill=can_cancel or status in RECONCILED_STATUSES,
+        can_check_fill=can_check_fill,
         can_cancel=can_cancel,
-        can_reorder=status in REORDERABLE_STATUSES and record.quantity > record.filled_quantity,
+        can_reorder=isinstance(rule, Closed)
+        and rule.reorderable
+        and record.quantity > record.filled_quantity,
     )
 
 
@@ -226,6 +278,33 @@ class NewOrder:
     quantity: int
 
 
+def set_status(
+    orders: OrderRepository,
+    record: OrderRecord,
+    status: OrderStatus,
+    now: datetime,
+    *,
+    order_no: str | None = None,
+    filled_quantity: int | None = None,
+    filled_amount: int | None = None,
+    message: str | None = None,
+) -> OrderRecord:
+    rule = status_rule(OrderStatus(record.status))
+    if status != record.status and (isinstance(rule, Closed) or status not in rule.next):
+        raise TradeError(
+            f"주문 {record.id}번 상태를 {record.status}에서 {status}로 바꿀 수 없습니다"
+        )
+    return orders.update(
+        record.id,
+        now=now,
+        status=status,
+        order_no=order_no,
+        filled_quantity=filled_quantity,
+        filled_amount=filled_amount,
+        message=message,
+    )
+
+
 def submit_order(
     orders: OrderRepository,
     mode: str,
@@ -247,20 +326,17 @@ def submit_order(
     try:
         ack = send(order.stock_code, order.quantity)
     except OrderRejectedError as error:
-        record = orders.update(
-            record.id, now=now(), status=OrderStatus.REJECTED, message=str(error)
-        )
+        record = set_status(orders, record, OrderStatus.REJECTED, now(), message=str(error))
     except BrokerError as error:
-        record = orders.update(
-            record.id,
-            now=now(),
-            status=OrderStatus.UNKNOWN,
+        record = set_status(
+            orders,
+            record,
+            OrderStatus.UNKNOWN,
+            now(),
             message=f"{error}. 체결 확인 때 그날 주문 내역과 대조합니다",
         )
     else:
-        record = orders.update(
-            record.id, now=now(), status=OrderStatus.SUBMITTED, order_no=ack.order_no
-        )
+        record = set_status(orders, record, OrderStatus.SUBMITTED, now(), order_no=ack.order_no)
     return view(record)
 
 
@@ -305,10 +381,15 @@ class OrderService:
 
     def refresh_fill(self, order_id: int) -> OrderView:
         record = self._record(order_id)
-        if record.status == OrderStatus.UNKNOWN or (
-            record.status == OrderStatus.ORDERING
-            and self._now() - record.created_at >= STALE_ORDERING
-        ):
+        rule = status_rule(OrderStatus(record.status))
+        if isinstance(rule, Closed):
+            return view(record)
+        if rule.recovery is Recovery.RECONCILE:
+            if (
+                record.status == OrderStatus.ORDERING
+                and self._now() - record.created_at < STALE_ORDERING
+            ):
+                return view(record)
             return self._reconcile(record)
         if record.order_no is None:
             return view(record)
@@ -319,10 +400,11 @@ class OrderService:
             )
             return view(record)
         updated = view(
-            self._orders.update(
-                record.id,
-                now=self._now(),
-                status=_status_from_fill(fill),
+            set_status(
+                self._orders,
+                record,
+                _status_from_fill(fill),
+                self._now(),
                 filled_quantity=fill.filled_quantity,
                 filled_amount=fill.filled_amount,
                 message=_fill_message(fill, record),
@@ -334,7 +416,7 @@ class OrderService:
 
     def cancel(self, order_id: int) -> OrderView:
         record = self._record(order_id)
-        if OrderStatus(record.status) not in CHECKABLE_STATUSES or record.order_no is None:
+        if not view(record).can_cancel or record.order_no is None:
             raise TradeError(f"주문 {order_id}번은 취소할 미체결 주문이 아닙니다")
         ensure_order_window(self._now())
         fill = self._fill(record)
@@ -399,10 +481,11 @@ class OrderService:
             None,
         )
         if match is not None:
-            self._orders.update(
-                record.id,
-                now=self._now(),
-                status=OrderStatus.SUBMITTED,
+            set_status(
+                self._orders,
+                record,
+                OrderStatus.SUBMITTED,
+                self._now(),
                 order_no=match,
                 message="응답이 끊겼지만 주문 내역에서 찾았습니다",
             )
@@ -410,10 +493,11 @@ class OrderService:
         if self._now() - record.created_at < UNKNOWN_GRACE:
             return view(record)
         updated = view(
-            self._orders.update(
-                record.id,
-                now=self._now(),
-                status=OrderStatus.NOT_PLACED,
+            set_status(
+                self._orders,
+                record,
+                OrderStatus.NOT_PLACED,
+                self._now(),
                 message="주문 내역에 없어 증권사에 닿지 않은 주문으로 봅니다. 재주문할 수 있습니다",
             )
         )

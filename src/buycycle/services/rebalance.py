@@ -33,6 +33,7 @@ from buycycle.services.orders import (
     orders_text,
     submit_order,
     view,
+    waits_for_fill,
 )
 
 REBALANCE_MODE_LABELS = {
@@ -42,7 +43,6 @@ REBALANCE_MODE_LABELS = {
 }
 FILL_WAIT_SECONDS = 60
 FILL_CHECK_INTERVAL_SECONDS = 3
-WAITING_STATUSES = frozenset({OrderStatus.SUBMITTED, OrderStatus.PARTIAL})
 
 
 @dataclass(frozen=True)
@@ -263,10 +263,9 @@ class RebalanceService:
     def _wait_for_fills(self, orders: list[OrderView]) -> list[OrderView]:
         for _ in range(FILL_WAIT_SECONDS // FILL_CHECK_INTERVAL_SECONDS):
             orders = [
-                self._fills.refresh_fill(o.id) if o.status in WAITING_STATUSES else o
-                for o in orders
+                self._fills.refresh_fill(o.id) if waits_for_fill(o.status) else o for o in orders
             ]
-            if not any(o.status in WAITING_STATUSES for o in orders):
+            if not any(waits_for_fill(o.status) for o in orders):
                 break
             self._sleep(FILL_CHECK_INTERVAL_SECONDS)
         return orders
