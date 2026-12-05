@@ -9,6 +9,15 @@ ORDER_WINDOW_START = time(9, 30)
 ORDER_WINDOW_END = time(15, 0)
 
 
+def clock_text(moment: time) -> str:
+    return f"{moment.hour}시 {moment.minute}분" if moment.minute else f"{moment.hour}시"
+
+
+ORDER_WINDOW_TEXT = (
+    f"영업일 {clock_text(ORDER_WINDOW_START)}부터 {clock_text(ORDER_WINDOW_END)}까지"
+)
+
+
 def trading_day(day: date) -> bool:
     return is_trading_day(day, load_extra_closed(HOLIDAYS_FILE))
 

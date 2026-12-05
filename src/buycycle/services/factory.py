@@ -27,7 +27,7 @@ from buycycle.services.rebalance import RebalanceService
 from buycycle.services.reservations import ReservationService
 from buycycle.services.sell import SellService
 from buycycle.services.targets import load_targets
-from buycycle.services.trading_hours import following_trading_day, trading_day
+from buycycle.services.trading_hours import KST, following_trading_day, trading_day
 
 
 class SetupError(Exception):
@@ -63,7 +63,7 @@ def create_services(settings: Settings | None = None) -> Services:
 
     broker: Broker
     if settings.broker == "fake":
-        broker = FakeBroker()
+        broker = FakeBroker(today=lambda: datetime.now(KST).date())
     else:
         broker = KisPaperClient(_load_paper_account(), DbTokenStore(sessions))
 

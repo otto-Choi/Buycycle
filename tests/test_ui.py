@@ -26,7 +26,7 @@ def app(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, broker: FakeBroker) -> 
     monkeypatch.setenv("DATABASE_PATH", str(tmp_path / "buycycle.db"))
     monkeypatch.setenv("BACKUP_DIR", str(tmp_path / "backup"))
     monkeypatch.setenv("TARGETS_PATH", str(targets))
-    monkeypatch.setattr("buycycle.services.factory.FakeBroker", lambda: broker)
+    monkeypatch.setattr("buycycle.services.factory.FakeBroker", lambda **kwargs: broker)
     monkeypatch.setattr("buycycle.services.orders.is_order_window", lambda moment: True)
     st.cache_resource.clear()
     return AppTest.from_file(str(APP_PATH), default_timeout=30)

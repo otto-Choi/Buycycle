@@ -4,6 +4,9 @@ from collections.abc import Callable
 import streamlit as st
 
 from buycycle.services import (
+    FILL_WAIT_SECONDS,
+    ORDER_STEP_TEXT,
+    PLAN_ALERT_TEXT,
     REBALANCE_MODE_LABELS,
     OrderView,
     Quote,
@@ -256,7 +259,7 @@ def render_rebalance(services: Services) -> None:
     caption = "확인하면 잔고를 다시 조회해 목록이 그대로일 때만 시장가로 주문합니다."
     if plan.mode is RebalanceMode.BOTH:
         caption += (
-            " 매도가 모두 체결되면(최대 1분 대기) "
+            f" 매도가 모두 체결되면(최대 {FILL_WAIT_SECONDS // 60}분 대기) "
             "그때 잔고와 판 돈으로 매수 수량을 다시 계산합니다."
         )
     st.caption(caption)
@@ -299,8 +302,8 @@ def mode_and_amount_inputs() -> tuple[RebalanceMode | None, int]:
 def render_reservations(services: Services) -> None:
     st.subheader("예약 거래")
     st.caption(
-        "전날 18시 뒤 실행에서 계획 알림, 거래일 오전에 직전 알림 뒤 10분 기다렸다가 "
-        "주문하고 결과를 알립니다. OS 스케줄러가 buycycle run-reservations를 실행해야 합니다."
+        f"{PLAN_ALERT_TEXT}, {ORDER_STEP_TEXT}하고 결과를 알립니다. "
+        "OS 스케줄러가 buycycle run-reservations를 실행해야 합니다."
     )
     with st.form("reservation_form"):
         mode, amount = mode_and_amount_inputs()

@@ -7,8 +7,11 @@ from buycycle.core.broker.models import (
     Holding,
     OrderAck,
     OrderFill,
+    OrderRejectedError,
     PriceUnavailableError,
 )
+
+FAKE_BRANCH = "00950"
 
 
 @dataclass
@@ -23,7 +26,7 @@ class FakeBroker:
     cancelled: set[str] = field(default_factory=set)
     sell_orders: set[str] = field(default_factory=set)
     order_dates: dict[str, date] = field(default_factory=dict)
-    today: Callable[[], date] = date.today
+    today: Callable[[], date] | None = None
 
     def get_price(self, stock_code: str) -> int:
         price = self.prices.get(stock_code, self.default_price)
@@ -58,8 +61,12 @@ class FakeBroker:
     def get_orderable_cash(self) -> int:
         return self.cash
 
-    def get_fill(self, order_no: str, order_date: date) -> OrderFill | None:
-        if order_no not in self.orders:
+    def get_fill(
+        self,
+        order_no: str,
+        order_date: date,
+    ) -> OrderFill | None:
+        if order_no not in self.orders or not self._placed_on(order_no, order_date):
             return None
         _, quantity, price = self.orders[order_no]
         filled = quantity * self.fill_ratio_percent // 100
@@ -72,10 +79,14 @@ class FakeBroker:
             remaining_quantity=quantity - filled - cancelled,
             rejected_quantity=0,
             cancelled_quantity=cancelled,
-            branch_no="00950",
+            branch_no=FAKE_BRANCH,
         )
 
     def cancel_order(self, order_no: str, branch_no: str) -> None:
+        if branch_no != FAKE_BRANCH:
+            raise OrderRejectedError(
+                f"주문 {order_no}의 지점은 {FAKE_BRANCH}입니다 (받은 값 {branch_no})"
+            )
         self.cancelled.add(order_no)
 
     def find_orders(self, order_date: date, stock_code: str, *, buy: bool) -> list[tuple[str, int]]:
@@ -84,11 +95,15 @@ class FakeBroker:
             for no, (code, qty, _) in self.orders.items()
             if code == stock_code
             and (no in self.sell_orders) != buy
-            and self.order_dates.get(no) == order_date
+            and self._placed_on(no, order_date)
         ]
 
     def _order(self, stock_code: str, quantity: int, fill_price: int) -> OrderAck:
         order_no = f"{len(self.orders) + 1:010d}"
         self.orders[order_no] = (stock_code, quantity, fill_price)
-        self.order_dates[order_no] = self.today()
+        if self.today is not None:
+            self.order_dates[order_no] = self.today()
         return OrderAck(order_no=order_no)
+
+    def _placed_on(self, order_no: str, order_date: date) -> bool:
+        return self.today is None or self.order_dates.get(order_no) == order_date

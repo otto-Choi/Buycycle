@@ -29,7 +29,12 @@ from buycycle.services.rebalance import (
     RebalancePlan,
     RebalanceService,
 )
-from buycycle.services.trading_hours import KST, ORDER_WINDOW_END, ORDER_WINDOW_START
+from buycycle.services.trading_hours import (
+    KST,
+    ORDER_WINDOW_END,
+    ORDER_WINDOW_START,
+    clock_text,
+)
 
 log = logging.getLogger(__name__)
 
@@ -40,6 +45,8 @@ FILL_CHECK_SECONDS = 30
 FILL_WAIT = timedelta(minutes=5)
 CANCEL_WAIT = timedelta(minutes=1)
 MAX_REORDERS = 2
+PLAN_ALERT_TEXT = f"전날 {clock_text(EVENING_START)} 뒤 실행에서 계획 알림"
+ORDER_STEP_TEXT = f"거래일 오전에 직전 알림 뒤 {PRE_ORDER_WAIT.seconds // 60}분 기다렸다가 주문"
 
 
 class ReservationStatus(StrEnum):

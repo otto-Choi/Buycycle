@@ -13,7 +13,7 @@ def broker(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> FakeBroker:
     monkeypatch.setenv("TRADING_MODE", "paper")
     monkeypatch.setenv("DATABASE_PATH", str(tmp_path / "buycycle.db"))
     monkeypatch.setenv("BACKUP_DIR", str(tmp_path / "backup"))
-    monkeypatch.setattr("buycycle.services.factory.FakeBroker", lambda: fake)
+    monkeypatch.setattr("buycycle.services.factory.FakeBroker", lambda **kwargs: fake)
     monkeypatch.setattr("buycycle.services.orders.is_order_window", lambda moment: True)
     return fake
 
