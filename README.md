@@ -59,6 +59,7 @@ Buycycle/
    - 이월: 정기 매수가 끝나면 "월 금액 − 매수 체결 금액"을 이월 장부(DB `carry_entries`)에 남기고, 다음 정기 매수는 월 금액에 이월액을 더해 산다. 알림에 둘을 나눠 적는다(D-071).
    - 거래정지이거나 시세를 받지 못한 종목은 리밸런싱에서 빼고 나머지 종목의 목표 비중을 늘려 다시 계산한다. 뺀 종목과 이유를 계획과 알림에 적는다.
    - 응답이 끊겨 "확인 필요"가 된 주문은 체결 확인 때 그날 주문 내역과 대조한다. 찾으면 그 주문번호로 이어 가고, 25초가 지나도 없으면 "주문 없음 확인"으로 바꿔 재주문할 수 있게 한다. 예약 실행은 이 재주문을 스스로 한다.
+   - 주문 뒤 실패: 주문이 나간 뒤 실패한 예약은 확인할 때까지 멈춘다. 체결을 다시 조회한 뒤 남은 금액을 이월할지(`buycycle resolve-reservation 예약번호 --carry`, 임의 예약은 그대로 끝냄) 다음 영업일 매수만 예약으로 다시 살지(`--rebuy`) 고른다. 화면 예약 거래 표의 확인 버튼도 같다. 실패 알림과 `buycycle reservations`에 방법이 나온다. 실행이 끊겨 `주문 중`으로 2시간 넘게 남은 예약은 다음 실행이 실패로 닫는다(주문이 없던 정기 예약은 다음 영업일에 다시)(D-080).
 8. 오류: 명령이 실패하면 stderr에 원인을 출력하고 `data/logs/buycycle.log`(`LOG_PATH`)에 남긴다. 예상하지 못한 오류는 오류 종류와 추적 정보까지 남긴다. 스케줄러가 부르는 `run-reservations`는 실행 줄도 로그에 남기고, 실패하면 알림을 보낸다. 실패한 예약은 멈춘 단계(계획 알림, 직전 알림, 주문, 체결 확인)와 원인을 `buycycle reservations`와 화면 예약 표에 남긴다.
 
 명령줄에서도 같은 일을 한다 (`uv run buycycle --help`).
@@ -78,6 +79,7 @@ Buycycle/
 | `uv run buycycle reserve --mode buy --amount 1500000` | 예약 거래 등록. `--date YYYY-MM-DD`(기본 다음 영업일), `--mode`와 `--amount`는 `rebalance`와 같다 |
 | `uv run buycycle reservations` | 예약 거래 목록 |
 | `uv run buycycle cancel-reservation 예약번호` | 대기 중 예약 취소 |
+| `uv run buycycle resolve-reservation 예약번호 --carry` | 주문 뒤 실패한 예약 확인. `--carry`는 남은 금액 이월(임의 예약은 그대로 끝냄), `--rebuy`는 못 산 금액을 다음 영업일에 다시 매수 |
 | `uv run buycycle run-reservations` | 예약 실행 (스케줄러용) |
 
 예약 거래 스케줄러 등록 (Windows, 매일 20시와 평일 9시 20분, 로그온 2분 뒤, 놓친 실행은 켜진 뒤 실행, D-076):

@@ -12,6 +12,7 @@ from buycycle.services import (
     PLAN_ALERT_TEXT,
     OrderView,
     RebalanceMode,
+    Resolution,
     Services,
     SetupError,
     TradeError,
@@ -22,6 +23,7 @@ from buycycle.services import (
     describe_reservation,
     log,
     plan_text,
+    resolve_hint,
     start_log,
 )
 
@@ -75,6 +77,25 @@ def build_parser() -> argparse.ArgumentParser:
     commands.add_parser("reservations", help="예약 거래 목록")
     cancel_reservation = commands.add_parser("cancel-reservation", help="예약 거래 취소")
     cancel_reservation.add_argument("reservation_id", type=int)
+    resolve = commands.add_parser(
+        "resolve-reservation", help="주문이 나간 뒤 실패한 예약 확인: 체결을 확인하고 끝냄"
+    )
+    resolve.add_argument("reservation_id", type=int)
+    choice = resolve.add_mutually_exclusive_group(required=True)
+    choice.add_argument(
+        f"--{Resolution.CARRY.value}",
+        dest="resolution",
+        action="store_const",
+        const=Resolution.CARRY,
+        help="정기 예약은 남은 금액을 다음 정기 매수로 이월, 임의 예약은 그대로 끝냄",
+    )
+    choice.add_argument(
+        f"--{Resolution.REBUY.value}",
+        dest="resolution",
+        action="store_const",
+        const=Resolution.REBUY,
+        help="못 산 금액을 다음 영업일 매수만 예약으로 다시 삼 (매수만 예약)",
+    )
     commands.add_parser(
         "run-reservations",
         help=(
@@ -213,9 +234,14 @@ def run_reservations(services: Services, args: argparse.Namespace) -> int:
             print("예약이 없습니다.")
         for reservation in listed:
             print(describe_reservation(reservation))
+            if reservation.resolutions:
+                print(f"  {resolve_hint(reservation.id, reservation.resolutions)}")
         return 0
     if args.command == "cancel-reservation":
         print(describe_reservation(reservations.cancel(args.reservation_id)))
+        return 0
+    if args.command == "resolve-reservation":
+        print(describe_reservation(reservations.resolve(args.reservation_id, args.resolution)))
         return 0
     for line in reservations.run() or ["할 일이 없습니다."]:
         print(line)

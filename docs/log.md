@@ -88,3 +88,4 @@
 - 놓친 예약 알림(D-077): 그날 주문할 수 없는 시각의 `run-reservations`가 거래일이 지난 대기 예약을 다음 영업일로 옮기고 알림, 정기 예약은 말일까지 못 하면 실패와 그 달 금액 이월. 기능 파일 `reservations.md`에 `missed` 추가
 - 모르는 텔레그램 명령에 쓸 수 있는 명령으로 답함(D-078): `/`로 시작하는 다른 글(`/cancle`, `/start`)에 사용법 답장
 - 정기 계획 알림의 연속 미매수 종목과 같은 날 정기 매수 먼저(D-079): `OrderService.bought_codes`로 지난 정기 매수 체결 종목을 읽어 `⏸ 연속 미매수: 종목 N번째`, 예약 실행기는 정기 예약을 임의 예약보다 먼저 주문
+- 주문 뒤 실패 확인(D-080): `run-reservations`가 2시간 넘게 `주문 중`인 예약을 끊긴 실행으로 닫음(주문 없던 정기 예약은 다음 영업일, 나머지는 실패), 주문이 나간 뒤 실패한 예약을 `ReservationService.resolve`로 확인(주문·재주문 체결을 다시 조회하고 이월 또는 다음 영업일 다시 매수 예약, `일부 완료`로 닫음). `buycycle resolve-reservation N --carry|--rebuy`, `POST /api/reservations/{번호}/resolve`, 예약 거래 표의 확인 버튼과 배너, 실패 알림과 예약 목록의 확인 안내. 기능 파일 `reservations.md`에 `stale-ordering`, `resolve` 추가

@@ -28,7 +28,9 @@ from buycycle.services.reservations import (
     PLAN_ALERT_TEXT,
     ReservationService,
     ReservationView,
+    Resolution,
     describe_reservation,
+    resolve_hint,
 )
 from buycycle.services.sell import SellLine, SellPlan, SellQuote, SellService
 from buycycle.services.trading_hours import clock_text
@@ -56,6 +58,7 @@ __all__ = [
     "RebalanceService",
     "ReservationService",
     "ReservationView",
+    "Resolution",
     "SellLine",
     "SellPlan",
     "SellQuote",
@@ -72,5 +75,6 @@ __all__ = [
     "describe_reservation",
     "log",
     "plan_text",
+    "resolve_hint",
     "start_log",
 ]

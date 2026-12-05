@@ -151,6 +151,9 @@ def test_reserve_then_cancel(client: TestClient, notifications_to_file: Path) ->
     assert cancelled["status_label"] == "취소됨"
     assert [r["status_label"] for r in client.get("/api/reservations").json()] == ["취소됨"]
     assert not notifications_to_file.exists()
+    refused = client.post("/api/reservations/1/resolve", json={"resolution": "carry"})
+    assert refused.status_code == 400
+    assert "확인할 것이 없습니다" in refused.json()["detail"]
 
 
 def test_plan_alert_sends_the_plan(client: TestClient, notifications_to_file: Path) -> None:

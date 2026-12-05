@@ -4,6 +4,7 @@ import { HStack } from '@astryxdesign/core/HStack'
 import { DateInput } from '@astryxdesign/core/DateInput'
 import { Text } from '@astryxdesign/core/Text'
 import { useToast } from '@astryxdesign/core/Toast'
+import { VStack } from '@astryxdesign/core/VStack'
 import type { ISODateString } from '@astryxdesign/core/Calendar'
 import { useState } from 'react'
 import { DEFAULT_MODE_AMOUNT, api, call, requestAmount, useAction, useOnMount, won, type Info, type Schemas } from '../api'
@@ -12,6 +13,12 @@ import { FitTable } from '../table'
 import { reservationTone } from '../status'
 
 type Reservation = Schemas['ReservationView']
+type Resolution = Schemas['Resolution']
+
+const actionLabels = (r: Reservation) => [
+  ...(r.can_cancel ? [`예약 ${r.id}번 취소`] : []),
+  ...r.resolutions.map(option => `예약 ${r.id}번 ${option.label}`),
+]
 
 export function Reservations({ info }: { info: Info }) {
   const { error, running, run } = useAction()
@@ -47,6 +54,18 @@ export function Reservations({ info }: { info: Info }) {
     }
   }
 
+  async function resolve(id: number, resolution: Resolution) {
+    const params = { path: { reservation_id: id } }
+    const body = { resolution }
+    const reply = await run(`resolve-${id}-${resolution}`, () =>
+      call(api.POST('/api/reservations/{reservation_id}/resolve', { params, body })),
+    )
+    if (reply) {
+      showToast({ body: `예약 ${reply.id}번: ${reply.message ?? reply.status_label}` })
+      await load()
+    }
+  }
+
   const columns = [
     { key: 'id', header: '번호' },
     { key: 'monthly', header: '구분', renderCell: (r: Reservation) => (r.monthly ? '정기' : '임의') },
@@ -58,20 +77,33 @@ export function Reservations({ info }: { info: Info }) {
     {
       key: 'actions',
       header: '',
-      fit: (r: Reservation) => (r.can_cancel ? `예약 ${r.id}번 취소` : ''),
+      fit: (r: Reservation) => actionLabels(r).reduce((a, b) => (b.length > a.length ? b : a), ''),
       fitAs: 'button' as const,
-      renderCell: (r: Reservation) =>
-        r.can_cancel && (
-          <Button
-            label={`예약 ${r.id}번 취소`}
-            size="sm"
-            variant="destructive"
-            isLoading={running === `cancel-${r.id}`}
-            onClick={() => cancel(r.id)}
-          />
-        ),
+      renderCell: (r: Reservation) => (
+        <VStack gap={1}>
+          {r.can_cancel && (
+            <Button
+              label={`예약 ${r.id}번 취소`}
+              size="sm"
+              variant="destructive"
+              isLoading={running === `cancel-${r.id}`}
+              onClick={() => cancel(r.id)}
+            />
+          )}
+          {r.resolutions.map(option => (
+            <Button
+              key={option.value}
+              label={`예약 ${r.id}번 ${option.label}`}
+              size="sm"
+              isLoading={running === `resolve-${r.id}-${option.value}`}
+              onClick={() => resolve(r.id, option.value)}
+            />
+          ))}
+        </VStack>
+      ),
     },
   ]
+  const unconfirmed = reservations?.filter(r => r.resolutions.length).map(r => `${r.id}번`) ?? []
 
   return (
     <Page title="예약 거래">
@@ -84,6 +116,13 @@ export function Reservations({ info }: { info: Info }) {
         </HStack>
       </FormCard>
       <ErrorBanner message={error} />
+      {unconfirmed.length > 0 && (
+        <Banner
+          status="warning"
+          title="주문이 나간 뒤 실패한 예약이 있습니다"
+          description={`예약 ${unconfirmed.join(', ')}: 주문과 체결에서 결과를 본 뒤 표의 버튼으로 남은 금액을 어떻게 할지 골라 주세요.`}
+        />
+      )}
       {reserved && (
         <Banner status="success" title={reserved.description}>
           <Lines text={reserved.plan_text} />
