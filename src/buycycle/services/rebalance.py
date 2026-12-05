@@ -1,7 +1,7 @@
 import time
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import date, datetime
 
 from buycycle.config import TradingMode
 from buycycle.core.broker.models import (
@@ -89,6 +89,12 @@ class RebalanceResult:
     note: str
 
 
+@dataclass(frozen=True)
+class PastBuy:
+    trade_date: date
+    codes: frozenset[str]
+
+
 class RebalanceService:
     def __init__(
         self,
@@ -100,6 +106,7 @@ class RebalanceService:
         targets: Callable[[], Mapping[str, int]],
         now: Callable[[], datetime] = now_kst,
         sleep: Callable[[float], None] = time.sleep,
+        targeted_since: Callable[[], Mapping[str, date]] = dict,
     ) -> None:
         self._broker = broker
         self._orders = orders
@@ -107,6 +114,7 @@ class RebalanceService:
         self._alerts = alerts
         self._backup = backup
         self._targets = targets
+        self._targeted_since = targeted_since
         self._now = now
         self._sleep = sleep
         self._fills = OrderService(broker, orders, mode, alerts, backup, now)
@@ -192,10 +200,11 @@ class RebalanceService:
         mode: RebalanceMode,
         amount: int | None,
         title: str,
-        past_buys: Sequence[frozenset[str]] = (),
+        past_buys: Sequence[PastBuy] = (),
     ) -> RebalancePlan:
         plan = self.plan(mode, amount)
-        text = plan_text(plan, title) + suggestion_text(plan) + missed_text(plan, past_buys)
+        missed = missed_text(plan, past_buys, self._targeted_since())
+        text = plan_text(plan, title) + suggestion_text(plan) + missed
         self._alerts.send(text, plan.sell_amount + plan.buy_amount)
         return plan
 
@@ -432,13 +441,19 @@ def suggestion_text(plan: RebalancePlan) -> str:
     return f"\n⚖️ {after}" if after else ""
 
 
-def missed_text(plan: RebalancePlan, past_buys: Sequence[frozenset[str]]) -> str:
+def missed_text(
+    plan: RebalancePlan, past_buys: Sequence[PastBuy], targeted_since: Mapping[str, date]
+) -> str:
     streaks = []
     for line in plan.lines:
         if line.buy_quantity:
             continue
-        missed = next((i for i, bought in enumerate(past_buys) if line.stock_code in bought), None)
-        count = (len(past_buys) if missed is None else missed) + 1
+        since = targeted_since.get(line.stock_code, date.min)
+        count = 1
+        for past in past_buys:
+            if line.stock_code in past.codes or past.trade_date < since:
+                break
+            count += 1
         if count >= MISSED_STREAK_SHOWN:
             streaks.append(f"{_label(line)} {count}번째")
     return f"\n⏸ 연속 미매수: {', '.join(streaks)}" if streaks else ""

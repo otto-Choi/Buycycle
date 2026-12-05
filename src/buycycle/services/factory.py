@@ -80,7 +80,9 @@ def create_services(settings: Settings | None = None) -> Services:
     mode = settings.trading_mode
     alerts = Alerts(_notifier(settings), mode, settings.max_single_run_amount)
     targets = TargetService(TargetRepository(sessions), settings.targets_path)
-    rebalance = RebalanceService(broker, orders, mode, alerts, backup, targets.current)
+    rebalance = RebalanceService(
+        broker, orders, mode, alerts, backup, targets.current, targeted_since=targets.targeted_since
+    )
     order_service = OrderService(broker, orders, mode, alerts, backup)
     return Services(
         mode=mode,

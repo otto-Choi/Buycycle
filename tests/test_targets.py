@@ -1,4 +1,4 @@
-from datetime import datetime
+from datetime import date, datetime
 from pathlib import Path
 
 import pytest
@@ -130,3 +130,25 @@ def test_next_rebalance_plan_uses_the_replaced_weights(
         ("360750", 1000),
     ]
     assert after.confirmation == "b069500=82,b360750=18"
+
+
+def test_targeted_since_names_stocks_added_after_the_first_set(
+    sessions: sessionmaker[Session], csv_path: Path
+) -> None:
+    repository = TargetRepository(sessions)
+    targets = TargetService(repository, csv_path)
+    assert targets.targeted_since() == {}
+    repository.save({"069500": 6000, "360750": 4000}, datetime(2026, 11, 1, 9, tzinfo=KST))
+    repository.save({"069500": 10000}, datetime(2026, 11, 20, 9, tzinfo=KST))
+    repository.save(
+        {"069500": 5000, "360750": 3000, "411060": 2000}, datetime(2026, 12, 3, 23, tzinfo=KST)
+    )
+
+    assert targets.targeted_since() == {"360750": date(2026, 12, 3), "411060": date(2026, 12, 3)}
+
+
+def test_code_with_a_trailing_newline_is_refused(
+    sessions: sessionmaker[Session], csv_path: Path
+) -> None:
+    with pytest.raises(TradeError, match="6자리"):
+        make_targets(sessions, csv_path).replace([TargetWeight("069500\n", 10000)])

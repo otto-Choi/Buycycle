@@ -14,7 +14,13 @@ from buycycle.core.broker.models import (
 from buycycle.core.db.repository import OrderRepository
 from buycycle.core.rebalance.quantity import RebalanceMode
 from buycycle.services.orders import TradeError
-from buycycle.services.rebalance import RebalanceService, plan_text, weights_suggestion
+from buycycle.services.rebalance import (
+    PastBuy,
+    RebalanceService,
+    missed_text,
+    plan_text,
+    weights_suggestion,
+)
 from buycycle.services.trading_hours import KST
 from notifiers import list_alerts
 
@@ -217,3 +223,21 @@ def test_weights_without_any_holding_suggest_nothing(sessions: sessionmaker[Sess
 
     assert [(w.weight, w.target_weight) for w in weights] == [(0, 6000), (0, 4000)]
     assert weights_suggestion(weights) is None
+
+
+def test_missed_streak_counts_only_months_since_the_stock_became_a_target(
+    sessions: sessionmaker[Session],
+) -> None:
+    plan = make_service(sessions, FakeBroker(holdings={"069500": 1000})).plan(
+        RebalanceMode.BUY, 1_000_000
+    )
+    past = [
+        PastBuy(date(2026, 11, 2), frozenset({"360750"})),
+        PastBuy(date(2026, 10, 1), frozenset({"360750"})),
+        PastBuy(date(2026, 9, 1), frozenset({"069500"})),
+    ]
+
+    since_november = {"069500": date(2026, 11, 1)}
+    assert missed_text(plan, past, {}) == "\n⏸ 연속 미매수: 069500 3번째"
+    assert missed_text(plan, past, since_november) == "\n⏸ 연속 미매수: 069500 2번째"
+    assert missed_text(plan, past, {"069500": date(2026, 12, 1)}) == ""

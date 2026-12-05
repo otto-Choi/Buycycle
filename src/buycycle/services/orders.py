@@ -20,7 +20,7 @@ from buycycle.services.trading_hours import KST, ORDER_WINDOW_TEXT, is_order_win
 
 log = logging.getLogger(__name__)
 
-STOCK_CODE_PATTERN = re.compile(r"^[0-9A-Z]{6}$")
+STOCK_CODE_PATTERN = re.compile(r"[0-9A-Z]{6}")
 
 
 class TradeError(Exception):
@@ -250,7 +250,7 @@ class Alerts:
 
 def normalize_code(stock_code: str) -> str:
     code = stock_code.strip().upper()
-    if not STOCK_CODE_PATTERN.match(code):
+    if not STOCK_CODE_PATTERN.fullmatch(code):
         raise TradeError("종목코드는 6자리로 입력해 주세요 (예: 069500)")
     return code
 
@@ -505,11 +505,7 @@ class OrderService:
         return updated
 
     def refresh_orders(self, request_key_prefix: str) -> list[OrderView]:
-        records = self._orders.find_by_request_key_prefix(request_key_prefix)
-        for record in records:
-            if (reorder := self._orders.find_by_request_key(f"reorder-{record.id}")) is not None:
-                records.append(reorder)
-        return [self.refresh_fill(record.id) for record in records]
+        return [self.refresh_fill(record.id) for record in self._with_reorders(request_key_prefix)]
 
     def has_orders(self, request_key_prefix: str) -> bool:
         return bool(self._orders.find_by_request_key_prefix(request_key_prefix))
@@ -517,9 +513,16 @@ class OrderService:
     def bought_codes(self, request_key_prefix: str) -> frozenset[str]:
         return frozenset(
             record.stock_code
-            for record in self._orders.find_by_request_key_prefix(request_key_prefix)
+            for record in self._with_reorders(request_key_prefix)
             if record.side == Side.BUY and record.filled_quantity > 0
         )
+
+    def _with_reorders(self, request_key_prefix: str) -> list[OrderRecord]:
+        records = self._orders.find_by_request_key_prefix(request_key_prefix)
+        for record in records:
+            if (reorder := self._orders.find_by_request_key(f"reorder-{record.id}")) is not None:
+                records.append(reorder)
+        return records
 
     def list_orders(self) -> list[OrderView]:
         records = self._orders.list_recent()
