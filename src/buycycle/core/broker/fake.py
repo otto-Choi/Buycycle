@@ -1,3 +1,4 @@
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import date
 
@@ -21,6 +22,8 @@ class FakeBroker:
     orders: dict[str, tuple[str, int, int]] = field(default_factory=dict)
     cancelled: set[str] = field(default_factory=set)
     sell_orders: set[str] = field(default_factory=set)
+    order_dates: dict[str, date] = field(default_factory=dict)
+    today: Callable[[], date] = date.today
 
     def get_price(self, stock_code: str) -> int:
         price = self.prices.get(stock_code, self.default_price)
@@ -79,10 +82,13 @@ class FakeBroker:
         return [
             (no, qty)
             for no, (code, qty, _) in self.orders.items()
-            if code == stock_code and (no in self.sell_orders) != buy
+            if code == stock_code
+            and (no in self.sell_orders) != buy
+            and self.order_dates.get(no) == order_date
         ]
 
     def _order(self, stock_code: str, quantity: int, fill_price: int) -> OrderAck:
         order_no = f"{len(self.orders) + 1:010d}"
         self.orders[order_no] = (stock_code, quantity, fill_price)
+        self.order_dates[order_no] = self.today()
         return OrderAck(order_no=order_no)

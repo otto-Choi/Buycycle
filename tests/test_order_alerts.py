@@ -8,7 +8,14 @@ from sqlalchemy.orm import Session, sessionmaker
 
 from buycycle.core.broker.fake import FakeBroker
 from buycycle.core.db.repository import OrderRepository
-from buycycle.core.notify import FileNotifier, Notifier, NotifyError, TelegramNotifier
+from buycycle.core.notify import (
+    TELEGRAM_MAX_TEXT_LENGTH,
+    FileNotifier,
+    Notifier,
+    NotifyError,
+    TelegramNotifier,
+    _chunks,
+)
 from buycycle.services.buy import BuyService
 from buycycle.services.orders import Alerts, OrderService, TradeError
 from buycycle.services.trading_hours import KST
@@ -149,3 +156,18 @@ def test_plan_alert_warns_only_above_the_cap() -> None:
     alerts.send("계획", 101)
 
     assert ["상한" in text for text in notifier.sent] == [False, True]
+
+
+def test_long_line_is_split_not_dropped() -> None:
+    text = "x" * 5000 + "\n끝"
+
+    chunks = _chunks(text)
+
+    assert "".join(chunks) == text
+    assert all(len(chunk) <= TELEGRAM_MAX_TEXT_LENGTH for chunk in chunks)
+
+
+def test_failed_result_alert_is_logged(caplog: pytest.LogCaptureFixture) -> None:
+    Alerts(BrokenNotifier(), "paper", 100).after("결과")
+
+    assert "알림 전송 실패" in caplog.text

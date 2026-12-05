@@ -6,7 +6,12 @@ import pytest
 from sqlalchemy.orm import Session, sessionmaker
 
 from buycycle.core.broker.fake import FakeBroker
-from buycycle.core.broker.models import OrderAck, OrderStatusUnknownError
+from buycycle.core.broker.models import (
+    BrokerError,
+    OrderAck,
+    OrderFill,
+    OrderStatusUnknownError,
+)
 from buycycle.core.db.repository import CarryRepository, OrderRepository, ReservationRepository
 from buycycle.core.rebalance.quantity import RebalanceMode
 from buycycle.services.orders import OrderService, TradeError
@@ -324,3 +329,21 @@ def test_order_that_never_reached_the_broker_is_reordered(
     assert [code for code, _, _ in broker.orders.values()].count("360750") == 1
     assert broker.cancelled == set()
     assert "주문 없음 확인" in notifier.sent[-1]
+
+
+class BlindBroker(FakeBroker):
+    def get_fill(self, order_no: str, order_date: date) -> OrderFill | None:
+        raise BrokerError("조회 실패")
+
+
+def test_monthly_carry_is_not_recorded_while_fills_are_unknown(
+    sessions: sessionmaker[Session],
+) -> None:
+    clock = Clock(MONDAY_MORNING)
+    service, notifier = make(sessions, BlindBroker(holdings={"069500": 80}), clock, 1_500_000)
+
+    [*_, line] = service.run()
+
+    assert line.startswith("예약 1번: 일부 완료")
+    assert service.carry_balance() == 0
+    assert "체결을 알 수 없어 이월은 기록하지 않았습니다" in notifier.sent[-1]

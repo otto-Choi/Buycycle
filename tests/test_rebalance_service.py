@@ -1,10 +1,16 @@
-from datetime import datetime
+from datetime import date, datetime
 
 import pytest
 from sqlalchemy.orm import Session, sessionmaker
 
 from buycycle.core.broker.fake import FakeBroker
-from buycycle.core.broker.models import Balance, Holding, PriceUnavailableError
+from buycycle.core.broker.models import (
+    Balance,
+    BrokerError,
+    Holding,
+    OrderFill,
+    PriceUnavailableError,
+)
 from buycycle.core.db.repository import OrderRepository
 from buycycle.core.rebalance.quantity import RebalanceMode
 from buycycle.services.orders import TradeError
@@ -152,3 +158,19 @@ def test_halted_holding_is_checked_before_trading_and_left_out(
 
     assert plan.excluded == (("069500", "069500: 거래정지 종목입니다"),)
     assert all(line.sell_quantity == 0 for line in plan.lines)
+
+
+class BlindBroker(FakeBroker):
+    def get_fill(self, order_no: str, order_date: date) -> OrderFill | None:
+        raise BrokerError("조회 실패")
+
+
+def test_both_stops_before_buying_when_fill_check_fails(sessions: sessionmaker[Session]) -> None:
+    fake = BlindBroker(holdings={"069500": 30, "360750": 70})
+    service = make_service(sessions, fake)
+
+    plan = service.plan(RebalanceMode.BOTH, 0)
+    result = service.place(RebalanceMode.BOTH, 0, plan.confirmation, "k")
+
+    assert orders_of(fake) == [("360750", 30)]
+    assert "체결 조회 실패" in result.note and "매수하지 않았습니다" in result.note

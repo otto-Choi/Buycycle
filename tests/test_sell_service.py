@@ -1,4 +1,4 @@
-from datetime import datetime
+from datetime import datetime, timedelta
 from pathlib import Path
 
 import pytest
@@ -18,13 +18,14 @@ TARGETS = {"069500": 6000, "360750": 4000}
 
 
 def test_fake_broker_finds_orders_by_side() -> None:
-    broker = FakeBroker(holdings={"069500": 5})
+    broker = FakeBroker(holdings={"069500": 5}, today=MARKET_OPEN.date)
     buy = broker.buy_market("069500", 2).order_no
     sell = broker.sell_market("069500", 2).order_no
     today = MARKET_OPEN.date()
 
     assert broker.find_orders(today, "069500", buy=True) == [(buy, 2)]
     assert broker.find_orders(today, "069500", buy=False) == [(sell, 2)]
+    assert broker.find_orders(today - timedelta(days=1), "069500", buy=True) == []
 
 
 def make_service(

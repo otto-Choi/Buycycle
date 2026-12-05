@@ -201,7 +201,7 @@ def test_fill_above_requested_amount_is_noted(sessions: sessionmaker[Session]) -
 def test_unknown_order_found_in_the_daily_orders_is_tracked(
     sessions: sessionmaker[Session],
 ) -> None:
-    broker = LostReplyBroker(prices={"069500": 35_000})
+    broker = LostReplyBroker(prices={"069500": 35_000}, today=MARKET_OPEN.date)
     order = make_service(sessions, broker).place_buy("069500", 100_000, "key")
 
     updated = order_service(sessions, broker).refresh_fill(order.id)
@@ -213,7 +213,7 @@ def test_unknown_order_found_in_the_daily_orders_is_tracked(
 def test_unknown_order_missing_from_the_daily_orders_becomes_reorderable(
     sessions: sessionmaker[Session],
 ) -> None:
-    broker = LostReplyBroker(prices={"069500": 35_000})
+    broker = LostReplyBroker(prices={"069500": 35_000}, today=MARKET_OPEN.date)
     broker.reaches_broker = False
     make_service(sessions, FakeBroker(prices={"069500": 35_000})).place_buy("069500", 100_000, "a")
     broker.orders = {"0000000001": ("069500", 2, 35_000)}
@@ -230,3 +230,27 @@ def test_unknown_order_missing_from_the_daily_orders_becomes_reorderable(
     broker.reaches_broker = True
     assert later.reorder(order.id).status == "unknown"
     assert later.refresh_fill(order.id + 1).order_no == "0000000002"
+
+
+def test_stale_ordering_order_is_reconciled(sessions: sessionmaker[Session]) -> None:
+    broker = FakeBroker(prices={"069500": 35_000}, today=MARKET_OPEN.date)
+    order_no = broker.buy_market("069500", 2).order_no
+    record = OrderRepository(sessions).create(
+        request_key="k",
+        mode="paper",
+        side="buy",
+        stock_code="069500",
+        requested_amount=70_000,
+        quoted_price=35_000,
+        quantity=2,
+        status="ordering",
+        now=MARKET_OPEN,
+    )
+
+    soon = order_service(sessions, broker, MARKET_OPEN + timedelta(minutes=1))
+    later = order_service(sessions, broker, MARKET_OPEN + timedelta(minutes=3))
+
+    waiting = soon.refresh_fill(record.id)
+    assert (waiting.status, waiting.can_check_fill) == ("ordering", True)
+    found = later.refresh_fill(record.id)
+    assert (found.status, found.order_no) == ("filled", order_no)

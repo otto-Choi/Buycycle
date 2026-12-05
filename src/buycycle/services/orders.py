@@ -1,3 +1,4 @@
+import logging
 import re
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, replace
@@ -15,6 +16,8 @@ from buycycle.core.broker.models import (
 from buycycle.core.db.repository import OrderRecord, OrderRepository
 from buycycle.core.notify import Notifier, NotifyError
 from buycycle.services.trading_hours import KST, is_order_window
+
+log = logging.getLogger(__name__)
 
 STOCK_CODE_PATTERN = re.compile(r"^[0-9A-Z]{6}$")
 
@@ -74,6 +77,8 @@ STATUS_ICONS = {
 }
 REORDERABLE_STATUSES = frozenset({OrderStatus.CANCELLED, OrderStatus.NOT_PLACED})
 UNKNOWN_GRACE = timedelta(seconds=25)
+STALE_ORDERING = timedelta(minutes=2)
+RECONCILED_STATUSES = frozenset({OrderStatus.UNKNOWN, OrderStatus.ORDERING})
 
 
 @dataclass(frozen=True)
@@ -118,7 +123,7 @@ def view(record: OrderRecord) -> OrderView:
         filled_quantity=record.filled_quantity,
         filled_amount=record.filled_amount,
         message=record.message,
-        can_check_fill=can_cancel or status is OrderStatus.UNKNOWN,
+        can_check_fill=can_cancel or status in RECONCILED_STATUSES,
         can_cancel=can_cancel,
         can_reorder=status in REORDERABLE_STATUSES and record.quantity > record.filled_quantity,
     )
@@ -179,8 +184,8 @@ class Alerts:
     def after(self, text: str) -> None:
         try:
             self._notifier.send(self._compose(text, None))
-        except NotifyError:
-            return
+        except NotifyError as error:
+            log.warning("알림 전송 실패: %s", error)
 
     def _compose(self, text: str, amount: int | None) -> str:
         if amount is None or amount <= self._max_amount:
@@ -300,7 +305,10 @@ class OrderService:
 
     def refresh_fill(self, order_id: int) -> OrderView:
         record = self._record(order_id)
-        if record.status == OrderStatus.UNKNOWN:
+        if record.status == OrderStatus.UNKNOWN or (
+            record.status == OrderStatus.ORDERING
+            and self._now() - record.created_at >= STALE_ORDERING
+        ):
             return self._reconcile(record)
         if record.order_no is None:
             return view(record)
