@@ -209,6 +209,12 @@ def _reservation(row: ReservationRow) -> ReservationRecord:
     )
 
 
+@dataclass(frozen=True)
+class Carry:
+    amount: int
+    note: str
+
+
 class ReservationRepository:
     def __init__(self, sessions: sessionmaker[Session]) -> None:
         self._sessions = sessions
@@ -275,6 +281,7 @@ class ReservationRepository:
         now: datetime,
         message: str | None = None,
         trade_date: date | None = None,
+        carry: Carry | None = None,
     ) -> bool:
         with self._sessions.begin() as session:
             result = session.connection().execute(
@@ -290,23 +297,21 @@ class ReservationRepository:
                     **({} if trade_date is None else {"trade_date": trade_date}),
                 )
             )
+            if result.rowcount and carry is not None:
+                session.add(
+                    CarryEntryRow(
+                        reservation_id=reservation_id,
+                        amount=carry.amount,
+                        note=carry.note,
+                        created_at_utc=_to_utc_naive(now),
+                    )
+                )
             return bool(result.rowcount)
 
 
 class CarryRepository:
     def __init__(self, sessions: sessionmaker[Session]) -> None:
         self._sessions = sessions
-
-    def add(self, *, reservation_id: int, amount: int, note: str, now: datetime) -> None:
-        with self._sessions.begin() as session:
-            session.add(
-                CarryEntryRow(
-                    reservation_id=reservation_id,
-                    amount=amount,
-                    note=note,
-                    created_at_utc=_to_utc_naive(now),
-                )
-            )
 
     def balance(self) -> int:
         with self._sessions() as session:
