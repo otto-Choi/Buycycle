@@ -53,7 +53,7 @@ function Monthly({ overview, reservations, month }: { overview: Schemas['Overvie
           {thisMonth ? (
             <Status tone={reservationTone(thisMonth.status)} label={`${thisMonth.trade_date} ${thisMonth.status_label}`} />
           ) : (
-            <Text color="secondary">아직 없음 (첫 영업일 실행 때 만들어짐)</Text>
+            <Text color="secondary">아직 없음 (이번 달 첫 예약 실행 때 만들어짐)</Text>
           )}
         </MetadataListItem>
         <MetadataListItem label="다음 예약">
