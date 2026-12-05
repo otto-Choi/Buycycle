@@ -62,8 +62,21 @@ class Clock:
         self.moment += timedelta(seconds=seconds)
 
 
+class ListInbox:
+    def __init__(self) -> None:
+        self.messages: list[str] = []
+
+    def read(self) -> list[str]:
+        texts, self.messages = self.messages, []
+        return texts
+
+
 def make(
-    sessions: sessionmaker[Session], broker: FakeBroker, clock: Clock, monthly_amount: int = 0
+    sessions: sessionmaker[Session],
+    broker: FakeBroker,
+    clock: Clock,
+    monthly_amount: int = 0,
+    inbox: ListInbox | None = None,
 ) -> tuple[ReservationService, ListNotifier]:
     alerts, notifier = list_alerts()
     orders = OrderRepository(sessions)
@@ -88,6 +101,7 @@ def make(
         monthly_amount=monthly_amount,
         now=clock.now,
         sleep=clock.sleep,
+        inbox=inbox,
     )
     return service, notifier
 
@@ -131,6 +145,55 @@ def test_cancelled_during_the_wait_orders_nothing(sessions: sessionmaker[Session
 
     assert log[-1] == "예약 1번: 취소되었거나 다른 실행이 맡아 주문하지 않음"
     assert broker.orders == {}
+
+
+def test_telegram_cancel_during_the_wait_orders_nothing(sessions: sessionmaker[Session]) -> None:
+    broker = FakeBroker(holdings={"069500": 80})
+    clock = Clock(FRIDAY_EVENING)
+    inbox = ListInbox()
+    service, notifier = make(sessions, broker, clock, inbox=inbox)
+    reservation, _ = service.reserve(RebalanceMode.BUY, 1_000_000)
+    clock.moment = MONDAY_MORNING
+
+    def send_on_first_poll() -> None:
+        if not clock.slept:
+            inbox.messages.extend(["/cancel", "안녕", f"/cancel {reservation.id}"])
+
+    clock.during_sleep = send_on_first_poll
+
+    log = service.run()
+
+    assert "멈추려면 텔레그램 /cancel 1" in notifier.sent[1]
+    assert clock.slept[0] == 15
+    assert log[-3:] == [
+        "텔레그램 /cancel: 멈출 예약 번호를 붙여 보내 주세요 (예: /cancel 1)",
+        "텔레그램 /cancel: 예약 1번: 2026-12-07 매수만 1,000,000원, 취소됨",
+        "예약 1번: 취소되었거나 다른 실행이 맡아 주문하지 않음",
+    ]
+    assert notifier.sent[-1].splitlines() == [
+        "[모의투자]",
+        "텔레그램 /cancel: 예약 1번: 2026-12-07 매수만 1,000,000원, 취소됨",
+    ]
+    assert broker.orders == {}
+
+
+def test_telegram_cancel_sent_before_the_morning_run_stops_it(
+    sessions: sessionmaker[Session],
+) -> None:
+    broker = FakeBroker(holdings={"069500": 80})
+    clock = Clock(FRIDAY_EVENING)
+    inbox = ListInbox()
+    service, _ = make(sessions, broker, clock, inbox=inbox)
+    service.reserve(RebalanceMode.BUY, 1_000_000)
+    inbox.messages = ["/cancel 1", "/cancel@buycycle_bot 1"]
+    clock.moment = MONDAY_MORNING
+
+    assert service.run() == [
+        "텔레그램 /cancel: 예약 1번: 2026-12-07 매수만 1,000,000원, 취소됨",
+        "텔레그램 /cancel: 예약 1번은 취소됨 상태라 취소할 수 없습니다",
+    ]
+    assert broker.orders == {}
+    assert clock.slept == []
 
 
 def test_missed_reservation_catches_up_on_the_next_trading_day(

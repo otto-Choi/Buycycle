@@ -13,6 +13,7 @@ from buycycle.core.notify import (
     FileNotifier,
     Notifier,
     NotifyError,
+    TelegramInbox,
     TelegramNotifier,
     _chunks,
 )
@@ -119,6 +120,25 @@ def test_telegram_notifier_posts_text_and_reports_failure() -> None:
     body = responses.calls[0].request.body
     assert isinstance(body, bytes)
     assert json.loads(body) == {"chat_id": "42", "text": "[모의투자]\n안녕"}
+
+
+@responses.activate
+def test_telegram_inbox_reads_owner_texts_and_confirms_them() -> None:
+    url = "https://api.telegram.org/botTOKEN/getUpdates"
+    updates = [
+        {"update_id": 7, "message": {"chat": {"id": 42}, "text": "/cancel 1"}},
+        {"update_id": 8, "message": {"chat": {"id": 99}, "text": "/cancel 2"}},
+        {"update_id": 9, "edited_message": {"chat": {"id": 42}, "text": "/cancel 3"}},
+    ]
+    responses.get(url, json={"ok": True, "result": updates})
+    responses.get(url, json={"ok": True, "result": []})
+    responses.get(url, status=409, json={"ok": False, "description": "Conflict"})
+    inbox = TelegramInbox("TOKEN", "42")
+
+    assert inbox.read() == ["/cancel 1"]
+    assert "offset=10" in str(responses.calls[1].request.url)
+    with pytest.raises(NotifyError, match="409"):
+        inbox.read()
 
 
 def test_file_notifier_appends(tmp_path: Path) -> None:

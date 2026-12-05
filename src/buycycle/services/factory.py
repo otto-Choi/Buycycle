@@ -18,7 +18,7 @@ from buycycle.core.db.repository import (
     OrderRepository,
     ReservationRepository,
 )
-from buycycle.core.notify import FileNotifier, Notifier, TelegramNotifier
+from buycycle.core.notify import FileNotifier, Notifier, TelegramInbox, TelegramNotifier
 from buycycle.services.account import AccountService
 from buycycle.services.backup import backup_database
 from buycycle.services.buy import BuyService
@@ -95,6 +95,7 @@ def create_services(settings: Settings | None = None) -> Services:
             trading_day,
             following_trading_day,
             monthly_amount=settings.monthly_amount,
+            inbox=_inbox(settings),
         ),
         orders=order_service,
         alerts=alerts,
@@ -112,6 +113,14 @@ def _notifier(settings: Settings) -> Notifier:
         )
     return TelegramNotifier(
         settings.telegram_bot_token.get_secret_value(), settings.telegram_chat_id
+    )
+
+
+def _inbox(settings: Settings) -> TelegramInbox | None:
+    if settings.notifier == "file" or settings.telegram_bot_token is None:
+        return None
+    return TelegramInbox(
+        settings.telegram_bot_token.get_secret_value(), settings.telegram_chat_id or ""
     )
 
 
