@@ -92,6 +92,7 @@ Register-ScheduledTask -TaskName "Buycycle run-reservations" -Action $action -Tr
 
 - [구현 계획](docs/plan.md): 단계별 구현 계획
 - [완료 기준](docs/acceptance.md): 기능별로 무엇이 보이고 어떻게 동작하면 완료인지
+- [실전 전환 체크리스트](docs/live-checklist.md): 실전 주문을 켜기 전에 채울 합격 조건 (D-030)
 - [작업 로그](docs/log.md): 수행한 모든 작업의 기록
 - [의사결정 기록](docs/decisions.md): 결정의 근거
 - [메모리 목차](memory/memory.md): 주제별 기록 모음
