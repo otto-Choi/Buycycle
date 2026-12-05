@@ -185,12 +185,13 @@ def test_telegram_cancel_sent_before_the_morning_run_stops_it(
     inbox = ListInbox()
     service, _ = make(sessions, broker, clock, inbox=inbox)
     service.reserve(RebalanceMode.BUY, 1_000_000)
-    inbox.messages = ["/cancel 1", "/cancel@buycycle_bot 1"]
+    inbox.messages = ["/cancel 1", "/cancel@buycycle_bot 1", "/cancle 1", "그냥 글"]
     clock.moment = MONDAY_MORNING
 
     assert service.run() == [
         "텔레그램 /cancel: 예약 1번: 2026-12-07 매수만 1,000,000원, 취소됨",
         "텔레그램 /cancel: 예약 1번은 취소됨 상태라 취소할 수 없습니다",
+        "텔레그램 /cancle: 모르는 명령입니다. 쓸 수 있는 명령은 /cancel 예약번호 (예약 거래 멈춤)",
     ]
     assert broker.orders == {}
     assert clock.slept == []
