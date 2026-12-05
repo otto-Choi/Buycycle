@@ -4,9 +4,9 @@
 한국투자증권(KIS) Open API로 ISA 계좌의 ETF를 매달 초에 목표 비중에 맞춰 자동 매수한다.
 
 확정 사항
-- 스택: Python, SQLite + SQLAlchemy, Streamlit, OS 스케줄러. 도구는 uv, pytest, ruff, pydantic-settings (D-015)
-- 구조: 핵심 로직, 서비스 계층, 화면(Streamlit)을 분리한다. 화면과 작업 명령(월초 자동매수 등)은 서비스 함수만 호출하며, 작업 명령은 화면과 무관하게 OS 스케줄러가 실행한다 (D-016).
-- API 서버(FastAPI)와 React 화면은 지금 만들지 않는다. 화면을 옮길 때 서비스 계층 앞에 붙인다.
+- 스택: Python, SQLite + SQLAlchemy, FastAPI, React(Vite + TypeScript, Astryx 디자인 시스템), OS 스케줄러. 도구는 uv, pytest, ruff, pydantic-settings, npm (D-015, D-072)
+- 구조: 핵심 로직, 서비스 계층, API와 화면을 분리한다. 화면과 작업 명령(월초 자동매수 등)은 서비스 함수만 호출하며, 작업 명령은 화면과 무관하게 OS 스케줄러가 실행한다 (D-016).
+- 화면은 `frontend/`의 React 앱이고, `src/buycycle/api/`의 FastAPI가 서비스 계층 앞에 붙어 화면 빌드 결과와 API를 함께 내준다. 화면 타입은 API 명세(`frontend/openapi.json`)에서 만든다 (D-072).
 - 실행 환경: 내 PC로 시작한다. 이후 서버 이전을 검토한다.
 - LLM은 사용하지 않는다.
 - 주문: 사용자 개입 없이 자동 진행하되 알림 전달은 필수, 매수만으로 비중 맞춤, 모의투자 우선(실전은 명시적 전환)
@@ -67,10 +67,11 @@
 | `src/buycycle/core/db/` | SQLAlchemy 모델과 저장소 | config |
 | `src/buycycle/services/` | 화면과 작업 명령이 부르는 유일한 진입점 | core, config |
 | `src/buycycle/jobs/` | `run_monthly` 등 작업 명령 | services |
-| `src/buycycle/ui/` | Streamlit 화면 | services |
+| `src/buycycle/api/` | 화면이 부르는 HTTP API(FastAPI), 화면 빌드 결과 제공 | services |
+| `frontend/` | React 화면(Vite, TypeScript, Astryx) | `api`의 HTTP 명세 |
 
-- 의존 방향은 `ui`, `jobs` → `services` → `core` 한쪽으로만 흐른다. `core`는 `services`, `ui`, `jobs`를 import하지 않고, `ui`는 `core`를 직접 부르지 않는다.
-- 서비스 함수는 Streamlit 객체가 아닌 Python 기본 타입이나 데이터 클래스를 주고받는다. 나중에 FastAPI를 붙일 때 그대로 응답 모델로 쓸 수 있게 하기 위해서다.
+- 의존 방향은 `api`, `jobs` → `services` → `core` 한쪽으로만 흐른다. `core`는 `services`, `api`, `jobs`를 import하지 않고, `api`는 `core`를 직접 부르지 않는다.
+- 서비스 함수는 Python 기본 타입이나 데이터 클래스를 주고받는다. API가 그대로 응답 모델로 쓴다.
 - 산출: `pyproject.toml`과 `uv.lock`, 설정 테스트가 통과하는 pytest, ruff와 mypy 설정, 위 디렉터리 골격, 설정 클래스(`TRADING_MODE`만). DB 모델과 Streamlit 화면은 쓰는 단계에서 만든다 (D-020).
 - 통합 검사 명령: 저장소 최상단에서 `uv run poe check`. 린트, 포맷 확인, 타입 검사(mypy strict), 테스트를 순서대로 모두 실행하고 하나라도 실패하면 실패로 끝난다 (D-035, D-036).
 - 의존성은 쓰는 단계에서 추가한다. SQLAlchemy와 Alembic 초기 설정은 첫 테이블을 만드는 4단계(토큰 캐시)에서, requests는 4단계에서, Streamlit은 8단계에서 추가한다 (D-037).
@@ -79,7 +80,7 @@
 ### 1.5단계: 한 종목 매수 세로 조각 (모의투자, D-038)
 2단계 전에 ETF 한 종목의 매수 흐름을 화면에서 DB 저장까지 끝까지 만든다.
 - 흐름: 종목코드와 금액 입력 → 현재가 조회 → 정수 주 수량 계산 → 주문 직전 재조회 후 시장가 매수 → "체결 확인" 버튼으로 당일 체결 조회 → DB 반영 (D-040)
-- 구성: `core/broker/kis.py`(모의 서버 전용 클라이언트, 토큰 DB 캐시와 인증 오류 시 1회 재발급), `core/broker/fake.py`(키 없이 쓰는 가짜 증권사), `core/rebalance/quantity.py`, `core/db/`(주문·토큰 테이블과 Alembic 마이그레이션), `services/buy.py`(시간 창, 중복 요청 방지, 금액 초과 방지, 주문 전 DB 백업), `ui/app.py`
+- 구성: `core/broker/kis.py`(모의 서버 전용 클라이언트, 토큰 DB 캐시와 인증 오류 시 1회 재발급), `core/broker/fake.py`(키 없이 쓰는 가짜 증권사), `core/rebalance/quantity.py`, `core/db/`(주문·토큰 테이블과 Alembic 마이그레이션), `services/buy.py`(시간 창, 중복 요청 방지, 금액 초과 방지, 주문 전 DB 백업), 화면
 - 설정과 키 파일: D-039
 - 추가(D-041, D-042): 휴장일 판단, 미체결 취소와 취소 수량 재주문 버튼, 주문 직전·결과 알림. 8단계 화면의 "단일 종목 시험 주문" 탭으로 남긴다.
 
@@ -156,9 +157,9 @@
 - 중복 방지는 5단계의 DB 제약에 의존하므로 여러 번 호출되어도 안전하다. 같은 달에 두 번째 호출이 막히는지, 주문 전 실패 뒤에는 재시도되는지 검증한다.
 - 프로그램이 한 번도 돌지 않은 달은 따로 감시하지 않는다. 체결 알림이 오지 않으면 사용자가 확인한다 (D-029).
 
-### 8단계: Streamlit 대시보드
-- `src/buycycle/ui/`: 목표 비중 편집(DB 원본, 다음 실행부터 반영), 현재 vs 목표 비중, 다음 매수 계획, 임의 매수 요청과 예약 취소, 이력, 이번 실행 정지 버튼, 주문 후 실패 실행의 확인 처리.
-- 화면은 서비스 함수만 호출한다. 앞 단계에서 만든 서비스 함수로 부족한 것만 이 단계에서 추가한다. API 서버는 만들지 않는다.
+### 8단계: 대시보드
+- `frontend/`: 목표 비중 편집(DB 원본, 다음 실행부터 반영), 현재 vs 목표 비중, 다음 매수 계획, 임의 매수 요청과 예약 취소, 이력, 이번 실행 정지 버튼, 주문 후 실패 실행의 확인 처리.
+- 화면은 서비스 함수만 호출한다. 앞 단계에서 만든 서비스 함수로 부족한 것만 이 단계에서 추가한다. 화면은 API(`src/buycycle/api/`)를 거쳐 서비스를 부른다 (D-072).
 - 수동매수도 서비스의 같은 안전장치와 알림을 거친다.
 - 자동매수는 화면 실행 여부와 무관하게 7단계의 작업 명령으로 동작한다.
 
@@ -171,14 +172,13 @@
   - 설정(`src/buycycle/config.py`), KIS 모의 클라이언트와 가짜 브로커(`core/broker/`), DB(`core/db/`, 주문 테이블 `orders`), 수량 계산과 리밸런싱 세 옵션(`core/rebalance/quantity.py`)
   - 휴장일 판단(`core/calendar.py`, KRX 달력과 `config/market-holidays.txt`), 알림(`core/notify.py`, 텔레그램과 파일), 예약 테이블(`reservations`)
   - 서비스(`services/`): 잔고·주문가능금액 조회(`account.py`), 매수(`buy.py`), 종목 지정·전량 매도(`sell.py`), 리밸런싱 매수만·매도만·매수+매도와 계획 알림(`rebalance.py`, D-065, D-066), 주문 목록·체결 확인·미체결 취소·재주문과 주문 알림(`orders.py`), 예약 거래와 실행기(`reservations.py`, D-068), 목표 비중 파일 읽기(`targets.py`)
-  - 화면(`ui/app.py`, `uv run poe ui`)과 명령(`jobs/cli.py`, `uv run buycycle`). 조회, 매수, 리밸런싱, 계획 알림, 매도 2가지, 주문 목록, 체결 확인, 취소와 재주문, 예약 거래를 둘 다에서 할 수 있다. 예약 실행기는 `buycycle run-reservations`를 OS 스케줄러로 돌린다
+  - 화면(`frontend/`와 `api/app.py`, `uv run poe ui`, D-072)과 명령(`jobs/cli.py`, `uv run buycycle`). 조회, 매수, 리밸런싱, 계획 알림, 매도 2가지, 주문 목록, 체결 확인, 취소와 재주문, 예약 거래를 둘 다에서 할 수 있다. 예약 실행기는 `buycycle run-reservations`를 OS 스케줄러로 돌린다
 - 2단계(목표 비중 DB), 실행 장부(D-045), 그 달 정기 매수를 못 했다는 알림은 없다. 이전 구현은 git 기록에만 있다 (D-051, D-055).
 
 ## 추후 발전 방향
 - 보유 비중이 목표 비중과 크게 벗어나면 매수+매도 리밸런싱을 제안 (D-065)
 - 매수량 계산의 오차 기준을 상대 오차로 바꾸는 방안 검토
 - 텔레그램 명령(`/buy 금액` + 확인 버튼)으로 추가매수. 내 chat id만 허용한다.
-- 화면 확장이 필요해지면 서비스 계층 앞에 FastAPI를 붙이고 React(Vite + TypeScript)로 옮긴다 (D-016).
 - 항상 켜진 서버로 이전. 프론트만 Vercel에 배포하는 구성도 검토(백엔드는 SQLite와 장시간 실행 때문에 부적합)
 - ISA 연간 납입한도 검사와 납입 플래닝 (2026년 세제개편 확정 후 검토)
 - 서버 이전 시 미실행 감시(외부 감시 서비스) 검토

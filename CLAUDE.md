@@ -3,7 +3,7 @@
 # Buycycle
 
 한국투자증권(KIS) Open API로 ISA 계좌의 ETF를 매달 초 목표 비중에 맞춰 자동 매수하는 시스템.
-Python, SQLite + SQLAlchemy, Streamlit, OS 스케줄러. uv, pytest, ruff, pydantic-settings. 핵심 로직(core), 서비스(services), 화면(ui)과 작업 명령(jobs)을 분리한다. 월 기본 150만원, 여윳돈 추가 납입 가능. 매수 계획/직전/체결을 텔레그램으로 알림.
+Python, SQLite + SQLAlchemy, FastAPI, React(Vite + TypeScript, Astryx), OS 스케줄러. uv, pytest, ruff, pydantic-settings, npm. 핵심 로직(core), 서비스(services), API(api)와 화면(`frontend/`), 작업 명령(jobs)을 분리한다. 월 기본 150만원, 여윳돈 추가 납입 가능. 매수 계획/직전/체결을 텔레그램으로 알림.
 
 - 계획과 단계: [docs/plan.md](docs/plan.md)
 - 작업 로그: [docs/log.md](docs/log.md), 의사결정: [docs/decisions.md](docs/decisions.md)
@@ -20,13 +20,16 @@ Python, SQLite + SQLAlchemy, Streamlit, OS 스케줄러. uv, pytest, ruff, pydan
 | 거래 모드 기본값은 모의투자, 실전 모드는 거부 | `tests/test_config.py::test_trading_mode_defaults_to_paper`, `tests/test_factory.py::test_live_mode_is_refused`. 실전 키를 읽는 코드가 없다 (D-039) |
 | `docs/decisions.md`의 기존 항목은 고치지 않고, 번호는 D-001부터 1씩 증가 | `tests/test_repo_rules.py::test_decisions_are_append_only` |
 | `.ps1`은 BOM 포함 UTF-8로 저장 | `tests/test_repo_rules.py::test_powershell_scripts_are_utf8_with_bom` |
-| 린트, 포맷, mypy strict, 테스트 통과 | `uv run poe check`, CI |
-| 계층 import 방향: `ui`/`jobs` → `services` → `core`, `ui`/`jobs`의 `core` 직접 import 금지, `core/rebalance`의 `config` import 금지 | import-linter 계약 (`pyproject.toml`의 `[tool.importlinter]`, `uv run poe imports`) |
+| 린트, 포맷, mypy strict, 테스트, 화면 `tsc`(strict)·`oxlint` 통과 | `uv run poe check`, CI |
+| 계층 import 방향: `api`/`jobs` → `services` → `core`, `api`/`jobs`의 `core` 직접 import 금지, `core/rebalance`의 `config` import 금지 | import-linter 계약 (`pyproject.toml`의 `[tool.importlinter]`, `uv run poe imports`) |
 | `TODO`·`FIXME`·`XXX`·`HACK` 주석, 주석 처리한 코드 금지 | ruff `FIX`, `ERA` |
 | 문서(`README.md`, `CLAUDE.md`, `docs/`, `.claude/rules/`, `memory/`)의 경로는 있는 폴더를 가리킨다. 구조를 바꾸면 같은 변경에서 문서도 고친다 (`decisions.md`, `log.md` 제외) | `tests/test_repo_rules.py::test_docs_point_to_existing_folders` |
 | 문서의 `buycycle <명령>`, `verify.py cli -- <명령>`은 `src/buycycle/jobs/cli.py`에 있는 명령이다. 명령을 바꾸면 같은 변경에서 문서도 고친다 (`decisions.md`, `log.md` 제외) | `tests/test_repo_rules.py::test_docs_name_existing_cli_commands` |
 | 화면·명령의 출력 문구나 동작을 바꾸면 같은 변경에서 `.claude/skills/verify-buycycle/features/`의 해당 기능 파일도 고친다 | 규칙만. 판단 사항: 인용 문구 그대로 검사는 f-string 조합 때문에 66건 오탐, 낱말 검사는 실제 드리프트(`그대로`, `지금 → 주문 뒤 / 목표`)를 못 잡음. 주기 점검은 `/pstack:maintain-verification-skill` |
-| 화면·명령·알림 문구의 시각과 대기 시간은 동작을 정하는 상수에서 만든다 (`services/trading_hours.py`의 `clock_text`·`ORDER_WINDOW_TEXT`, `services/reservations.py`의 `PLAN_ALERT_TEXT`·`ORDER_STEP_TEXT`) | `tests/test_repo_rules.py::test_texts_take_times_from_constants`(`src/` 문자열의 `N시`·`N분`·`N초` 금지) |
+| 화면·명령·알림 문구의 시각과 대기 시간은 동작을 정하는 상수에서 만든다 (`services/trading_hours.py`의 `clock_text`·`ORDER_WINDOW_TEXT`, `services/reservations.py`의 `PLAN_ALERT_TEXT`·`ORDER_STEP_TEXT`). 화면(`frontend/`)은 `GET /api/info`로 받는다 | `tests/test_repo_rules.py::test_texts_take_times_from_constants`(`src/` 문자열과 `frontend/src/` 줄의 `N시`·`N분`·`N초` 금지) |
+| 화면의 API 요청·응답 타입은 손으로 쓰지 않고 API 명세에서 만든다 (D-072) | 구조: `frontend/src/schema.d.ts`를 `frontend/openapi.json`에서 생성하고 `openapi-fetch`가 경로·본문·응답을 `tsc`로 검사. `tests/test_api.py::test_frontend_schema_is_current`(API를 바꾸고 `uv run poe api-schema`를 안 하면 실패) |
+| 화면은 Astryx 컴포넌트와 토큰으로만 만든다(원시 `<div>`·`<span>`, 인라인 스타일, 직접 쓴 색·px 금지, `frontend/AGENTS.md`) | `frontend/scripts/astryx-purity.mjs`(`astryx doctor --built .`의 경고를 실패로), `npm --prefix frontend run check` |
+| 주문 API는 이 PC에서만 받는다: 127.0.0.1에 붙이고, 다른 `Host`와 JSON 아닌 본문은 거부 (D-072) | `tests/test_api.py::test_only_local_hosts_are_served`, `test_form_posts_are_not_read_as_json` |
 | `FakeBroker`는 `Broker`의 모든 인자를 KIS처럼 쓴다(날짜, 매수·매도, 지점). 날짜를 쓰려면 `today`를 넘긴다(앱은 넘기고, 없으면 하루짜리 가짜) | `tests/test_repo_rules.py::test_fake_broker_uses_every_broker_argument` |
 | 주문 상태마다 복구 방법(체결 확인, 주문 내역 대조, 종료)과 다음 상태는 `services/orders.py`의 `status_rule` 한 곳에서 정하고, 상태 변경은 `set_status`로 한다 | mypy: `status_rule`의 `assert_never`(새 상태를 분류하지 않으면 실패), 끝나지 않은 상태는 `Open(recovery, ...)`라 복구 방법 없이 쓸 수 없음. `set_status`가 표에 없는 전이를 거부 |
 | 사용자에게 하는 답과 보고는 한국어로 쓴다 | `.claude/settings.json`의 `"language": "korean"` |

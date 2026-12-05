@@ -9,7 +9,7 @@
 - `balance-error`: 조회가 실패하면 빨간 오류가 뜨고 이전 결과가 사라진다.
 
 ## How to get to it (user POV)
-- 화면 맨 위 `잔고` 구역의 `잔고 조회` 버튼.
+- 화면 첫 메뉴 `잔고`(`#account`)의 `잔고 조회` 버튼.
 - 터미널에서 `uv run buycycle balance`.
 
 ## Driving it with verify.py and the built-in browser

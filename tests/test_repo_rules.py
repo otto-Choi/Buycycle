@@ -247,7 +247,14 @@ def hardcoded_times(source: str) -> list[str]:
     ]
 
 
+def hardcoded_screen_times(source: str) -> list[str]:
+    lines = enumerate(source.splitlines(), start=1)
+    return [f"{number}: {line.strip()}" for number, line in lines if HARDCODED_TIME.search(line)]
+
+
 def test_texts_take_times_from_constants() -> None:
+    screen = "a\n  {`최대 1분 대기`}\n{`최대 ${info.fill_wait_minutes}분`}"
+    assert hardcoded_screen_times(screen) == ["2: {`최대 1분 대기`}"]
     before_fix = 'print(f"{describe_reservation(r)}. 전날 20시 계획 알림, 거래일 오전 주문")\n'
     assert hardcoded_times(before_fix) == ["1: . 전날 20시 계획 알림, 거래일 오전 주문"]
     assert hardcoded_times('x = f"전날 {clock_text(EVENING_START)} 뒤"\n') == []
@@ -257,10 +264,16 @@ def test_texts_take_times_from_constants() -> None:
         for path in (REPO / "src").rglob("*.py")
         if (hits := hardcoded_times(path.read_text(encoding="utf-8")))
     }
+    found |= {
+        path: hits
+        for path in git("ls-files", "frontend/src").split()
+        if (hits := hardcoded_screen_times((REPO / path).read_text(encoding="utf-8")))
+    }
     assert found == {}, (
         "문구에 시각이나 대기 시간을 숫자로 적으면 동작을 정하는 상수와 어긋난다(전날 20시 사례). "
         "services/trading_hours.py의 clock_text·ORDER_WINDOW_TEXT, services/reservations.py의 "
-        f"PLAN_ALERT_TEXT·ORDER_STEP_TEXT처럼 상수에서 만든다: {found}"
+        "PLAN_ALERT_TEXT·ORDER_STEP_TEXT처럼 상수에서 만든다. 화면(frontend/)은 /api/info로 "
+        f"받는다: {found}"
     )
 
 

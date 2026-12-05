@@ -464,3 +464,16 @@
     - 주문 내역 조회가 실패하면 "확인 필요"로 남긴다.
 - 근거: 사용자의 요청. 이월이 없으면 매달 1주 미만 금액이 현금으로 쌓여 실제 비중이 목표보다 낮아진다. 대조가 없으면 응답이 끊긴 주문이 사람 확인 전까지 멈춘다. 25초 기준은 D-045의 5초·25초 확인 중 마지막을 따른다.
 - 검토한 대안: 이월액을 설정값으로 사람이 관리(실수 위험), 거래정지 종목이 있으면 실행 전체 중단(다른 종목 매수까지 밀림, D-024), 응답 끊긴 주문을 항상 사람 확인(그 달 매수가 멈춤).
+
+## D-072. 화면을 FastAPI + React(Astryx)로 옮기고 Streamlit을 없앤다 (2026-12-05)
+- 결정:
+  - D-015의 "화면은 Streamlit"을 바꾼다. D-016대로 서비스 계층 앞에 FastAPI(`src/buycycle/api/`)를 붙이고 화면은 `frontend/`의 React(Vite + TypeScript)로 만든다. 디자인 시스템은 Astryx(`@astryxdesign/core`, 테마 `neutral`)를 쓴다. D-020이 미룬 `frontend/`를 이번에 만든다.
+  - Streamlit 화면(`src/buycycle/ui/`)과 의존성은 같은 변경에서 지운다. 화면이 두 개면 같은 기능을 두 번 고쳐야 한다.
+  - 한 프로세스(`uv run poe ui`, 127.0.0.1:8501)가 API와 화면 빌드 결과(`frontend/dist`)를 함께 내준다. 개발 중에는 `npm --prefix frontend run dev`(Vite)가 `/api`를 8501로 넘긴다.
+  - 화면 타입은 손으로 쓰지 않는다. API가 서비스 데이터 클래스를 그대로 응답 타입으로 쓰고, `uv run poe api-schema`가 OpenAPI 명세를 `frontend/openapi.json`에 쓰며, 화면은 이 파일에서 `openapi-typescript`로 타입을, `openapi-fetch`로 경로·요청 본문까지 검사되는 호출을 만든다. 명세가 코드와 다르면 테스트가 실패한다.
+  - 화면 문구의 시각·대기 시간과 방식 이름은 `GET /api/info`로 받는다(상수에서 만든 문구 규칙을 화면까지 넓힌다).
+  - 주문 API를 연 HTTP 서버이므로 127.0.0.1에만 붙이고, `Host`가 127.0.0.1·localhost가 아니면 거부한다(DNS 리바인딩 방지). 요청 본문은 JSON만 읽으므로 다른 사이트의 폼 전송으로는 주문이 나가지 않는다. CORS는 열지 않는다.
+  - 화면 검사(타입 생성, `tsc`, `oxlint`, Astryx 규칙)를 `uv run poe check`와 CI에 넣는다. Astryx 규칙(원시 `<div>`·인라인 스타일·직접 색 금지)은 `astryx doctor --built .`의 경고를 실패로 바꿔 강제한다.
+  - TypeScript는 5.9를 쓴다. `openapi-typescript`가 아직 TypeScript 7을 지원하지 않는다.
+- 근거: 사용자의 요청. Streamlit은 클릭마다 전체를 다시 그려 표의 행별 버튼(주문 체결 확인·취소·재주문, 예약 취소)과 진행 상태 표시가 불편했다. D-016에서 서비스 계층을 화면과 분리해 두어 매매 로직은 고치지 않는다.
+- 검토한 대안: Streamlit 유지(화면 개선 한계), Streamlit과 React 병행(두 화면 유지 부담), 화면 타입을 손으로 작성(API와 어긋나도 모름), 화면을 Vercel 등에 따로 배포(주문 API를 밖에 공개해야 함, D-013).

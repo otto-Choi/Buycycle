@@ -1,0 +1,161 @@
+from collections.abc import Iterator
+from pathlib import Path
+
+import pytest
+from fastapi.testclient import TestClient
+
+from buycycle.api.app import SCHEMA_FILE, create_app, get_services, schema_text
+from buycycle.core.broker.fake import FakeBroker
+
+
+@pytest.fixture
+def broker() -> FakeBroker:
+    return FakeBroker(holdings={"069500": 10, "360750": 5, "999999": 2})
+
+
+@pytest.fixture
+def client(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, broker: FakeBroker
+) -> Iterator[TestClient]:
+    targets = tmp_path / "targets.csv"
+    targets.write_text("종목코드,비중\n069500,6000\n360750,4000\n", encoding="utf-8")
+    monkeypatch.setenv("BROKER", "fake")
+    monkeypatch.setenv("TRADING_MODE", "paper")
+    monkeypatch.setenv("DATABASE_PATH", str(tmp_path / "buycycle.db"))
+    monkeypatch.setenv("BACKUP_DIR", str(tmp_path / "backup"))
+    monkeypatch.setenv("TARGETS_PATH", str(targets))
+    monkeypatch.setattr("buycycle.services.factory.FakeBroker", lambda **kwargs: broker)
+    monkeypatch.setattr("buycycle.services.orders.is_order_window", lambda moment: True)
+    get_services.cache_clear()
+    with TestClient(create_app(), base_url="http://127.0.0.1") as client:
+        yield client
+    get_services.cache_clear()
+
+
+def ok(client: TestClient, method: str, url: str, body: object = None) -> dict[str, object]:
+    response = client.request(method, url, json=body)
+    assert response.status_code == 200, response.text
+    reply: dict[str, object] = response.json()
+    return reply
+
+
+def test_balance_shows_cash_and_sellable_quantities(client: TestClient) -> None:
+    summary = ok(client, "GET", "/api/account")
+
+    assert (summary["cash"], summary["orderable_cash"], summary["total_value"]) == (
+        10_000_000,
+        10_000_000,
+        10_170_000,
+    )
+    assert summary["holdings"] == [
+        {
+            "stock_code": code,
+            "name": code,
+            "quantity": quantity,
+            "sellable_quantity": quantity,
+            "price": 10_000,
+            "value": quantity * 10_000,
+        }
+        for code, quantity in [("069500", 10), ("360750", 5), ("999999", 2)]
+    ]
+
+
+def test_buy_order_and_fill_check_flow(client: TestClient) -> None:
+    assert ok(client, "GET", "/api/info")["mode_label"] == "모의투자"
+    quote = ok(client, "POST", "/api/buy/quote", {"stock_code": "069500", "amount": 100_000})
+    assert (quote["price"], quote["quantity"], quote["estimated_cost"], quote["leftover"]) == (
+        10_000,
+        10,
+        100_000,
+        0,
+    )
+
+    body = {"stock_code": "069500", "amount": 100_000, "request_key": "k"}
+    order = ok(client, "POST", "/api/buy", body)
+    assert (order["status_label"], order["can_check_fill"]) == ("접수(미체결)", True)
+
+    filled = ok(client, "POST", f"/api/orders/{order['id']}/fill")
+    assert (filled["status_label"], filled["filled_amount"]) == ("체결 완료", 100_000)
+    assert client.get("/api/orders").json() == [filled]
+
+
+def test_sell_by_amount_rounds_down_to_whole_shares(client: TestClient, broker: FakeBroker) -> None:
+    quote = ok(client, "POST", "/api/sell/quote", {"stock_code": "069500", "amount": 25_000})
+    assert (quote["quantity"], quote["sellable_quantity"]) == (2, 10)
+
+    body = {"stock_code": "069500", "amount": 25_000, "request_key": "k"}
+    order = ok(client, "POST", "/api/sell", body)
+
+    assert order["side_label"] == "매도"
+    assert broker.holdings["069500"] == 8
+
+
+def test_rebalance_sell_only_shows_weights_then_sells_confirmed_lines(
+    client: TestClient, broker: FakeBroker
+) -> None:
+    plan = ok(client, "POST", "/api/rebalance/plan", {"mode": "sell", "amount": None})
+    lines = plan["lines"]
+    assert isinstance(lines, list)
+    assert [line["sell_quantity"] for line in lines] == [0, 0, 2]
+    assert [line["target_weight"] for line in lines] == [6000, 4000, 0]
+
+    body = {"mode": "sell", "confirmation": plan["confirmation"], "request_key": "k"}
+    result = ok(client, "POST", "/api/rebalance", body)
+
+    orders = result["orders"]
+    assert isinstance(orders, list)
+    assert [o["stock_code"] for o in orders] == ["999999"]
+    assert broker.holdings["999999"] == 0
+
+
+def test_trade_error_is_400_with_its_message(client: TestClient, broker: FakeBroker) -> None:
+    plan = ok(client, "GET", "/api/sell/all")
+    broker.holdings["069500"] = 7
+
+    response = client.post(
+        "/api/sell/all", json={"confirmation": plan["confirmation"], "request_key": "k"}
+    )
+
+    assert response.status_code == 400
+    assert "목록이 달라 주문하지 않았습니다" in response.json()["detail"]
+    assert broker.orders == {}
+
+
+def test_reserve_then_cancel(client: TestClient, notifications_to_file: Path) -> None:
+    reserved = ok(client, "POST", "/api/reservations", {"mode": "buy", "amount": 100_000})
+    reservation = reserved["reservation"]
+    assert isinstance(reservation, dict)
+    assert (reservation["id"], reservation["status_label"]) == (1, "예약됨")
+
+    cancelled = ok(client, "POST", "/api/reservations/1/cancel")
+
+    assert cancelled["status_label"] == "취소됨"
+    assert [r["status_label"] for r in client.get("/api/reservations").json()] == ["취소됨"]
+    assert not notifications_to_file.exists()
+
+
+def test_plan_alert_sends_the_plan(client: TestClient, notifications_to_file: Path) -> None:
+    ok(client, "POST", "/api/rebalance/notify", {"mode": "buy", "amount": 100_000})
+
+    assert "계획 (매수만" in notifications_to_file.read_text(encoding="utf-8")
+
+
+def test_only_local_hosts_are_served(client: TestClient) -> None:
+    assert client.get("/api/info", headers={"host": "evil.example"}).status_code == 400
+
+
+def test_form_posts_are_not_read_as_json(client: TestClient, broker: FakeBroker) -> None:
+    form = "stock_code=069500&amount=100000&request_key=k"
+    headers = {"content-type": "application/x-www-form-urlencoded"}
+
+    response = client.post("/api/buy", content=form, headers=headers)
+
+    assert response.status_code == 422
+    assert broker.orders == {}
+
+
+def test_frontend_schema_is_current(client: TestClient) -> None:
+    assert SCHEMA_FILE.read_text(encoding="utf-8") == schema_text(), (
+        "API를 바꿨으면 uv run poe api-schema로 frontend/openapi.json을 다시 쓴다. "
+        "화면의 타입(frontend/src/schema.d.ts)이 이 파일에서 만들어진다"
+    )
