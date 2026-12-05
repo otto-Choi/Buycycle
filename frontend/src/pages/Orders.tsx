@@ -1,11 +1,13 @@
 import { Button } from '@astryxdesign/core/Button'
 import { HStack } from '@astryxdesign/core/HStack'
-import { pixel, Table } from '@astryxdesign/core/Table'
 import { Text } from '@astryxdesign/core/Text'
 import { useToast } from '@astryxdesign/core/Toast'
+import { VStack } from '@astryxdesign/core/VStack'
 import { useState } from 'react'
-import { api, call, shares, useAction, useOnMount, won, type Info, type OrderView } from '../api'
-import { ErrorBanner, Page } from '../parts'
+import { api, call, shares, useAction, useOnMount, won, type OrderView } from '../api'
+import { ErrorBanner, Page, Status } from '../parts'
+import { FitTable } from '../table'
+import { orderTone } from '../status'
 
 const ACTIONS = [
   { path: '/api/orders/{order_id}/fill', label: '체결 확인', allowed: (o: OrderView) => o.can_check_fill },
@@ -15,7 +17,7 @@ const ACTIONS = [
 
 const amount = (value: number | null) => (value === null ? '' : won(value))
 
-export function Orders({ info }: { info: Info }) {
+export function Orders() {
   const { error, running, run } = useAction()
   const showToast = useToast()
   const [orders, setOrders] = useState<OrderView[] | null>(null)
@@ -38,24 +40,22 @@ export function Orders({ info }: { info: Info }) {
 
   const columns = [
     { key: 'id', header: '번호' },
-    { key: 'created_at', header: '주문 시각', renderCell: (o: OrderView) => o.created_at.slice(0, 19).replace('T', ' ') },
-    { key: 'mode', header: '모드', renderCell: (o: OrderView) => info.mode_labels[o.mode] ?? o.mode },
+    { key: 'created_at', header: '주문 시각', renderCell: (o: OrderView) => o.created_at.slice(5, 16).replace('T', ' ') },
     { key: 'side_label', header: '구분' },
     { key: 'stock_code', header: '종목' },
     { key: 'requested_amount', header: '입력 금액', align: 'end' as const, renderCell: (o: OrderView) => amount(o.requested_amount) },
-    { key: 'quoted_price', header: '조회가', align: 'end' as const, renderCell: (o: OrderView) => won(o.quoted_price) },
-    { key: 'quantity', header: '주문 수량', align: 'end' as const, renderCell: (o: OrderView) => shares(o.quantity) },
+    { key: 'quantity', header: '주문', align: 'end' as const, renderCell: (o: OrderView) => `${shares(o.quantity)} × ${won(o.quoted_price)}` },
     { key: 'order_no', header: '주문번호', renderCell: (o: OrderView) => o.order_no ?? '' },
-    { key: 'status_label', header: '상태' },
-    { key: 'filled_quantity', header: '체결 수량', align: 'end' as const, renderCell: (o: OrderView) => shares(o.filled_quantity) },
-    { key: 'filled_amount', header: '체결 금액', align: 'end' as const, renderCell: (o: OrderView) => won(o.filled_amount) },
+    { key: 'status_label', header: '상태', fit: (o: OrderView) => o.status_label, fitAs: 'status' as const, renderCell: (o: OrderView) => <Status tone={orderTone(o.status)} label={o.status_label} /> },
+    { key: 'filled_quantity', header: '체결', align: 'end' as const, renderCell: (o: OrderView) => `${shares(o.filled_quantity)} · ${won(o.filled_amount)}` },
     { key: 'message', header: '메모', renderCell: (o: OrderView) => o.message ?? '' },
     {
       key: 'actions',
       header: '',
-      width: pixel(320),
+      fit: (o: OrderView) => ACTIONS.filter(a => a.allowed(o)).map(a => `주문 ${o.id}번 ${a.label}`).reduce((a, b) => (b.length > a.length ? b : a), ''),
+      fitAs: 'button' as const,
       renderCell: (o: OrderView) => (
-        <HStack gap={1}>
+        <VStack gap={1}>
           {ACTIONS.filter(a => a.allowed(o)).map(a => (
             <Button
               key={a.label}
@@ -65,7 +65,7 @@ export function Orders({ info }: { info: Info }) {
               onClick={() => act(o, a)}
             />
           ))}
-        </HStack>
+        </VStack>
       ),
     },
   ]
@@ -78,7 +78,7 @@ export function Orders({ info }: { info: Info }) {
       <ErrorBanner message={error} />
       {orders &&
         (orders.length ? (
-          <Table data={orders} columns={columns} idKey="id" density="compact" />
+          <FitTable data={orders} columns={columns} idKey="id" density="compact" />
         ) : (
           <Text>아직 주문이 없습니다.</Text>
         ))}

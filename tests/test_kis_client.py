@@ -2,6 +2,7 @@ import ast
 import inspect
 import json
 from datetime import date, datetime, timedelta
+from urllib.parse import parse_qs, urlsplit
 
 import pytest
 import requests
@@ -11,6 +12,7 @@ from buycycle.core.broker import kis
 from buycycle.core.broker.kis import (
     BALANCE_PATH,
     DAILY_FILLS_PATH,
+    DAILY_PRICE_PATH,
     KST,
     ORDER_PATH,
     ORDERABLE_PATH,
@@ -486,3 +488,35 @@ def test_token_reply_without_expiry_is_broker_error() -> None:
 
     with pytest.raises(BrokerError, match="만료 시각"):
         make_client(MemoryTokenStore()).get_price("069500")
+
+
+@responses.activate
+def test_daily_closes_split_long_periods_and_read_closing_prices() -> None:
+    responses.get(
+        PAPER_BASE_URL + DAILY_PRICE_PATH,
+        json={
+            "rt_cd": "0",
+            "output2": [
+                {"stck_bsop_date": "20260302", "stck_clpr": "10100"},
+                {"stck_bsop_date": "20260227", "stck_clpr": "10000"},
+                {"stck_bsop_date": "", "stck_clpr": ""},
+            ],
+        },
+    )
+    responses.get(
+        PAPER_BASE_URL + DAILY_PRICE_PATH,
+        json={"rt_cd": "0", "output2": [{"stck_bsop_date": "20260720", "stck_clpr": "12000"}]},
+    )
+
+    closes = make_client(MemoryTokenStore(valid_token())).get_daily_closes(
+        "360750", date(2026, 2, 27), date(2026, 7, 20)
+    )
+
+    assert closes == [
+        (date(2026, 2, 27), 10000),
+        (date(2026, 3, 2), 10100),
+        (date(2026, 7, 20), 12000),
+    ]
+    queries = [parse_qs(urlsplit(call.request.url or "").query) for call in responses.calls]
+    windows = [(query["FID_INPUT_DATE_1"][0], query["FID_INPUT_DATE_2"][0]) for query in queries]
+    assert windows == [("20260227", "20260707"), ("20260708", "20260720")]

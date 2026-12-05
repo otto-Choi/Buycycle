@@ -23,6 +23,7 @@ from buycycle.services.account import AccountService
 from buycycle.services.backup import backup_database
 from buycycle.services.buy import BuyService
 from buycycle.services.orders import Alerts, OrderService
+from buycycle.services.performance import PerformanceService
 from buycycle.services.rebalance import RebalanceService
 from buycycle.services.reservations import ReservationService
 from buycycle.services.sell import SellService
@@ -44,6 +45,7 @@ class Services:
     reservations: ReservationService
     orders: OrderService
     alerts: Alerts
+    performance: PerformanceService
 
 
 def create_services(settings: Settings | None = None) -> Services:
@@ -96,6 +98,7 @@ def create_services(settings: Settings | None = None) -> Services:
         ),
         orders=order_service,
         alerts=alerts,
+        performance=PerformanceService(broker, orders, lambda: datetime.now(KST).date()),
     )
 
 

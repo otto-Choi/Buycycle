@@ -81,6 +81,82 @@
         }
       }
     },
+    "/api/overview": {
+      "get": {
+        "summary": "Overview",
+        "operationId": "overview_api_overview_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Overview"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorReply"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service Unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorReply"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/performance": {
+      "get": {
+        "summary": "Performance",
+        "operationId": "performance_api_performance_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Performance"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorReply"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service Unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorReply"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/buy/quote": {
       "post": {
         "summary": "Buy Quote",
@@ -1067,6 +1143,25 @@
         ],
         "title": "ErrorReply"
       },
+      "Flow": {
+        "properties": {
+          "day": {
+            "type": "string",
+            "format": "date",
+            "title": "Day"
+          },
+          "amount": {
+            "type": "integer",
+            "title": "Amount"
+          }
+        },
+        "type": "object",
+        "required": [
+          "day",
+          "amount"
+        ],
+        "title": "Flow"
+      },
       "HTTPValidationError": {
         "properties": {
           "detail": {
@@ -1298,6 +1393,84 @@
           "can_reorder"
         ],
         "title": "OrderView"
+      },
+      "Overview": {
+        "properties": {
+          "account": {
+            "$ref": "#/components/schemas/AccountSummary"
+          },
+          "weights": {
+            "items": {
+              "$ref": "#/components/schemas/WeightLine"
+            },
+            "type": "array",
+            "title": "Weights"
+          },
+          "targets_error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Targets Error"
+          },
+          "carry_balance": {
+            "type": "integer",
+            "title": "Carry Balance"
+          },
+          "monthly_amount": {
+            "type": "integer",
+            "title": "Monthly Amount"
+          }
+        },
+        "type": "object",
+        "required": [
+          "account",
+          "weights",
+          "targets_error",
+          "carry_balance",
+          "monthly_amount"
+        ],
+        "title": "Overview"
+      },
+      "Performance": {
+        "properties": {
+          "flows": {
+            "items": {
+              "$ref": "#/components/schemas/Flow"
+            },
+            "type": "array",
+            "title": "Flows"
+          },
+          "points": {
+            "items": {
+              "$ref": "#/components/schemas/ValuePoint"
+            },
+            "type": "array",
+            "title": "Points"
+          },
+          "mismatch": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Mismatch"
+          }
+        },
+        "type": "object",
+        "required": [
+          "flows",
+          "points",
+          "mismatch"
+        ],
+        "title": "Performance"
       },
       "Quote": {
         "properties": {
@@ -1913,6 +2086,63 @@
           "type"
         ],
         "title": "ValidationError"
+      },
+      "ValuePoint": {
+        "properties": {
+          "day": {
+            "type": "string",
+            "format": "date",
+            "title": "Day"
+          },
+          "value": {
+            "type": "integer",
+            "title": "Value"
+          },
+          "invested": {
+            "type": "integer",
+            "title": "Invested"
+          }
+        },
+        "type": "object",
+        "required": [
+          "day",
+          "value",
+          "invested"
+        ],
+        "title": "ValuePoint"
+      },
+      "WeightLine": {
+        "properties": {
+          "stock_code": {
+            "type": "string",
+            "title": "Stock Code"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "value": {
+            "type": "integer",
+            "title": "Value"
+          },
+          "weight": {
+            "type": "integer",
+            "title": "Weight"
+          },
+          "target_weight": {
+            "type": "integer",
+            "title": "Target Weight"
+          }
+        },
+        "type": "object",
+        "required": [
+          "stock_code",
+          "name",
+          "value",
+          "weight",
+          "target_weight"
+        ],
+        "title": "WeightLine"
       }
     }
   }

@@ -3,6 +3,19 @@
   "plugins": ["react", "typescript", "oxc"],
   "rules": {
     "react/rules-of-hooks": "error",
-    "react/only-export-components": ["warn", { "allowConstantExport": true }]
-  }
+    "react/only-export-components": ["warn", { "allowConstantExport": true }],
+    "no-restricted-imports": [
+      "error",
+      {
+        "paths": [
+          {
+            "name": "@astryxdesign/core/Table",
+            "importNames": ["Table", "pixel", "proportional"],
+            "message": "표는 src/table.tsx의 FitTable로 만든다. 열 너비를 글자 폭에서 잡아 한두 글자가 다음 줄로 넘어가지 않는다."
+          }
+        ]
+      }
+    ]
+  },
+  "overrides": [{ "files": ["src/table.tsx"], "rules": { "no-restricted-imports": "off" } }]
 }

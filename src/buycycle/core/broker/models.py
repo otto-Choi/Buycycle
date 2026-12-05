@@ -62,6 +62,10 @@ class Broker(Protocol):
         self, order_date: date, stock_code: str, *, buy: bool
     ) -> list[tuple[str, int]]: ...
 
+    def get_daily_closes(
+        self, stock_code: str, start: date, end: date
+    ) -> list[tuple[date, int]]: ...
+
 
 class TokenStore(Protocol):
     def load(self, mode: str) -> CachedToken | None: ...

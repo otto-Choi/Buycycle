@@ -1,8 +1,12 @@
 import { Banner } from '@astryxdesign/core/Banner'
+import { Card } from '@astryxdesign/core/Card'
 import { Heading } from '@astryxdesign/core/Heading'
+import { HStack } from '@astryxdesign/core/HStack'
+import { Link } from '@astryxdesign/core/Link'
 import { MetadataList, MetadataListItem } from '@astryxdesign/core/MetadataList'
 import { NumberInput } from '@astryxdesign/core/NumberInput'
 import { SegmentedControl, SegmentedControlItem } from '@astryxdesign/core/SegmentedControl'
+import { StatusDot } from '@astryxdesign/core/StatusDot'
 import { Text } from '@astryxdesign/core/Text'
 import { VStack } from '@astryxdesign/core/VStack'
 import type { ReactNode } from 'react'
@@ -96,5 +100,64 @@ export function ModeAmountFields({
         onChange={amount => onChange({ ...value, amount })}
       />
     </VStack>
+  )
+}
+
+export function FormCard({ isRow = false, children }: { isRow?: boolean; children: ReactNode }) {
+  return (
+    <Card>
+      {isRow ? (
+        <HStack gap={3} vAlign="end" wrap="wrap">
+          {children}
+        </HStack>
+      ) : (
+        <VStack gap={4}>{children}</VStack>
+      )}
+    </Card>
+  )
+}
+
+export function Status({ tone, label }: { tone: 'success' | 'warning' | 'error' | 'accent' | 'neutral'; label: string }) {
+  return (
+    <HStack gap={2} vAlign="center">
+      <StatusDot variant={tone} label={label} />
+      <Text>{label}</Text>
+    </HStack>
+  )
+}
+
+export function Tile({ label, value, note }: { label: string; value: string; note?: string }) {
+  return (
+    <Card>
+      <VStack gap={2}>
+        <Heading level={4} accessibilityLevel={3}>
+          {label}
+        </Heading>
+        <Heading level={2} accessibilityLevel={4}>
+          {value}
+        </Heading>
+        {note && (
+          <Text type="supporting" color="secondary">
+            {note}
+          </Text>
+        )}
+      </VStack>
+    </Card>
+  )
+}
+
+export function Section({ title, link, children }: { title: string; link?: [string, string]; children: ReactNode }) {
+  return (
+    <Card>
+      <VStack gap={4}>
+        <HStack hAlign="between" vAlign="center">
+          <Heading level={4} accessibilityLevel={3}>
+            {title}
+          </Heading>
+          {link && <Link href={link[1]}>{link[0]}</Link>}
+        </HStack>
+        {children}
+      </VStack>
+    </Card>
   )
 }

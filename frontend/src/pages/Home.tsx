@@ -1,0 +1,156 @@
+import { Banner } from '@astryxdesign/core/Banner'
+import { Button } from '@astryxdesign/core/Button'
+import { Divider } from '@astryxdesign/core/Divider'
+import { Grid } from '@astryxdesign/core/Grid'
+import { Heading } from '@astryxdesign/core/Heading'
+import { HStack } from '@astryxdesign/core/HStack'
+import { MetadataList, MetadataListItem } from '@astryxdesign/core/MetadataList'
+import { Skeleton } from '@astryxdesign/core/Skeleton'
+import { Text } from '@astryxdesign/core/Text'
+import { VStack } from '@astryxdesign/core/VStack'
+import { useState } from 'react'
+import { api, call, shares, useAction, useOnMount, won, type OrderView, type Schemas } from '../api'
+import { CompositionDonut, WeightChart } from '../charts'
+import { compositionParts, label, percent, weightRows } from '../chartData'
+import { ErrorBanner, Section, Status, Tile } from '../parts'
+import { FitTable } from '../table'
+import { PerformanceCard } from './Performance'
+import { isWaiting, orderTone, reservationTone } from '../status'
+
+type WeightLine = Schemas['WeightLine']
+type Reservation = Schemas['ReservationView']
+
+const gapText = (line: WeightLine) => {
+  const gap = line.weight - line.target_weight
+  return `${gap > 0 ? '+' : ''}${percent(gap)}p`
+}
+
+const WEIGHT_COLUMNS = [
+  { key: 'stock_code', header: '종목', renderCell: (l: WeightLine) => label(l) },
+  { key: 'value', header: '평가금액', align: 'end' as const, renderCell: (l: WeightLine) => won(l.value) },
+  { key: 'weight', header: '지금', align: 'end' as const, renderCell: (l: WeightLine) => percent(l.weight) },
+  { key: 'target_weight', header: '목표', align: 'end' as const, renderCell: (l: WeightLine) => percent(l.target_weight) },
+  { key: 'gap', header: '차이', align: 'end' as const, renderCell: gapText },
+]
+
+const ORDER_COLUMNS = [
+  { key: 'created_at', header: '시각', renderCell: (o: OrderView) => o.created_at.slice(5, 16).replace('T', ' ') },
+  { key: 'side_label', header: '구분' },
+  { key: 'stock_code', header: '종목' },
+  { key: 'quantity', header: '수량', align: 'end' as const, renderCell: (o: OrderView) => shares(o.quantity) },
+  { key: 'status', header: '상태', fit: (o: OrderView) => o.status_label, fitAs: 'status' as const, renderCell: (o: OrderView) => <Status tone={orderTone(o.status)} label={o.status_label} /> },
+]
+
+function Monthly({ overview, reservations, month }: { overview: Schemas['Overview']; reservations: Reservation[]; month: string }) {
+  const thisMonth = reservations.find(r => r.monthly && r.trade_date.startsWith(month))
+  const next = reservations.filter(r => isWaiting(r.status)).sort((a, b) => a.trade_date.localeCompare(b.trade_date))[0]
+  return (
+    <Section title="정기 매수와 예약" link={['예약 거래', '#reservations']}>
+      <MetadataList>
+        <MetadataListItem label="월 금액">{overview.monthly_amount ? won(overview.monthly_amount) : '끔'}</MetadataListItem>
+        <MetadataListItem label="이월액">{won(overview.carry_balance)}</MetadataListItem>
+        <MetadataListItem label="이번 달 정기 매수">
+          {thisMonth ? (
+            <Status tone={reservationTone(thisMonth.status)} label={`${thisMonth.trade_date} ${thisMonth.status_label}`} />
+          ) : (
+            <Text color="secondary">아직 없음 (첫 영업일 실행 때 만들어짐)</Text>
+          )}
+        </MetadataListItem>
+        <MetadataListItem label="다음 예약">
+          {next ? (
+            <Text>{`${next.trade_date} ${next.mode_label} ${next.amount === null ? '' : won(next.amount)}`}</Text>
+          ) : (
+            <Text color="secondary">없음</Text>
+          )}
+        </MetadataListItem>
+      </MetadataList>
+    </Section>
+  )
+}
+
+export function Home() {
+  const { error, running, run } = useAction()
+  const [overview, setOverview] = useState<Schemas['Overview'] | null>(null)
+  const [reservations, setReservations] = useState<Reservation[]>([])
+  const [orders, setOrders] = useState<OrderView[]>([])
+  const [month, setMonth] = useState('')
+  const [refreshCount, setRefreshCount] = useState(0)
+
+  async function load() {
+    await run('load', async () => {
+      const [account, reserved, ordered] = await Promise.all([
+        call(api.GET('/api/overview')),
+        call(api.GET('/api/reservations')),
+        call(api.GET('/api/orders')),
+      ])
+      setOverview(account)
+      setReservations(reserved)
+      setOrders(ordered)
+      setMonth(new Date().toLocaleDateString('sv-SE').slice(0, 7))
+    })
+  }
+
+  useOnMount(load)
+
+  const account = overview?.account
+  const stocks = account ? account.holdings.reduce((sum, h) => sum + h.value, 0) : 0
+  const open = orders.filter(o => o.can_cancel || o.can_check_fill)
+
+  return (
+    <VStack gap={6}>
+      <HStack hAlign="between" vAlign="center">
+        <Heading level={2}>현황</Heading>
+        <Button
+          label="새로 고침"
+          isLoading={running === 'load'}
+          onClick={() => {
+            setRefreshCount(count => count + 1)
+            void load()
+          }}
+        />
+      </HStack>
+      <ErrorBanner message={error} />
+      {!overview || !account ? (
+        !error && <Skeleton height={320} />
+      ) : (
+        <>
+          <Grid columns={{ minWidth: 200, max: 4, repeat: 'fit' }} gap={4}>
+            <Tile label="총평가금액" value={won(account.total_value)} />
+            <Tile label="주식 평가" value={won(stocks)} note={`${account.holdings.length}종목 보유`} />
+            <Tile label="예수금(D+2)" value={won(account.cash)} />
+            <Tile label="주문가능금액" value={won(account.orderable_cash)} />
+          </Grid>
+          <Grid columns={{ minWidth: 360, max: 2, repeat: 'fit' }} gap={4}>
+            <Section title="비중: 지금과 목표" link={['리밸런싱', '#rebalance']}>
+              {overview.targets_error ? (
+                <Banner status="warning" title={overview.targets_error} />
+              ) : (
+                <WeightChart rows={weightRows(overview.weights)} />
+              )}
+            </Section>
+            <VStack gap={4}>
+              <Section title="자산 구성">
+                <CompositionDonut parts={compositionParts(overview.weights, account.cash)} />
+              </Section>
+              <Monthly overview={overview} reservations={reservations} month={month} />
+            </VStack>
+          </Grid>
+          <PerformanceCard key={refreshCount} />
+          <Divider />
+          <Grid columns={{ minWidth: 440, max: 2, repeat: 'fit' }} gap={4}>
+            <Section title="종목별 비중">
+              <FitTable data={overview.weights} columns={WEIGHT_COLUMNS} idKey="stock_code" density="compact" />
+            </Section>
+            <Section title={open.length ? `최근 주문 (미체결 ${open.length}건)` : '최근 주문'} link={['주문과 체결', '#orders']}>
+              {orders.length ? (
+                <FitTable data={orders.slice(0, 5)} columns={ORDER_COLUMNS} idKey="id" density="compact" />
+              ) : (
+                <Text color="secondary">아직 주문이 없습니다.</Text>
+              )}
+            </Section>
+          </Grid>
+        </>
+      )}
+    </VStack>
+  )
+}

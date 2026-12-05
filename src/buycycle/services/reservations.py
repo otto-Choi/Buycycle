@@ -186,6 +186,10 @@ class ReservationService:
     def carry_balance(self) -> int:
         return self._carry.balance()
 
+    @property
+    def monthly_amount(self) -> int:
+        return self._monthly_amount
+
     def _budget(self, record: ReservationRecord) -> int | None:
         if record.monthly_key is None or record.amount is None:
             return record.amount

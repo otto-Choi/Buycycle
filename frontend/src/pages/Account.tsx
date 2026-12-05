@@ -1,10 +1,10 @@
 import { Button } from '@astryxdesign/core/Button'
 import { HStack } from '@astryxdesign/core/HStack'
-import { Table } from '@astryxdesign/core/Table'
 import { Text } from '@astryxdesign/core/Text'
 import { useState } from 'react'
 import { api, call, shares, useAction, won, type Schemas } from '../api'
 import { ErrorBanner, Figures, Page } from '../parts'
+import { FitTable } from '../table'
 
 type Holding = Schemas['Holding']
 
@@ -43,7 +43,7 @@ export function Account() {
             ]}
           />
           {summary.holdings.length ? (
-            <Table data={summary.holdings} columns={COLUMNS} idKey="stock_code" />
+            <FitTable data={summary.holdings} columns={COLUMNS} idKey="stock_code" />
           ) : (
             <Text>보유 종목이 없습니다.</Text>
           )}

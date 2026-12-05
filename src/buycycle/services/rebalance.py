@@ -1,5 +1,5 @@
 import time
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import datetime
 
@@ -70,6 +70,15 @@ class RebalancePlan:
     cash: int
     total_value: int
     excluded: tuple[tuple[str, str], ...]
+
+
+@dataclass(frozen=True)
+class WeightLine:
+    stock_code: str
+    name: str
+    value: int
+    weight: int
+    target_weight: int
 
 
 @dataclass(frozen=True)
@@ -155,6 +164,21 @@ class RebalanceService:
             balance.cash,
             balance.total_value,
             tuple(sorted(excluded.items())),
+        )
+
+    def weights(self, holdings: Sequence[Holding]) -> tuple[WeightLine, ...]:
+        targets = self._targets()
+        held = {h.stock_code: h for h in holdings}
+        total = sum(h.value for h in holdings)
+        return tuple(
+            WeightLine(
+                stock_code=code,
+                name=held[code].name if code in held else code,
+                value=held[code].value if code in held else 0,
+                weight=_weight(held[code].value, total) if code in held else 0,
+                target_weight=targets.get(code, 0),
+            )
+            for code in sorted(set(held) | set(targets))
         )
 
     def notify_plan(self, mode: RebalanceMode, amount: int | None, title: str) -> RebalancePlan:

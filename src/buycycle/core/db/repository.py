@@ -167,6 +167,13 @@ class OrderRepository:
             rows = session.scalars(select(OrderRow).order_by(OrderRow.id.desc()).limit(limit))
             return [_record(row) for row in rows]
 
+    def list_filled(self) -> list[OrderRecord]:
+        with self._sessions() as session:
+            rows = session.scalars(
+                select(OrderRow).where(OrderRow.filled_quantity > 0).order_by(OrderRow.id)
+            )
+            return [_record(row) for row in rows]
+
 
 @dataclass(frozen=True)
 class ReservationRecord:

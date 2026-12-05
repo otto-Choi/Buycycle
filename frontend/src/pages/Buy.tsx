@@ -4,7 +4,7 @@ import { NumberInput } from '@astryxdesign/core/NumberInput'
 import { TextInput } from '@astryxdesign/core/TextInput'
 import { useState } from 'react'
 import { api, call, newRequestKey, shares, useAction, won, type OrderView, type Schemas } from '../api'
-import { ErrorBanner, Figures, Note, OrderResults, Page } from '../parts'
+import { FormCard, ErrorBanner, Figures, Note, OrderResults, Page } from '../parts'
 
 export function Buy() {
   const { error, running, run } = useAction()
@@ -33,11 +33,11 @@ export function Buy() {
 
   return (
     <Page title="매수">
-      <HStack gap={3} vAlign="end" wrap="wrap">
+      <FormCard isRow>
         <TextInput label="ETF 종목코드" value={stockCode} onChange={setStockCode} />
         <NumberInput label="매수 금액(원)" value={amount} min={0} step={10_000} onChange={setAmount} />
         <Button label="시세 조회" isLoading={running === 'quote'} onClick={askQuote} />
-      </HStack>
+      </FormCard>
       <ErrorBanner message={error} />
       {quote && (
         <>

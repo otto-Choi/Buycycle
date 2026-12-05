@@ -11,6 +11,7 @@ from buycycle.services.orders import (
     describe_error,
     describe_order,
 )
+from buycycle.services.performance import Flow, Performance, PerformanceService, ValuePoint
 from buycycle.services.rebalance import (
     FILL_WAIT_SECONDS,
     REBALANCE_MODE_LABELS,
@@ -18,6 +19,7 @@ from buycycle.services.rebalance import (
     RebalancePlan,
     RebalanceResult,
     RebalanceService,
+    WeightLine,
     plan_text,
 )
 from buycycle.services.reservations import (
@@ -40,9 +42,12 @@ __all__ = [
     "AccountService",
     "AccountSummary",
     "BuyService",
+    "Flow",
     "Holding",
     "OrderService",
     "OrderView",
+    "Performance",
+    "PerformanceService",
     "Quote",
     "RebalanceLine",
     "RebalanceMode",
@@ -58,6 +63,8 @@ __all__ = [
     "Services",
     "SetupError",
     "TradeError",
+    "ValuePoint",
+    "WeightLine",
     "clock_text",
     "create_services",
     "describe_error",
