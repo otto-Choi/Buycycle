@@ -48,6 +48,55 @@ class TelegramNotifier:
                 raise NotifyError(f"텔레그램 전송 실패({response.status_code}): {detail}")
 
 
+class Inbox(Protocol):
+    def read(self) -> list[str]: ...
+
+
+class TelegramInbox:
+    def __init__(
+        self,
+        bot_token: str,
+        chat_id: str,
+        session: requests.Session | None = None,
+        base_url: str = TELEGRAM_API_URL,
+    ) -> None:
+        self._url = f"{base_url}/bot{bot_token}/getUpdates"
+        self._chat_id = chat_id
+        self._session = session or requests.Session()
+
+    def read(self) -> list[str]:
+        updates = self._get_updates({"timeout": 0})
+        ids = [i for u in updates if isinstance(i := u.get("update_id"), int)]
+        if ids:
+            # getUpdates는 offset보다 작은 update를 확인된 것으로 보고 다시 주지 않는다
+            self._get_updates({"offset": max(ids) + 1, "timeout": 0})
+        texts = []
+        for update in updates:
+            message = update.get("message")
+            if not isinstance(message, dict):
+                continue
+            chat, text = message.get("chat"), message.get("text")
+            if (
+                isinstance(chat, dict)
+                and str(chat.get("id")) == self._chat_id
+                and isinstance(text, str)
+            ):
+                texts.append(text)
+        return texts
+
+    def _get_updates(self, params: dict[str, int]) -> list[dict[str, object]]:
+        try:
+            response = self._session.get(self._url, params=params, timeout=REQUEST_TIMEOUT_SECONDS)
+            body = response.json()
+        except (requests.RequestException, ValueError) as error:
+            raise NotifyError(f"텔레그램 수신 실패: {type(error).__name__}") from error
+        if response.status_code != 200 or not (isinstance(body, dict) and body.get("ok")):
+            detail = body.get("description", "") if isinstance(body, dict) else ""
+            raise NotifyError(f"텔레그램 수신 실패({response.status_code}): {detail}")
+        result = body.get("result")
+        return [u for u in result if isinstance(u, dict)] if isinstance(result, list) else []
+
+
 class FileNotifier:
     def __init__(self, path: Path) -> None:
         self._path = path

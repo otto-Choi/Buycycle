@@ -1,4 +1,5 @@
 import logging
+import re
 import time
 from collections.abc import Callable
 from dataclasses import dataclass
@@ -11,6 +12,7 @@ from buycycle.core.db.repository import (
     ReservationRecord,
     ReservationRepository,
 )
+from buycycle.core.notify import Inbox, NotifyError
 from buycycle.core.rebalance.quantity import RebalanceMode
 from buycycle.services.orders import (
     Alerts,
@@ -45,6 +47,8 @@ FILL_CHECK_SECONDS = 30
 FILL_WAIT = timedelta(minutes=5)
 CANCEL_WAIT = timedelta(minutes=1)
 MAX_REORDERS = 2
+COMMAND_POLL_SECONDS = 15
+CANCEL_COMMAND = re.compile(r"/cancel(?:@\w+)?(?:\s+(\d+))?")
 PLAN_ALERT_TEXT = f"전날 {clock_text(EVENING_START)} 뒤 실행에서 계획 알림"
 ORDER_STEP_TEXT = f"거래일 오전에 직전 알림 뒤 {PRE_ORDER_WAIT.seconds // 60}분 기다렸다가 주문"
 
@@ -124,6 +128,7 @@ class ReservationService:
         monthly_amount: int = 0,
         now: Callable[[], datetime] = now_kst,
         sleep: Callable[[float], None] = time.sleep,
+        inbox: Inbox | None = None,
     ) -> None:
         self._rebalance = rebalance
         self._orders = orders
@@ -135,6 +140,7 @@ class ReservationService:
         self._monthly_amount = monthly_amount
         self._now = now
         self._sleep = sleep
+        self._inbox = inbox
 
     def reserve(
         self, mode: RebalanceMode, amount: int | None, trade_date: date | None = None
@@ -204,7 +210,7 @@ class ReservationService:
     def run(self) -> list[str]:
         now = self._now().astimezone(KST)
         today = now.date()
-        lines = self._ensure_monthly(now)
+        lines = self.handle_commands() + self._ensure_monthly(now)
         if now.time() >= EVENING_START:
             tomorrow = self._following(today)
             for record in self._reservations.list_with_status([ReservationStatus.SCHEDULED]):
@@ -228,8 +234,8 @@ class ReservationService:
             try:
                 self._alerts.send(
                     f"{describe_reservation(reservation_view(record))}{late}\n"
-                    f"{start:%H:%M}에 주문합니다. 멈추려면 buycycle cancel-reservation {record.id} "
-                    "또는 화면의 예약 취소"
+                    f"{start:%H:%M}에 주문합니다. 멈추려면 텔레그램 /cancel {record.id}, "
+                    f"buycycle cancel-reservation {record.id} 또는 화면의 예약 취소"
                 )
             except TradeError as error:
                 lines.append(
@@ -241,9 +247,36 @@ class ReservationService:
         if not ready:
             return lines
         wait = (start - self._now()).total_seconds()
-        if wait > 0:
-            self._sleep(wait)
+        while wait > 0:
+            self._sleep(min(wait, COMMAND_POLL_SECONDS) if self._inbox else wait)
+            lines += self.handle_commands()
+            wait = (start - self._now()).total_seconds()
         return lines + [self._execute(record) for record in ready]
+
+    def handle_commands(self) -> list[str]:
+        if self._inbox is None:
+            return []
+        try:
+            texts = self._inbox.read()
+        except NotifyError as error:
+            log.warning("텔레그램 명령 확인 실패: %s", error)
+            return []
+        replies = []
+        for text in texts:
+            match = CANCEL_COMMAND.fullmatch(text.strip())
+            if match is None:
+                continue
+            if match.group(1) is None:
+                reply = "텔레그램 /cancel: 멈출 예약 번호를 붙여 보내 주세요 (예: /cancel 1)"
+            else:
+                try:
+                    cancelled = self.cancel(int(match.group(1)))
+                    reply = f"텔레그램 /cancel: {describe_reservation(cancelled)}"
+                except TradeError as error:
+                    reply = f"텔레그램 /cancel: {error}"
+            self._alerts.after(reply)
+            replies.append(reply)
+        return replies
 
     def _order_start(self, now: datetime) -> datetime:
         return max(now + PRE_ORDER_WAIT, datetime.combine(now.date(), ORDER_WINDOW_START, KST))
