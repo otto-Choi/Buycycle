@@ -312,10 +312,61 @@ class OnlyFindOrders(Protocol):
     def find_orders(self, order_date: date, stock_code: str, *, buy: bool) -> list[str]: ...
 
 
+def stray_files(untracked: list[str]) -> list[str]:
+    return [path for path in untracked if Path(path).parent in (Path(), Path(".claude"))]
+
+
 def test_root_has_no_untracked_files() -> None:
-    untracked = git("ls-files", "--others", "--exclude-standard").split()
-    stray = [path for path in untracked if "/" not in path]
+    assert stray_files([".claude/launch.json", ".claude/skills/new/SKILL.md", "src/x.py"]) == [
+        ".claude/launch.json"
+    ]
+
+    stray = stray_files(git("ls-files", "--others", "--exclude-standard").split())
     assert stray == [], (
-        "저장소 최상단에 추적되지 않은 파일이 있다. 쓰지 않으면 지우고, 필요하면 알맞은 폴더"
-        f"(config/, data/, docs/)로 옮기거나 README 구조도에 넣어 커밋한다: {stray}"
+        "저장소 최상단이나 .claude/ 바로 아래에 추적되지 않은 파일이 있다(.claude/launch.json "
+        "사례). 쓰지 않으면 지우고, 필요하면 알맞은 폴더(config/, data/, docs/, .claude/skills/)로 "
+        f"옮기거나 README 구조도에 넣어 커밋한다: {stray}"
+    )
+
+
+SCREEN_LABEL = re.compile(
+    r"""\b(?:header|label|title|placeholder)\s*[:=]\s*\{?\s*(['"])([^'"{}$`]*[가-힣][^'"{}$`]*)\1"""
+)
+FEATURES = REPO / ".claude/skills/verify-buycycle/features"
+PAGE_FEATURES = {
+    "Account.tsx": ["balance.md"],
+    "Buy.tsx": ["buy.md"],
+    "Home.tsx": ["home.md"],
+    "Orders.tsx": ["orders-fill.md"],
+    "Performance.tsx": ["home.md"],
+    "Rebalance.tsx": ["sell-plan.md", "reservations.md"],
+    "Reservations.tsx": ["reservations.md"],
+    "Sell.tsx": ["sell-one.md", "sell-plan.md"],
+}
+
+
+def undocumented_labels(source: str, feature_text: str) -> list[str]:
+    return [m.group(2) for m in SCREEN_LABEL.finditer(source) if m.group(2) not in feature_text]
+
+
+def test_screen_labels_are_in_feature_map() -> None:
+    before_fix = "{ key: 'created_at', header: '주문 시각' },\n{ key: 'id', header: '번호' },"
+    assert undocumented_labels(before_fix, "표에 번호, 구분, 종목") == ["주문 시각"]
+
+    pages = sorted((REPO / "frontend/src/pages").glob("*.tsx"))
+    assert sorted(PAGE_FEATURES) == [page.name for page in pages], (
+        "화면 페이지를 추가하거나 지우면 tests/test_repo_rules.py의 PAGE_FEATURES에 "
+        "그 페이지를 설명하는 .claude/skills/verify-buycycle/features/ 파일을 적는다"
+    )
+    missing = {}
+    for page in pages:
+        docs = "".join(
+            (FEATURES / name).read_text(encoding="utf-8") for name in PAGE_FEATURES[page.name]
+        )
+        if labels := undocumented_labels(page.read_text(encoding="utf-8"), docs):
+            missing[page.name] = labels
+    assert missing == {}, (
+        "화면의 표 머리글·라벨·제목이 검증 기능 파일에 없다(주문 표 `주문 시각` 열 사례). "
+        "PAGE_FEATURES가 가리키는 .claude/skills/verify-buycycle/features/ 파일에 "
+        f"적는다: {missing}"
     )
