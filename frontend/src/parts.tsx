@@ -72,6 +72,19 @@ export function OrderResults({ orders }: { orders: OrderView[] }) {
   ))
 }
 
+type AmountInputProps = {
+  label: string
+  description?: string
+  value: number
+  min?: number
+  step?: number
+  onChange: (amount: number) => void
+}
+
+export function AmountInput(props: AmountInputProps) {
+  return <NumberInput {...props} isIntegerOnly formatValue={amount => amount.toLocaleString('ko-KR')} />
+}
+
 export function ModeAmountFields({
   info,
   value,
@@ -92,7 +105,7 @@ export function ModeAmountFields({
           <SegmentedControlItem key={option.value} value={option.value} label={option.label} />
         ))}
       </SegmentedControl>
-      <NumberInput
+      <AmountInput
         label="금액(원)"
         description="매수만은 매수 금액, 매도만은 매도 금액(0이면 넘친 몫만), 매수+매도는 추가 투자(음수면 인출)"
         value={value.amount}
