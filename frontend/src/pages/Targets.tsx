@@ -1,11 +1,14 @@
 import { Button } from '@astryxdesign/core/Button'
+import { Grid } from '@astryxdesign/core/Grid'
 import { HStack } from '@astryxdesign/core/HStack'
 import { NumberInput } from '@astryxdesign/core/NumberInput'
 import { TextInput } from '@astryxdesign/core/TextInput'
 import { useToast } from '@astryxdesign/core/Toast'
 import { useState } from 'react'
 import { api, call, newRequestKey, useAction, useOnMount, type Schemas } from '../api'
-import { ErrorBanner, Figures, Note, Page } from '../parts'
+import { CATEGORICAL, NEUTRAL, type Part } from '../chartData'
+import { CompositionDonut } from '../charts'
+import { ErrorBanner, Figures, Note, Page, Section } from '../parts'
 import { FitTable } from '../table'
 
 type Row = { key: string; stock_code: string; percent: number }
@@ -18,6 +21,15 @@ const blankRow = (): Row => ({ key: newRequestKey(), stock_code: '', percent: 0 
 const basisPoints = (percent: number) => Math.round(percent * 100)
 const percentText = (points: number) => `${(points / 100).toFixed(2)}%`
 const deleteLabel = (r: Row) => `${r.stock_code || '빈 줄'} 삭제`
+const REMAINING = '남은 비중'
+
+function targetParts(rows: Row[], total: number): Part[] {
+  const filled = rows.filter(r => basisPoints(r.percent) > 0)
+  return [
+    ...filled.map((r, index) => ({ key: r.key, name: r.stock_code || '빈 줄', value: basisPoints(r.percent), color: CATEGORICAL[index % CATEGORICAL.length] })),
+    ...(total < FULL ? [{ key: 'remaining', name: REMAINING, value: FULL - total, color: NEUTRAL }] : []),
+  ]
+}
 
 export function Targets() {
   const { error, running, run } = useAction()
@@ -94,18 +106,25 @@ export function Targets() {
         예약 주문)부터 씁니다. 바꾼 이력은 DB에 남습니다.
       </Note>
       <ErrorBanner message={error} />
-      <FitTable data={rows} columns={columns} idKey="key" density="compact" />
-      <Figures
-        items={[
-          ['합계', percentText(total)],
-          ['남은 비중', percentText(FULL - total)],
-        ]}
-      />
-      {total !== FULL && <Note>합계가 100%가 되어야 저장할 수 있습니다.</Note>}
-      <HStack gap={2}>
-        <Button label="줄 추가" onClick={() => setRows([...rows, blankRow()])} />
-        <Button label="저장" variant="primary" isDisabled={total !== FULL} isLoading={running === 'save'} onClick={save} />
-      </HStack>
+      <Grid columns={{ minWidth: 360, max: 2, repeat: 'fit' }} gap={4}>
+        <Section title="종목과 비중">
+          <FitTable data={rows} columns={columns} idKey="key" density="compact" />
+          <Figures
+            items={[
+              ['합계', percentText(total)],
+              [REMAINING, percentText(FULL - total)],
+            ]}
+          />
+          {total !== FULL && <Note>합계가 100%가 되어야 저장할 수 있습니다.</Note>}
+          <HStack gap={2}>
+            <Button label="줄 추가" onClick={() => setRows([...rows, blankRow()])} />
+            <Button label="저장" variant="primary" isDisabled={total !== FULL} isLoading={running === 'save'} onClick={save} />
+          </HStack>
+        </Section>
+        <Section title="비중 구성">
+          <CompositionDonut parts={targetParts(rows, total)} format={percentText} center={`합계 ${percentText(total)}`} />
+        </Section>
+      </Grid>
     </Page>
   )
 }

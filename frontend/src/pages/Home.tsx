@@ -10,7 +10,7 @@ import { Text } from '@astryxdesign/core/Text'
 import { VStack } from '@astryxdesign/core/VStack'
 import { useState } from 'react'
 import { api, call, shares, useAction, useOnMount, won, type OrderView, type Schemas } from '../api'
-import { CompositionDonut, WeightChart } from '../charts'
+import { CompositionDonut, GapChart } from '../charts'
 import { compositionParts, label, percent, weightRows } from '../chartData'
 import { ErrorBanner, Section, Status, Tile } from '../parts'
 import { FitTable } from '../table'
@@ -121,13 +121,13 @@ export function Home() {
             <Tile label="주문가능금액" value={won(account.orderable_cash)} />
           </Grid>
           <Grid columns={{ minWidth: 360, max: 2, repeat: 'fit' }} gap={4}>
-            <Section title="비중: 지금과 목표" link={['리밸런싱', '#rebalance']}>
+            <Section title="비중: 목표와의 차이" link={['리밸런싱', '#rebalance']}>
               {overview.targets_error ? (
                 <Banner status="warning" title={overview.targets_error} />
               ) : (
                 <>
                   {overview.rebalance_suggestion && <Banner status="info" title={overview.rebalance_suggestion} />}
-                  <WeightChart rows={weightRows(overview.weights)} />
+                  <GapChart rows={weightRows(overview.weights)} />
                 </>
               )}
             </Section>

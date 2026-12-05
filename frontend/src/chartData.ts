@@ -12,6 +12,8 @@ export const CATEGORICAL = [
   dataVars['--color-data-categorical-cyan'],
 ]
 export const NEUTRAL = dataVars['--color-data-neutral']
+export const OVER = dataVars['--color-data-categorical-orange']
+export const UNDER = dataVars['--color-data-categorical-blue']
 export const label = (line: { stock_code: string; name: string }) =>
   line.name === line.stock_code ? line.stock_code : `${line.name} (${line.stock_code})`
 

@@ -1,9 +1,9 @@
 import { Card } from '@astryxdesign/core/Card'
 import { Text } from '@astryxdesign/core/Text'
 import { VStack } from '@astryxdesign/core/VStack'
-import { Bar, CartesianGrid, Cell, ComposedChart, Label, Legend, Line, LineChart, Pie, PieChart, ResponsiveContainer, Scatter, Tooltip, XAxis, YAxis } from 'recharts'
+import { Bar, BarChart, CartesianGrid, Cell, ComposedChart, Label, Legend, Line, LineChart, Pie, PieChart, ReferenceLine, ResponsiveContainer, Scatter, Tooltip, XAxis, YAxis } from 'recharts'
 import { won } from './api'
-import { CATEGORICAL, NEUTRAL, percent, type Part, type PerformanceRow, type WeightRow } from './chartData'
+import { CATEGORICAL, NEUTRAL, OVER, UNDER, percent, type Part, type PerformanceRow, type WeightRow } from './chartData'
 
 const AXIS_TICK = { fontSize: 'var(--font-size-sm)', fill: 'var(--color-text-secondary)' }
 const LEGEND_TEXT = { fontSize: 'var(--font-size-sm)' }
@@ -37,6 +37,36 @@ function TargetTick(props: { cx?: number; cy?: number }) {
 
 const signed = (weight: number) => `${weight > 0 ? '+' : ''}${percent(weight)}p`
 
+export function GapChart({ rows }: { rows: WeightRow[] }) {
+  const data = rows.map(row => {
+    const gapPct = (row.now - row.target) / 100
+    return { ...row, gapPct, over: gapPct > 0 ? gapPct : null, under: gapPct < 0 ? gapPct : null, detail: `지금 ${percent(row.now)} · 목표 ${percent(row.target)}` }
+  })
+  const reach = Math.ceil(Math.max(5, ...data.map(r => Math.abs(r.gapPct))) / 5) * 5
+
+  const tooltip = ({ active, payload }: Hovered<(typeof data)[number]>) => {
+    const row = payload?.[0]?.payload
+    if (!active || !row) return null
+    const lines = [`지금 ${percent(row.now)}${row.value === undefined ? '' : ` (${won(row.value)})`}`, `목표 ${percent(row.target)}`, `차이 ${signed(row.now - row.target)}`]
+    return <TooltipCard title={row.label} rows={lines} />
+  }
+
+  return (
+    <ResponsiveContainer width="100%" height={rows.length * 44 + 72}>
+      <BarChart data={data} layout="vertical" margin={{ top: 0, right: 8, bottom: 0, left: 0 }}>
+        <XAxis type="number" domain={[-reach, reach]} ticks={[-reach, -reach / 2, 0, reach / 2, reach]} tickFormatter={(gap: number) => `${gap > 0 ? '+' : ''}${gap}%p`} tick={AXIS_TICK} axisLine={false} tickLine={false} />
+        <YAxis yAxisId="name" type="category" dataKey="label" width={160} tick={AXIS_TICK} axisLine={false} tickLine={false} />
+        <YAxis yAxisId="detail" type="category" dataKey="detail" orientation="right" width={170} tick={AXIS_TICK} axisLine={false} tickLine={false} />
+        <Tooltip content={tooltip} cursor={{ fill: 'var(--color-background-muted)' }} />
+        <Legend verticalAlign="top" align="left" height={32} wrapperStyle={LEGEND_TEXT} formatter={legendText} itemSorter={null} />
+        <ReferenceLine yAxisId="name" x={0} stroke={NEUTRAL} />
+        <Bar yAxisId="name" name="목표보다 많이 들고 있음" dataKey="over" stackId="gap" fill={OVER} barSize={14} radius={[0, 4, 4, 0]} isAnimationActive={false} />
+        <Bar yAxisId="name" name="목표보다 적게 들고 있음" dataKey="under" stackId="gap" fill={UNDER} barSize={14} radius={[4, 0, 0, 4]} isAnimationActive={false} />
+      </BarChart>
+    </ResponsiveContainer>
+  )
+}
+
 export function WeightChart({ rows }: { rows: WeightRow[] }) {
   const hasAfter = rows.some(row => row.after !== undefined)
   const data = rows.map(row => ({ ...row, nowPct: row.now / 100, afterPct: (row.after ?? 0) / 100, targetPct: row.target / 100 }))
@@ -68,7 +98,7 @@ export function WeightChart({ rows }: { rows: WeightRow[] }) {
   )
 }
 
-export function CompositionDonut({ parts }: { parts: Part[] }) {
+export function CompositionDonut({ parts, format = won, center }: { parts: Part[]; format?: (value: number) => string; center?: string }) {
   const total = parts.reduce((sum, part) => sum + part.value, 0)
   const share = (value: number) => `${((value / total) * 100).toFixed(1)}%`
   const named = parts.map(part => ({ ...part, label: `${part.name} ${share(part.value)}` }))
@@ -76,7 +106,7 @@ export function CompositionDonut({ parts }: { parts: Part[] }) {
   const tooltip = ({ active, payload }: Hovered<(typeof named)[number]>) => {
     const part = payload?.[0]?.payload
     if (!active || !part) return null
-    return <TooltipCard title={part.name} rows={[`${won(part.value)} (${share(part.value)})`]} />
+    return <TooltipCard title={part.name} rows={[`${format(part.value)} (${share(part.value)})`]} />
   }
 
   return (
@@ -98,7 +128,7 @@ export function CompositionDonut({ parts }: { parts: Part[] }) {
           {named.map(part => (
             <Cell key={part.key} fill={part.color} />
           ))}
-          <Label value={won(total)} position="center" fill="var(--color-text-primary)" fontSize="var(--font-size-base)" />
+          <Label value={center ?? format(total)} position="center" fill="var(--color-text-primary)" fontSize="var(--font-size-base)" />
         </Pie>
       </PieChart>
     </ResponsiveContainer>
