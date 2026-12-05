@@ -60,6 +60,33 @@ def test_balance_shows_cash_and_sellable_quantities(client: TestClient) -> None:
     ]
 
 
+def test_balance_shows_the_saved_snapshot_until_refreshed(
+    client: TestClient, broker: FakeBroker
+) -> None:
+    first = ok(client, "GET", "/api/account")
+    broker.holdings["069500"] = 30
+
+    again = ok(client, "GET", "/api/account")
+    refreshed = ok(client, "POST", "/api/account/refresh")
+
+    assert again == first
+    holdings = refreshed["holdings"]
+    assert isinstance(holdings, list)
+    assert [h["quantity"] for h in holdings] == [30, 5, 2]
+    assert str(refreshed["fetched_at"]) > str(first["fetched_at"])
+    assert ok(client, "GET", "/api/account") == refreshed
+
+
+def test_stock_names_come_from_saved_balances(client: TestClient, broker: FakeBroker) -> None:
+    assert ok(client, "GET", "/api/stock-names") == {}
+    broker.names = {"069500": "KODEX 200"}
+    ok(client, "POST", "/api/account/refresh")
+    broker.holdings.pop("069500")
+    ok(client, "POST", "/api/account/refresh")
+
+    assert ok(client, "GET", "/api/stock-names") == {"069500": "KODEX 200"}
+
+
 def test_overview_shows_weights_against_targets(client: TestClient) -> None:
     overview = ok(client, "GET", "/api/overview")
 

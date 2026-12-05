@@ -73,3 +73,25 @@ class TargetWeightRow(Base):
     set_id: Mapped[int] = mapped_column(Integer, primary_key=True)
     stock_code: Mapped[str] = mapped_column(String(12), primary_key=True)
     weight: Mapped[int] = mapped_column(Integer)
+
+
+class AccountSnapshotRow(Base):
+    __tablename__ = "account_snapshots"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    saved_at_utc: Mapped[datetime] = mapped_column(DateTime)
+    cash: Mapped[int] = mapped_column(Integer)
+    orderable_cash: Mapped[int] = mapped_column(Integer)
+    total_value: Mapped[int] = mapped_column(Integer)
+
+
+class SnapshotHoldingRow(Base):
+    __tablename__ = "snapshot_holdings"
+
+    snapshot_id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    stock_code: Mapped[str] = mapped_column(String(12), primary_key=True)
+    name: Mapped[str] = mapped_column(String)
+    quantity: Mapped[int] = mapped_column(Integer)
+    sellable_quantity: Mapped[int] = mapped_column(Integer)
+    price: Mapped[int] = mapped_column(Integer)
+    value: Mapped[int] = mapped_column(Integer)

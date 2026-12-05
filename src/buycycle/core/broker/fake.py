@@ -28,6 +28,7 @@ class FakeBroker:
     order_dates: dict[str, date] = field(default_factory=dict)
     today: Callable[[], date] | None = None
     daily_prices: dict[tuple[str, date], int] = field(default_factory=dict)
+    names: dict[str, str] = field(default_factory=dict)
 
     def get_price(self, stock_code: str) -> int:
         price = self.prices.get(stock_code, self.default_price)
@@ -48,7 +49,7 @@ class FakeBroker:
         holdings = tuple(
             Holding(
                 stock_code=code,
-                name=code,
+                name=self.names.get(code, code),
                 quantity=quantity,
                 sellable_quantity=quantity,
                 price=self.get_price(code),

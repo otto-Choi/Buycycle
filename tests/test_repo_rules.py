@@ -334,15 +334,14 @@ SCREEN_LABEL = re.compile(
 )
 FEATURES = REPO / ".claude/skills/verify-buycycle/features"
 PAGE_FEATURES = {
-    "Account.tsx": ["balance.md"],
-    "Buy.tsx": ["buy.md"],
+    "Account.tsx": ["balance.md", "sell-plan.md"],
     "Home.tsx": ["home.md"],
     "Orders.tsx": ["orders-fill.md"],
     "Performance.tsx": ["home.md"],
     "Rebalance.tsx": ["sell-plan.md", "reservations.md"],
     "Reservations.tsx": ["reservations.md"],
-    "Sell.tsx": ["sell-one.md", "sell-plan.md"],
     "Targets.tsx": ["targets.md"],
+    "Trade.tsx": ["buy.md", "sell-one.md"],
 }
 
 

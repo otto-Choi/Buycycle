@@ -5,12 +5,14 @@ from datetime import UTC, date, datetime
 from sqlalchemy import func, select, update
 from sqlalchemy.orm import Session, sessionmaker
 
-from buycycle.core.broker.models import CachedToken
+from buycycle.core.broker.models import CachedToken, Holding
 from buycycle.core.db.models import (
+    AccountSnapshotRow,
     CarryEntryRow,
     KisTokenRow,
     OrderRow,
     ReservationRow,
+    SnapshotHoldingRow,
     TargetSetRow,
     TargetWeightRow,
 )
@@ -353,3 +355,70 @@ class TargetRepository:
                 TargetWeightRow(set_id=target_set.id, stock_code=code, weight=weight)
                 for code, weight in weights.items()
             )
+
+
+@dataclass(frozen=True)
+class AccountSnapshot:
+    saved_at: datetime
+    holdings: tuple[Holding, ...]
+    cash: int
+    orderable_cash: int
+    total_value: int
+
+
+class AccountSnapshotRepository:
+    def __init__(self, sessions: sessionmaker[Session]) -> None:
+        self._sessions = sessions
+
+    def save(self, snapshot: AccountSnapshot) -> None:
+        with self._sessions.begin() as session:
+            row = AccountSnapshotRow(
+                saved_at_utc=_to_utc_naive(snapshot.saved_at),
+                cash=snapshot.cash,
+                orderable_cash=snapshot.orderable_cash,
+                total_value=snapshot.total_value,
+            )
+            session.add(row)
+            session.flush()
+            session.add_all(
+                SnapshotHoldingRow(
+                    snapshot_id=row.id,
+                    stock_code=holding.stock_code,
+                    name=holding.name,
+                    quantity=holding.quantity,
+                    sellable_quantity=holding.sellable_quantity,
+                    price=holding.price,
+                    value=holding.value,
+                )
+                for holding in snapshot.holdings
+            )
+
+    def latest(self) -> AccountSnapshot | None:
+        with self._sessions() as session:
+            row = session.scalar(select(AccountSnapshotRow).order_by(AccountSnapshotRow.id.desc()))
+            if row is None:
+                return None
+            holdings = session.scalars(
+                select(SnapshotHoldingRow)
+                .where(SnapshotHoldingRow.snapshot_id == row.id)
+                .order_by(SnapshotHoldingRow.stock_code)
+            )
+            return AccountSnapshot(
+                saved_at=_from_utc_naive(row.saved_at_utc),
+                holdings=tuple(
+                    Holding(h.stock_code, h.name, h.quantity, h.sellable_quantity, h.price, h.value)
+                    for h in holdings
+                ),
+                cash=row.cash,
+                orderable_cash=row.orderable_cash,
+                total_value=row.total_value,
+            )
+
+    def names(self) -> dict[str, str]:
+        with self._sessions() as session:
+            rows = session.execute(
+                select(SnapshotHoldingRow.stock_code, SnapshotHoldingRow.name).order_by(
+                    SnapshotHoldingRow.snapshot_id
+                )
+            )
+            return {code: name for code, name in rows if name and name != code}
