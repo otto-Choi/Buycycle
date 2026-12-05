@@ -6,19 +6,15 @@ import { Spinner } from '@astryxdesign/core/Spinner'
 import { useEffect, useState, type ReactNode } from 'react'
 import { api, call, useAction, useOnMount, type Info } from './api'
 import { Account } from './pages/Account'
-import { Buy } from './pages/Buy'
 import { Home } from './pages/Home'
 import { Orders } from './pages/Orders'
 import { Rebalance } from './pages/Rebalance'
 import { Reservations } from './pages/Reservations'
-import { Sell } from './pages/Sell'
 import { Targets } from './pages/Targets'
 
 const PAGES: { id: string; label: string; render: (info: Info) => ReactNode }[] = [
   { id: 'home', label: '현황', render: () => <Home /> },
   { id: 'account', label: '잔고', render: () => <Account /> },
-  { id: 'buy', label: '매수', render: () => <Buy /> },
-  { id: 'sell', label: '매도', render: () => <Sell /> },
   { id: 'targets', label: '목표 비중', render: () => <Targets /> },
   { id: 'rebalance', label: '리밸런싱', render: info => <Rebalance info={info} /> },
   { id: 'reservations', label: '예약 거래', render: info => <Reservations info={info} /> },

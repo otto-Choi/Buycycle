@@ -3,10 +3,11 @@ import { useMemo, useState } from 'react'
 
 const STATUS_DOT_AND_GAP = 16
 const SMALL_BUTTON_PADDING = 24
+const BUTTON_GAP = 4
 const EXTRA = { text: 0, status: STATUS_DOT_AND_GAP, button: SMALL_BUTTON_PADDING }
 
 export type FitColumn<T> = TableColumn<T & Record<string, unknown>> & {
-  fit?: (row: T) => string
+  fit?: (row: T) => string | string[]
   fitAs?: keyof typeof EXTRA
 }
 
@@ -31,8 +32,13 @@ function textWidth(text: string): number {
   return context.measureText(text).width
 }
 
+function cellWidth<T>(column: FitColumn<T>, row: T): number {
+  const extra = EXTRA[column.fitAs ?? 'text']
+  const texts = column.fit ? [column.fit(row)].flat() : [cellText(column, row)]
+  return texts.reduce((sum, text) => sum + textWidth(text) + extra, 0) + BUTTON_GAP * (texts.length - 1)
+}
+
 function cellText<T>(column: FitColumn<T>, row: T): string {
-  if (column.fit) return column.fit(row)
   const shown = column.renderCell ? column.renderCell(row as T & Record<string, unknown>) : (row as Record<string, unknown>)[column.key]
   return typeof shown === 'string' || typeof shown === 'number' ? String(shown) : ''
 }
@@ -48,8 +54,8 @@ export function FitTable<T>({
       columns.map((column, index) => {
         if (column.width) return column
         const header = typeof column.header === 'string' ? column.header : ''
-        const widest = Math.max(textWidth(header), ...data.map(row => textWidth(cellText(column, row))))
-        const width = Math.ceil(widest + (paddings?.[index] ?? 0) + EXTRA[column.fitAs ?? 'text'])
+        const widest = Math.max(textWidth(header), ...data.map(row => cellWidth(column, row)))
+        const width = Math.ceil(widest + (paddings?.[index] ?? 0))
         return { ...column, width: proportional(width, { minWidth: width }) }
       }),
     [columns, data, paddings],

@@ -13,6 +13,7 @@ from buycycle.core.db.engine import (
     upgrade_to_head,
 )
 from buycycle.core.db.repository import (
+    AccountSnapshotRepository,
     CarryRepository,
     DbTokenStore,
     OrderRepository,
@@ -86,7 +87,7 @@ def create_services(settings: Settings | None = None) -> Services:
     order_service = OrderService(broker, orders, mode, alerts, backup)
     return Services(
         mode=mode,
-        account=AccountService(broker),
+        account=AccountService(broker, AccountSnapshotRepository(sessions)),
         buy=BuyService(broker, orders, mode, alerts, backup),
         sell=SellService(broker, orders, mode, alerts, backup),
         rebalance=rebalance,

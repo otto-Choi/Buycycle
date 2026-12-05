@@ -168,6 +168,14 @@ def create_app() -> FastAPI:
 
     @app.get("/api/account")
     def account(services: Svc) -> AccountSummary:
+        return services.account.last_summary()
+
+    @app.get("/api/stock-names")
+    def stock_names(services: Svc) -> dict[str, str]:
+        return services.account.names()
+
+    @app.post("/api/account/refresh")
+    def refresh_account(services: Svc) -> AccountSummary:
         return services.account.summary()
 
     @app.get("/api/overview")
