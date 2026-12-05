@@ -1,10 +1,15 @@
 import argparse
+import ast
+import inspect
 import io
 import json
 import re
 import subprocess
+import textwrap
 import tokenize
+from datetime import date
 from pathlib import Path
+from typing import ClassVar, Protocol
 
 from buycycle.config import (
     HOLIDAYS_FILE,
@@ -13,6 +18,8 @@ from buycycle.config import (
     TARGETS_FILE,
     Settings,
 )
+from buycycle.core.broker.fake import FakeBroker
+from buycycle.core.broker.models import Broker
 from buycycle.jobs.cli import build_parser
 
 REPO = Path(__file__).resolve().parents[1]
@@ -235,6 +242,75 @@ def test_unknown_file_check_flags_side_database() -> None:
         "buycycle-before-mvp-20261204.db",
         "buycycle-mvp.db",
     ]
+
+
+HARDCODED_TIME = re.compile(r"\d+\s*(?:시|분|초)")
+TEXT_TOKENS = (tokenize.STRING, tokenize.FSTRING_MIDDLE)
+
+
+def hardcoded_times(source: str) -> list[str]:
+    tokens = tokenize.generate_tokens(io.StringIO(source).readline)
+    return [
+        f"{tok.start[0]}: {tok.string}"
+        for tok in tokens
+        if tok.type in TEXT_TOKENS and HARDCODED_TIME.search(tok.string)
+    ]
+
+
+def test_texts_take_times_from_constants() -> None:
+    found = {
+        str(path.relative_to(REPO)): hits
+        for path in (REPO / "src").rglob("*.py")
+        if (hits := hardcoded_times(path.read_text(encoding="utf-8")))
+    }
+    assert found == {}, (
+        "문구에 시각이나 대기 시간을 숫자로 적으면 동작을 정하는 상수와 어긋난다(전날 20시 사례). "
+        "services/trading_hours.py의 clock_text·ORDER_WINDOW_TEXT, services/reservations.py의 "
+        f"PLAN_ALERT_TEXT·ORDER_STEP_TEXT처럼 상수에서 만든다: {found}"
+    )
+
+
+def test_hardcoded_time_check_flags_the_past_drift() -> None:
+    before_fix = 'print(f"{describe_reservation(r)}. 전날 20시 계획 알림, 거래일 오전 주문")\n'
+    assert hardcoded_times(before_fix) == ["1: . 전날 20시 계획 알림, 거래일 오전 주문"]
+    assert hardcoded_times('x = f"전날 {clock_text(EVENING_START)} 뒤"\n') == []
+
+
+def ignored_protocol_args(implementation: type, protocol: type) -> list[str]:
+    ignored = []
+    methods = sorted(name for name in vars(protocol) if not name.startswith("_"))
+    for name in methods:
+        source = textwrap.dedent(inspect.getsource(getattr(implementation, name)))
+        function = ast.parse(source).body[0]
+        assert isinstance(function, ast.FunctionDef)
+        used = {node.id for node in ast.walk(function) if isinstance(node, ast.Name)}
+        params = [*function.args.args[1:], *function.args.kwonlyargs]
+        ignored += [f"{name}.{p.arg}" for p in params if p.arg not in used]
+    return ignored
+
+
+def test_fake_broker_uses_every_broker_argument() -> None:
+    assert ignored_protocol_args(FakeBroker, Broker) == [], (
+        "FakeBroker가 Broker 메서드 인자를 무시하면 KIS와 다르게 동작해 테스트가 버그를 놓친다"
+        "(find_orders의 buy, order_date 사례). 인자로 결과를 거르거나 검증한다"
+    )
+
+
+def test_ignored_argument_check_flags_the_past_fake() -> None:
+    class PastFake:
+        orders: ClassVar[dict[str, tuple[str, int, int]]] = {}
+
+        def find_orders(self, order_date: date, stock_code: str, *, buy: bool) -> list[str]:
+            return [no for no, (code, _, _) in self.orders.items() if code == stock_code]
+
+    assert ignored_protocol_args(PastFake, OnlyFindOrders) == [
+        "find_orders.order_date",
+        "find_orders.buy",
+    ]
+
+
+class OnlyFindOrders(Protocol):
+    def find_orders(self, order_date: date, stock_code: str, *, buy: bool) -> list[str]: ...
 
 
 def test_root_has_no_untracked_files() -> None:
