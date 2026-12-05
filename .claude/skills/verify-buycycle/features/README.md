@@ -19,7 +19,7 @@
 - kis 실행에서 바뀐 모의 잔고는 되돌릴 수 없다. 남은 변화는 보고한다.
 
 ## 증명과 건너뜀 보고
-- 행동 전후 화면을 `get_page_text`로 받아 증거 폴더에 `NN-screen-<기능>-<before|after>.txt`로 저장한다.
+- 행동 전후 화면을 `get_page_text`로 받아 증거 폴더에 `NN-screen-<기능>-<before|after>.txt`로 저장한다. `NN`은 그 순간 폴더의 파일 수 + 1이다(`cli`, `db`와 같은 규칙이라 번호가 겹치지 않는다).
 - 명령 증거는 `verify.py cli`가 명령, exit 코드, stdout, stderr로 자동 저장한다.
 - 주문이 생긴 절차는 `verify.py db`와 `verify.py cli -- orders`로 저장 상태를 따로 확인한다.
 - 증거에는 기능 ID와 진입 경로(화면 또는 명령)를 적는다.
