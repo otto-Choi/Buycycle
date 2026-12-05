@@ -138,7 +138,7 @@ export function Home() {
           <PerformanceCard key={refreshCount} />
           <Divider />
           <Grid columns={{ minWidth: 440, max: 2, repeat: 'fit' }} gap={4}>
-            <Section title="종목별 비중">
+            <Section title="종목별 비중" link={['목표 비중 편집', '#targets']}>
               <FitTable data={overview.weights} columns={WEIGHT_COLUMNS} idKey="stock_code" density="compact" />
             </Section>
             <Section title={open.length ? `최근 주문 (미체결 ${open.length}건)` : '최근 주문'} link={['주문과 체결', '#orders']}>

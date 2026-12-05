@@ -93,6 +93,30 @@ def test_both_sells_waits_for_fills_then_buys_from_fresh_balance(
     assert result.note == ""
 
 
+def test_both_buys_with_the_targets_it_started_with(sessions: sessionmaker[Session]) -> None:
+    fake = FakeBroker(holdings={"069500": 30, "360750": 70, "999999": 5})
+    reads: list[int] = []
+
+    def targets() -> dict[str, int]:
+        reads.append(1)
+        return TARGETS if len(reads) <= 2 else {"069500": 1000, "360750": 9000}
+
+    service = RebalanceService(
+        fake,
+        OrderRepository(sessions),
+        "paper",
+        list_alerts()[0],
+        lambda moment: None,
+        targets,
+        now=lambda: MARKET_OPEN,
+        sleep=lambda seconds: None,
+    )
+    plan = service.plan(RebalanceMode.BOTH, 0)
+    service.place(RebalanceMode.BOTH, 0, plan.confirmation, "k")
+
+    assert orders_of(fake) == [("360750", 28), ("999999", 5), ("069500", 32)]
+
+
 def test_both_does_not_buy_until_every_sell_fills(sessions: sessionmaker[Session]) -> None:
     fake = FakeBroker(holdings={"069500": 30, "360750": 70}, fill_ratio_percent=50)
     service = make_service(sessions, fake)

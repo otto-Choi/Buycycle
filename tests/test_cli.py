@@ -79,6 +79,30 @@ def test_rebalance_lists_then_orders_with_withdrawal(
     assert broker.holdings["069500"] == 2
 
 
+def test_targets_then_set_targets(
+    broker: FakeBroker,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    targets = tmp_path / "targets.csv"
+    targets.write_text("종목코드,비중\n069500,6000\n360750,4000\n", encoding="utf-8")
+    monkeypatch.setenv("TARGETS_PATH", str(targets))
+
+    assert main(["targets"]) == 0
+    assert main(["set-targets", "360750=7000", "069500=3000"]) == 0
+    assert main(["set-targets", "069500=30%"]) == 1
+    assert main(["set-targets", "069500=3000"]) == 1
+    assert main(["targets"]) == 0
+
+    captured = capsys.readouterr()
+    assert "069500  60.00% (6000)\n360750  40.00% (4000)" in captured.out
+    assert "목표 비중을 바꿨습니다" in captured.out
+    assert captured.out.count("069500  30.00% (3000)\n360750  70.00% (7000)") == 2
+    assert "종목코드=비중(만분율 정수) 꼴로 적어 주세요: 069500=30%" in captured.err
+    assert "비중 합계가 100%(10000)가 아닙니다 (3000)" in captured.err
+
+
 def test_cancel_then_reorder(broker: FakeBroker, capsys: pytest.CaptureFixture[str]) -> None:
     broker.fill_ratio_percent = 50
     assert main(["buy", "069500", "--amount", "40000"]) == 0

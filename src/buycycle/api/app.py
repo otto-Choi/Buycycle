@@ -28,6 +28,7 @@ from buycycle.services import (
     SellQuote,
     Services,
     SetupError,
+    TargetWeight,
     TradeError,
     WeightLine,
     create_services,
@@ -181,6 +182,14 @@ def create_app() -> FastAPI:
             carry_balance=services.reservations.carry_balance(),
             monthly_amount=services.reservations.monthly_amount,
         )
+
+    @app.get("/api/targets")
+    def targets(services: Svc) -> list[TargetWeight]:
+        return services.targets.weights()
+
+    @app.put("/api/targets")
+    def replace_targets(body: list[TargetWeight], services: Svc) -> list[TargetWeight]:
+        return services.targets.replace(body)
 
     @app.get("/api/performance")
     def performance(services: Svc) -> Performance:

@@ -73,6 +73,31 @@ def test_overview_shows_weights_against_targets(client: TestClient) -> None:
     assert (overview["targets_error"], overview["carry_balance"]) == (None, 0)
 
 
+def test_targets_round_trip_and_the_overview_follows(client: TestClient) -> None:
+    assert client.get("/api/targets").json() == [
+        {"stock_code": "069500", "weight": 6000},
+        {"stock_code": "360750", "weight": 4000},
+    ]
+
+    new = [{"stock_code": "069500", "weight": 2500}, {"stock_code": "999999", "weight": 7500}]
+    saved = client.put("/api/targets", json=new)
+    refused = client.put("/api/targets", json=[{"stock_code": "069500", "weight": 9000}])
+
+    assert (saved.status_code, saved.json()) == (200, new)
+    assert (refused.status_code, refused.json()["detail"]) == (
+        400,
+        "비중 합계가 100%(10000)가 아닙니다 (9000)",
+    )
+    assert client.get("/api/targets").json() == new
+    weights = ok(client, "GET", "/api/overview")["weights"]
+    assert isinstance(weights, list)
+    assert [(w["stock_code"], w["target_weight"]) for w in weights] == [
+        ("069500", 2500),
+        ("360750", 0),
+        ("999999", 7500),
+    ]
+
+
 def test_buy_order_and_fill_check_flow(client: TestClient) -> None:
     assert ok(client, "GET", "/api/info")["mode_label"] == "모의투자"
     quote = ok(client, "POST", "/api/buy/quote", {"stock_code": "069500", "amount": 100_000})
@@ -171,8 +196,9 @@ def test_form_posts_are_not_read_as_json(client: TestClient, broker: FakeBroker)
     headers = {"content-type": "application/x-www-form-urlencoded"}
 
     response = client.post("/api/buy", content=form, headers=headers)
+    targets = client.put("/api/targets", content="069500=10000", headers=headers)
 
-    assert response.status_code == 422
+    assert (response.status_code, targets.status_code) == (422, 422)
     assert broker.orders == {}
 
 

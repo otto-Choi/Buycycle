@@ -342,6 +342,7 @@ PAGE_FEATURES = {
     "Rebalance.tsx": ["sell-plan.md", "reservations.md"],
     "Reservations.tsx": ["reservations.md"],
     "Sell.tsx": ["sell-one.md", "sell-plan.md"],
+    "Targets.tsx": ["targets.md"],
 }
 
 

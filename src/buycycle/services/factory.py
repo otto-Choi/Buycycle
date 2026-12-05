@@ -17,6 +17,7 @@ from buycycle.core.db.repository import (
     DbTokenStore,
     OrderRepository,
     ReservationRepository,
+    TargetRepository,
 )
 from buycycle.core.notify import FileNotifier, Notifier, TelegramInbox, TelegramNotifier
 from buycycle.services.account import AccountService
@@ -27,7 +28,7 @@ from buycycle.services.performance import PerformanceService
 from buycycle.services.rebalance import RebalanceService
 from buycycle.services.reservations import ReservationService
 from buycycle.services.sell import SellService
-from buycycle.services.targets import load_targets
+from buycycle.services.targets import TargetService
 from buycycle.services.trading_hours import KST, following_trading_day, trading_day
 
 
@@ -46,6 +47,7 @@ class Services:
     orders: OrderService
     alerts: Alerts
     performance: PerformanceService
+    targets: TargetService
 
 
 def create_services(settings: Settings | None = None) -> Services:
@@ -75,10 +77,8 @@ def create_services(settings: Settings | None = None) -> Services:
     orders = OrderRepository(sessions)
     mode = settings.trading_mode
     alerts = Alerts(_notifier(settings), mode, settings.max_single_run_amount)
-    targets_path = settings.targets_path
-    rebalance = RebalanceService(
-        broker, orders, mode, alerts, backup, lambda: load_targets(targets_path)
-    )
+    targets = TargetService(TargetRepository(sessions), settings.targets_path)
+    rebalance = RebalanceService(broker, orders, mode, alerts, backup, targets.current)
     order_service = OrderService(broker, orders, mode, alerts, backup)
     return Services(
         mode=mode,
@@ -100,6 +100,7 @@ def create_services(settings: Settings | None = None) -> Services:
         orders=order_service,
         alerts=alerts,
         performance=PerformanceService(broker, orders, lambda: datetime.now(KST).date()),
+        targets=targets,
     )
 
 

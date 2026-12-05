@@ -111,7 +111,11 @@ class RebalanceService:
         self._fills = OrderService(broker, orders, mode, alerts, backup, now)
 
     def plan(self, mode: RebalanceMode, amount: int | None) -> RebalancePlan:
-        all_targets = self._targets()
+        return self._plan(mode, amount, self._targets())
+
+    def _plan(
+        self, mode: RebalanceMode, amount: int | None, all_targets: Mapping[str, int]
+    ) -> RebalancePlan:
         balance, holdings, all_positions, excluded = self._positions(all_targets)
         checked = {code for code in all_targets if code not in holdings} | set(excluded)
         while True:
@@ -202,7 +206,8 @@ class RebalanceService:
             return RebalanceResult(tuple(view(r) for r in done), "이미 낸 주문입니다")
         now = self._now()
         ensure_order_window(now)
-        plan = self.plan(mode, amount)
+        all_targets = self._targets()
+        plan = self._plan(mode, amount, all_targets)
         if not plan.sell_amount and not plan.buy_amount:
             raise TradeError("사거나 팔 종목이 없습니다")
         if plan.confirmation != confirmation:
@@ -241,7 +246,7 @@ class RebalanceService:
                     "매도가 모두 체결되지 않아 매수하지 않았습니다. 판 돈은 현금으로 남습니다. "
                     + retry,
                 )
-            buys = self._buys_after_sells(sells, plan, amount)
+            buys = self._buys_after_sells(sells, plan, amount, all_targets)
         except TradeError as error:
             return self._finish(
                 sells, f"{error}. 매수하지 않았습니다. 판 돈은 현금으로 남습니다. {retry}"
@@ -261,9 +266,12 @@ class RebalanceService:
         return self._finish(sells + self._buy(request_key, buys), "")
 
     def _buys_after_sells(
-        self, sells: list[OrderView], plan: RebalancePlan, amount: int | None
+        self,
+        sells: list[OrderView],
+        plan: RebalancePlan,
+        amount: int | None,
+        all_targets: Mapping[str, int],
     ) -> dict[str, tuple[int, int]]:
-        all_targets = self._targets()
         _, _, all_positions, excluded = self._positions(all_targets)
         targets, positions = _without(all_targets, all_positions, dict(plan.excluded) | excluded)
         cash = sum(order.filled_amount for order in sells) + (amount or 0)

@@ -1,4 +1,4 @@
-from collections.abc import Collection
+from collections.abc import Collection, Mapping
 from dataclasses import dataclass
 from datetime import UTC, date, datetime
 
@@ -6,7 +6,14 @@ from sqlalchemy import func, select, update
 from sqlalchemy.orm import Session, sessionmaker
 
 from buycycle.core.broker.models import CachedToken
-from buycycle.core.db.models import CarryEntryRow, KisTokenRow, OrderRow, ReservationRow
+from buycycle.core.db.models import (
+    CarryEntryRow,
+    KisTokenRow,
+    OrderRow,
+    ReservationRow,
+    TargetSetRow,
+    TargetWeightRow,
+)
 
 
 def _to_utc_naive(moment: datetime) -> datetime:
@@ -304,3 +311,28 @@ class CarryRepository:
     def balance(self) -> int:
         with self._sessions() as session:
             return int(session.scalar(select(func.sum(CarryEntryRow.amount))) or 0)
+
+
+class TargetRepository:
+    def __init__(self, sessions: sessionmaker[Session]) -> None:
+        self._sessions = sessions
+
+    def latest(self) -> dict[str, int]:
+        newest = select(func.max(TargetSetRow.id)).scalar_subquery()
+        with self._sessions() as session:
+            rows = session.execute(
+                select(TargetWeightRow.stock_code, TargetWeightRow.weight)
+                .where(TargetWeightRow.set_id == newest)
+                .order_by(TargetWeightRow.stock_code)
+            )
+            return {code: weight for code, weight in rows}
+
+    def save(self, weights: Mapping[str, int], now: datetime) -> None:
+        with self._sessions.begin() as session:
+            target_set = TargetSetRow(saved_at_utc=_to_utc_naive(now))
+            session.add(target_set)
+            session.flush()
+            session.add_all(
+                TargetWeightRow(set_id=target_set.id, stock_code=code, weight=weight)
+                for code, weight in weights.items()
+            )

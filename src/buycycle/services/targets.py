@@ -1,29 +1,81 @@
 import csv
+from collections.abc import Callable, Iterable
+from dataclasses import dataclass
+from datetime import datetime
 from pathlib import Path
 
+from buycycle.core.db.repository import TargetRepository
 from buycycle.core.rebalance.quantity import WEIGHT_SCALE
-from buycycle.services.orders import STOCK_CODE_PATTERN, TradeError
+from buycycle.services.orders import STOCK_CODE_PATTERN, TradeError, now_kst
 
 CODE_COLUMN = "종목코드"
 WEIGHT_COLUMN = "비중"
 
 
-def load_targets(path: Path) -> dict[str, int]:
+@dataclass(frozen=True)
+class TargetWeight:
+    stock_code: str
+    weight: int
+
+
+class TargetService:
+    def __init__(
+        self,
+        repository: TargetRepository,
+        csv_path: Path,
+        now: Callable[[], datetime] = now_kst,
+    ) -> None:
+        self._repository = repository
+        self._csv_path = csv_path
+        self._now = now
+
+    def current(self) -> dict[str, int]:
+        saved = self._repository.latest()
+        if saved:
+            return saved
+        imported = _load_csv(self._csv_path)
+        self._repository.save(imported, self._now())
+        return imported
+
+    def weights(self) -> list[TargetWeight]:
+        return [TargetWeight(code, weight) for code, weight in self.current().items()]
+
+    def replace(self, weights: Iterable[TargetWeight]) -> list[TargetWeight]:
+        self._repository.save(_checked((w.stock_code, w.weight) for w in weights), self._now())
+        return self.weights()
+
+
+def _checked(pairs: Iterable[tuple[str, int]]) -> dict[str, int]:
+    targets: dict[str, int] = {}
+    for code, weight in pairs:
+        if not STOCK_CODE_PATTERN.match(code):
+            raise TradeError(f"종목코드는 6자리로 적어 주세요 (예: 069500): '{code}'")
+        if weight <= 0:
+            raise TradeError(f"{code}의 비중은 0보다 커야 합니다")
+        if code in targets:
+            raise TradeError(f"{code}가 두 번 있습니다")
+        targets[code] = weight
+    total = sum(targets.values())
+    if total != WEIGHT_SCALE:
+        raise TradeError(f"비중 합계가 100%({WEIGHT_SCALE})가 아닙니다 ({total})")
+    return dict(sorted(targets.items()))
+
+
+def _load_csv(path: Path) -> dict[str, int]:
     if not path.exists():
         raise TradeError(
-            f"{path}가 없습니다. 같은 폴더의 targets.example.csv처럼 "
-            f"{CODE_COLUMN},{WEIGHT_COLUMN}(만분율, 합계 {WEIGHT_SCALE}) 열로 만들어 주세요"
+            "목표 비중이 없습니다. 화면 '목표 비중'이나 buycycle set-targets로 정해 주세요. "
+            f"처음 한 번은 {path}를 가져옵니다(같은 폴더의 targets.example.csv처럼 "
+            f"{CODE_COLUMN},{WEIGHT_COLUMN} 열, 만분율 합계 {WEIGHT_SCALE})"
         )
-    targets: dict[str, int] = {}
     with path.open(encoding="utf-8-sig", newline="") as file:
-        for row in csv.DictReader(file):
-            code = (row.get(CODE_COLUMN) or "").strip()
-            weight = (row.get(WEIGHT_COLUMN) or "").strip()
-            if not STOCK_CODE_PATTERN.match(code) or not weight.isdigit():
-                raise TradeError(f"{path}: 잘못된 줄입니다 {row}")
-            if code in targets:
-                raise TradeError(f"{path}: {code}가 두 번 있습니다")
-            targets[code] = int(weight)
-    if sum(targets.values()) != WEIGHT_SCALE:
-        raise TradeError(f"{path}: 비중 합계가 {WEIGHT_SCALE}이 아닙니다 ({sum(targets.values())})")
-    return targets
+        rows = [
+            ((row.get(CODE_COLUMN) or "").strip(), (row.get(WEIGHT_COLUMN) or "").strip())
+            for row in csv.DictReader(file)
+        ]
+    try:
+        if bad := [weight for _, weight in rows if not weight.isdigit()]:
+            raise TradeError(f"비중은 만분율 정수로 적어 주세요: {bad}")
+        return _checked((code, int(weight)) for code, weight in rows)
+    except TradeError as error:
+        raise TradeError(f"{path}: {error}") from error

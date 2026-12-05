@@ -1,5 +1,4 @@
 from datetime import datetime
-from pathlib import Path
 
 import pytest
 from sqlalchemy.orm import Session, sessionmaker
@@ -9,12 +8,10 @@ from buycycle.core.broker.models import OrderAck, OrderStatusUnknownError
 from buycycle.core.db.repository import OrderRepository
 from buycycle.services.orders import TradeError
 from buycycle.services.sell import SellService
-from buycycle.services.targets import load_targets
 from buycycle.services.trading_hours import KST
 from notifiers import list_alerts
 
 MARKET_OPEN = datetime(2026, 12, 4, 10, 0, tzinfo=KST)
-TARGETS = {"069500": 6000, "360750": 4000}
 
 
 def make_service(
@@ -115,15 +112,3 @@ def test_changed_holdings_cancel_confirmed_sell_all(sessions: sessionmaker[Sessi
     with pytest.raises(TradeError, match="목록이 달라"):
         service.place_all(plan.confirmation, "batch")
     assert fake.orders == {}
-
-
-def test_targets_file_is_validated(tmp_path: Path) -> None:
-    path = tmp_path / "targets.csv"
-    path.write_text("﻿종목코드,비중\n069500,6000\n360750,4000\n", encoding="utf-8")
-    assert load_targets(path) == TARGETS
-
-    path.write_text("종목코드,비중\n069500,6000\n", encoding="utf-8")
-    with pytest.raises(TradeError, match="합계"):
-        load_targets(path)
-    with pytest.raises(TradeError, match=r"targets.example.csv"):
-        load_targets(tmp_path / "missing.csv")
