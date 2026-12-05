@@ -193,24 +193,24 @@ class ReservationService:
     def run(self) -> list[str]:
         now = self._now().astimezone(KST)
         today = now.date()
-        log = self._ensure_monthly(now)
+        lines = self._ensure_monthly(now)
         if now.time() >= EVENING_START:
             tomorrow = self._following(today)
             for record in self._reservations.list_with_status([ReservationStatus.SCHEDULED]):
                 if record.trade_date == tomorrow:
-                    log.append(self._send_plan(record, "내일 예약 거래 계획"))
+                    lines.append(self._send_plan(record, "내일 예약 거래 계획"))
         if not self._is_trading_day(today):
-            return log
+            return lines
         start = self._order_start(now)
         if not now.time() >= MORNING_START or start.time() > ORDER_WINDOW_END:
-            return log
+            return lines
         ready = []
         for record in self._reservations.list_with_status(PENDING):
             if record.trade_date > today:
                 continue
             if record.status == ReservationStatus.SCHEDULED:
                 line = self._send_plan(record, "오늘 예약 거래 계획")
-                log.append(line)
+                lines.append(line)
                 if "보냄" not in line:
                     continue
             late = "" if record.trade_date == today else f" (예정일 {record.trade_date}, 늦게 실행)"
@@ -221,18 +221,18 @@ class ReservationService:
                     "또는 화면의 예약 취소"
                 )
             except TradeError as error:
-                log.append(
+                lines.append(
                     f"예약 {record.id}번: 직전 알림 실패로 주문하지 않음, "
                     f"다음 실행에서 다시. {error}"
                 )
                 continue
             ready.append(record)
         if not ready:
-            return log
+            return lines
         wait = (start - self._now()).total_seconds()
         if wait > 0:
             self._sleep(wait)
-        return log + [self._execute(record) for record in ready]
+        return lines + [self._execute(record) for record in ready]
 
     def _order_start(self, now: datetime) -> datetime:
         return max(now + PRE_ORDER_WAIT, datetime.combine(now.date(), ORDER_WINDOW_START, KST))
@@ -246,7 +246,7 @@ class ReservationService:
             self._is_trading_day(today) and self._order_start(now).time() <= ORDER_WINDOW_END
         )
         next_chance = today if can_order_today else self._following(today)
-        log = []
+        lines = []
         for month in sorted({day.replace(day=1) for day in days}):
             key = f"monthly-{month:%Y-%m}"
             if self._reservations.has_monthly(key):
@@ -263,11 +263,11 @@ class ReservationService:
                 now=now,
                 monthly_key=key,
             )
-            log.append(
+            lines.append(
                 f"예약 {record.id}번: {month:%Y-%m} 정기 매수 예약 "
                 f"({trade_date}, {self._monthly_amount:,}원)"
             )
-        return log
+        return lines
 
     def _send_plan(self, record: ReservationRecord, title: str) -> str:
         kind = "정기 " if record.monthly_key else ""
@@ -312,16 +312,19 @@ class ReservationService:
             if not isinstance(error, TradeError):
                 log.exception("예약 %s번 주문 단계 오류", record.id)
             return self._fail(record, error)
-        chains, notes = self._settle(list(result.orders))
+        chains, unsettled = self._settle(list(result.orders))
         orders = [order for chain in chains for order in chain]
-        notes = [note for note in [result.note, *notes] if note]
+        notes = [note for note in [result.note, *unsettled] if note]
         bought = sum(o.filled_amount for o in orders if o.side == Side.BUY)
         overrun = (
             [f"⚠️ 체결 금액 {bought:,}원이 투입 금액 {budget:,}원을 넘었습니다"]
             if mode is RebalanceMode.BUY and budget is not None and bought > budget
             else []
         )
-        carry = self._record_carry(record, bought)
+        if unsettled and record.monthly_key:
+            carry = ["체결을 알 수 없어 이월은 기록하지 않았습니다"]
+        else:
+            carry = self._record_carry(record, bought)
         self._alerts.after(
             orders_text(f"예약 {record.id}번 체결 결과 ({REBALANCE_MODE_LABELS[mode]})", orders)
             + "".join(f"\n{note}" for note in [*notes, *overrun, *carry])

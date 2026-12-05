@@ -200,24 +200,20 @@ class RebalanceService:
         if mode is RebalanceMode.BUY:
             buys = {line.stock_code: (line.price, line.buy_quantity) for line in plan.lines}
             return self._finish(sells + self._buy(request_key, buys), "")
-        sells = self._wait_for_fills(sells)
-        if any(order.status != OrderStatus.FILLED for order in sells):
-            return self._finish(
-                sells,
-                "매도가 모두 체결되지 않아 매수하지 않았습니다. 판 돈은 현금으로 남습니다. "
-                "체결을 확인한 뒤 '매수만'으로 판 돈만큼 다시 실행해 주세요",
-            )
-        _, _, all_positions, excluded = self._positions(self._targets())
-        targets, positions = _without(
-            self._targets(), all_positions, dict(plan.excluded) | excluded
-        )
-        cash = sum(order.filled_amount for order in sells) + (amount or 0)
-        cash = min(cash, self._orderable_cash())
+        retry = "체결을 확인한 뒤 '매수만'으로 판 돈만큼 다시 실행해 주세요"
         try:
-            quantities = buys_after_sells(targets, positions, cash, {o.stock_code for o in sells})
-        except ValueError as error:
-            raise TradeError(f"매수 수량 계산 실패: {error}") from error
-        buys = {code: (positions[code].price, qty) for code, qty in quantities.items() if qty}
+            sells = self._wait_for_fills(sells)
+            if any(order.status != OrderStatus.FILLED for order in sells):
+                return self._finish(
+                    sells,
+                    "매도가 모두 체결되지 않아 매수하지 않았습니다. 판 돈은 현금으로 남습니다. "
+                    + retry,
+                )
+            buys = self._buys_after_sells(sells, plan, amount)
+        except TradeError as error:
+            return self._finish(
+                sells, f"{error}. 매수하지 않았습니다. 판 돈은 현금으로 남습니다. {retry}"
+            )
         if buys:
             try:
                 self._alerts.before_order(
@@ -231,6 +227,20 @@ class RebalanceService:
             except TradeError as error:
                 return self._finish(sells, f"{error}. 판 돈은 현금으로 남습니다")
         return self._finish(sells + self._buy(request_key, buys), "")
+
+    def _buys_after_sells(
+        self, sells: list[OrderView], plan: RebalancePlan, amount: int | None
+    ) -> dict[str, tuple[int, int]]:
+        all_targets = self._targets()
+        _, _, all_positions, excluded = self._positions(all_targets)
+        targets, positions = _without(all_targets, all_positions, dict(plan.excluded) | excluded)
+        cash = sum(order.filled_amount for order in sells) + (amount or 0)
+        cash = min(cash, self._orderable_cash())
+        try:
+            quantities = buys_after_sells(targets, positions, cash, {o.stock_code for o in sells})
+        except ValueError as error:
+            raise TradeError(f"매수 수량 계산 실패: {error}") from error
+        return {code: (positions[code].price, qty) for code, qty in quantities.items() if qty}
 
     def _finish(self, orders: list[OrderView], note: str) -> RebalanceResult:
         self._alerts.after(orders_text("리밸런싱 결과", orders) + (f"\n{note}" if note else ""))

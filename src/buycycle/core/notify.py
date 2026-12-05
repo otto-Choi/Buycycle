@@ -64,9 +64,14 @@ class FileNotifier:
 def _chunks(text: str) -> list[str]:
     chunks: list[str] = []
     current = ""
-    for line in text.splitlines(keepends=True):
-        if current and len(current) + len(line) > TELEGRAM_MAX_TEXT_LENGTH:
+    pieces = (
+        line[start : start + TELEGRAM_MAX_TEXT_LENGTH]
+        for line in text.splitlines(keepends=True)
+        for start in range(0, len(line), TELEGRAM_MAX_TEXT_LENGTH)
+    )
+    for piece in pieces:
+        if current and len(current) + len(piece) > TELEGRAM_MAX_TEXT_LENGTH:
             chunks.append(current)
             current = ""
-        current += line[:TELEGRAM_MAX_TEXT_LENGTH]
+        current += piece
     return [*chunks, current] if current else chunks or [""]

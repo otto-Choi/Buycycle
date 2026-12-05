@@ -198,11 +198,10 @@ class KisPaperClient:
         self, order_date: date, *, side: str, stock_code: str, order_no: str
     ) -> list[JsonObject]:
         day = order_date.strftime("%Y%m%d")
-        body = self._call(
-            "GET",
+        pages = self._pages(
             DAILY_FILLS_PATH,
             PAPER_DAILY_FILLS_TR_ID,
-            params={
+            {
                 "CANO": self._account.account_no,
                 "ACNT_PRDT_CD": self._account.account_product_code,
                 "INQR_STRT_DT": day,
@@ -215,13 +214,10 @@ class KisPaperClient:
                 "ORD_GNO_BRNO": "",
                 "ODNO": order_no,
                 "INQR_DVSN_1": "",
-                "CTX_AREA_FK100": "",
-                "CTX_AREA_NK100": "",
                 "EXCG_ID_DVSN_CD": "KRX",
             },
         )
-        rows: list[JsonObject] = body.get("output1") or []
-        return rows
+        return [row for page in pages for row in page.get("output1") or []]
 
     def get_fill(self, order_no: str, order_date: date) -> OrderFill | None:
         rows = self._daily_orders(order_date, side=ALL_SIDES, stock_code="", order_no=order_no)
@@ -402,9 +398,12 @@ class KisPaperClient:
         if response.status_code != 200 or not access_token:
             detail = body.get("error_description", response.text)
             raise BrokerError(f"접근 토큰 발급 실패: {detail}")
-        expires_at = datetime.strptime(
-            str(body["access_token_token_expired"]), "%Y-%m-%d %H:%M:%S"
-        ).replace(tzinfo=KST)
+        try:
+            expires_at = datetime.strptime(
+                str(body["access_token_token_expired"]), "%Y-%m-%d %H:%M:%S"
+            ).replace(tzinfo=KST)
+        except (KeyError, ValueError) as error:
+            raise BrokerError(f"접근 토큰 응답의 만료 시각을 읽지 못했습니다: {error}") from error
         self._token_store.save(PAPER_MODE, CachedToken(str(access_token), expires_at))
         return str(access_token)
 

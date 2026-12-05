@@ -452,3 +452,37 @@ def test_find_orders_lists_original_orders_of_one_stock_and_side() -> None:
     assert found == [("0000117057", 2)]
     url = responses.calls[0].request.url or ""
     assert "PDNO=069500" in url and "SLL_BUY_DVSN_CD=02" in url and "ODNO=&" in url
+
+
+@responses.activate
+def test_find_orders_reads_every_page() -> None:
+    responses.get(
+        PAPER_BASE_URL + DAILY_FILLS_PATH,
+        json={
+            "rt_cd": "0",
+            "output1": [{"odno": "0000000001", "orgn_odno": "", "ord_qty": "1"}],
+            "ctx_area_fk100": "FK",
+            "ctx_area_nk100": "NK",
+        },
+        headers={"tr_cont": "M"},
+    )
+    responses.get(
+        PAPER_BASE_URL + DAILY_FILLS_PATH,
+        json={"rt_cd": "0", "output1": [{"odno": "0000000002", "orgn_odno": "", "ord_qty": "2"}]},
+        headers={"tr_cont": "D"},
+    )
+
+    found = make_client(MemoryTokenStore(valid_token())).find_orders(
+        date(2026, 12, 3), "069500", buy=True
+    )
+
+    assert found == [("0000000001", 1), ("0000000002", 2)]
+    assert "CTX_AREA_NK100=NK" in str(responses.calls[1].request.url)
+
+
+@responses.activate
+def test_token_reply_without_expiry_is_broker_error() -> None:
+    responses.post(PAPER_BASE_URL + TOKEN_PATH, json={"access_token": "issued"})
+
+    with pytest.raises(BrokerError, match="만료 시각"):
+        make_client(MemoryTokenStore()).get_price("069500")
