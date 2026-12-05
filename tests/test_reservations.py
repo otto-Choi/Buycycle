@@ -1,5 +1,5 @@
 from collections.abc import Callable
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import date, datetime, timedelta
 
 import pytest
@@ -678,5 +678,82 @@ def test_monthly_failure_before_any_order_on_the_last_day_carries_the_month(
 
     [*_, line] = service.run()
 
-    assert "그 달 안에 남은 거래일이 없어 이월: 1,500,000원" in line
+    assert "그 달 안에 남은 거래일이 없어 월 금액 1,500,000원 이월" in line
     assert service.carry_balance() == 1_500_000
+
+
+@dataclass
+class ReorderFillsBroker(FakeBroker):
+    first_orders: set[str] = field(default_factory=set)
+
+    def buy_market(self, stock_code: str, quantity: int) -> OrderAck:
+        ack = super().buy_market(stock_code, quantity)
+        if not self.cancelled:
+            self.first_orders.add(ack.order_no)
+        return ack
+
+    def get_fill(self, order_no: str, order_date: date) -> OrderFill | None:
+        fill = super().get_fill(order_no, order_date)
+        if fill is None or order_no not in self.first_orders:
+            return fill
+        cancelled = fill.ordered_quantity if order_no in self.cancelled else 0
+        return replace(
+            fill,
+            filled_quantity=0,
+            filled_amount=0,
+            remaining_quantity=fill.ordered_quantity - cancelled,
+            cancelled_quantity=cancelled,
+        )
+
+
+def test_stock_bought_by_a_reorder_counts_as_bought(sessions: sessionmaker[Session]) -> None:
+    broker = ReorderFillsBroker(holdings={"069500": 80})
+    clock = Clock(MONDAY_MORNING)
+    service, _ = make(sessions, broker, clock, 1_500_000)
+    service.run()
+    orders = OrderService(broker, OrderRepository(sessions), "paper", list_alerts()[0], print)
+
+    assert broker.first_orders and broker.first_orders <= broker.cancelled
+    assert orders.bought_codes("reservation-1:") == {"069500", "360750"}
+
+
+def test_run_closed_by_a_stale_check_records_no_second_carry(
+    sessions: sessionmaker[Session],
+) -> None:
+    clock = Clock(MONDAY_MORNING)
+    service, notifier = make(sessions, FakeBroker(holdings={"069500": 80}), clock, 1_500_000)
+    other_runs: list[list[str]] = []
+
+    def other_run_hours_later() -> None:
+        if len(clock.slept) == 1:
+            clock.moment += timedelta(hours=3)
+            other_runs.append(service.run())
+
+    clock.during_sleep = other_run_hours_later
+    [*_, line] = service.run()
+
+    assert any("주문 중에 실행이 끊겼습니다" in text for text in other_runs[0])
+    assert service.list_reservations()[0].status_label == "실패"
+    assert service.carry_balance() == 0
+    assert "다른 실행이 이 예약을 먼저 끝내 이월은 기록하지 않았습니다" in notifier.sent[-1]
+    assert line.startswith("예약 1번: 완료")
+
+
+def test_failed_month_counts_in_the_missed_streak(sessions: sessionmaker[Session]) -> None:
+    broker = FakeBroker(holdings={"069500": 1000})
+    clock = Clock(MONDAY_MORNING)
+    service, notifier = make(sessions, broker, clock, 1_500_000)
+    service.run()
+    assert {code for code, _, _ in broker.orders.values()} == {"360750"}
+
+    broker.cash = 0
+    clock.moment = datetime(2027, 1, 29, 9, 20, tzinfo=KST)
+    service.run()
+    assert service.list_reservations()[0].status_label == "실패"
+
+    clock.moment = datetime(2027, 1, 29, 20, 0, tzinfo=KST)
+    service.run()
+
+    plan = notifier.sent[-1]
+    assert "거래일 2027-02-01" in plan
+    assert plan.splitlines()[-1] == "⏸ 연속 미매수: 069500 3번째"

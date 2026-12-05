@@ -327,6 +327,18 @@ class TargetRepository:
             )
             return {code: weight for code, weight in rows}
 
+    def history(self) -> list[tuple[datetime, frozenset[str]]]:
+        with self._sessions() as session:
+            rows = session.execute(
+                select(TargetSetRow.id, TargetSetRow.saved_at_utc, TargetWeightRow.stock_code)
+                .join(TargetWeightRow, TargetWeightRow.set_id == TargetSetRow.id)
+                .order_by(TargetSetRow.id)
+            )
+            sets: dict[int, tuple[datetime, set[str]]] = {}
+            for set_id, saved_at, code in rows:
+                sets.setdefault(set_id, (_from_utc_naive(saved_at), set()))[1].add(code)
+        return [(saved_at, frozenset(codes)) for saved_at, codes in sets.values()]
+
     def save(self, weights: Mapping[str, int], now: datetime) -> None:
         with self._sessions.begin() as session:
             target_set = TargetSetRow(saved_at_utc=_to_utc_naive(now))

@@ -28,6 +28,7 @@ from buycycle.services.orders import (
 )
 from buycycle.services.rebalance import (
     REBALANCE_MODE_LABELS,
+    PastBuy,
     RebalancePlan,
     RebalanceService,
 )
@@ -504,16 +505,19 @@ class ReservationService:
         )
         return f"예약 {record.id}번: 계획 알림 보냄"
 
-    def _past_monthly_buys(self) -> list[frozenset[str]]:
+    def _past_monthly_buys(self) -> list[PastBuy]:
         finished = self._reservations.list_with_status(
-            [ReservationStatus.DONE, ReservationStatus.PARTIAL]
+            [ReservationStatus.DONE, ReservationStatus.PARTIAL, ReservationStatus.FAILED]
         )
         monthly = sorted(
             (record for record in finished if record.monthly_key),
             key=lambda record: record.trade_date,
             reverse=True,
         )
-        return [self._orders.bought_codes(f"reservation-{record.id}:") for record in monthly]
+        return [
+            PastBuy(record.trade_date, self._orders.bought_codes(f"reservation-{record.id}:"))
+            for record in monthly
+        ]
 
     def _execute(self, record: ReservationRecord) -> str:
         if not self._reservations.move(
@@ -528,10 +532,10 @@ class ReservationService:
         try:
             plan = self._rebalance.plan(mode, budget)
             if not plan.sell_amount and not plan.buy_amount:
-                self._record_carry(record, 0)
-                return self._close(
-                    record, ReservationStatus.DONE, "사거나 팔 종목이 없어 주문하지 않았습니다"
-                )
+                message = "사거나 팔 종목이 없어 주문하지 않았습니다"
+                if self._leave_ordering(record, ReservationStatus.DONE, message):
+                    self._record_carry(record, 0)
+                return self._result(record, ReservationStatus.DONE, message)
             result = self._rebalance.place(
                 mode, budget, plan.confirmation, f"reservation-{record.id}"
             )
@@ -548,7 +552,13 @@ class ReservationService:
             if mode is RebalanceMode.BUY and budget is not None and bought > budget
             else []
         )
-        if unsettled and record.monthly_key:
+        unfilled = [chain for chain in chains if chain[-1].status != OrderStatus.FILLED]
+        status = ReservationStatus.PARTIAL if notes or unfilled else ReservationStatus.DONE
+        summary = ", ".join(f"주문 {o.id}번 {o.status_label}" for o in orders)
+        message = " ".join([summary, *notes])
+        if not self._leave_ordering(record, status, message):
+            carry = ["다른 실행이 이 예약을 먼저 끝내 이월은 기록하지 않았습니다"]
+        elif unsettled and record.monthly_key:
             carry = ["체결을 알 수 없어 이월은 기록하지 않았습니다"]
         else:
             carry = self._record_carry(record, bought)
@@ -556,10 +566,7 @@ class ReservationService:
             orders_text(f"예약 {record.id}번 체결 결과 ({REBALANCE_MODE_LABELS[mode]})", orders)
             + "".join(f"\n{note}" for note in [*notes, *overrun, *carry])
         )
-        unfilled = [chain for chain in chains if chain[-1].status != OrderStatus.FILLED]
-        status = ReservationStatus.PARTIAL if notes or unfilled else ReservationStatus.DONE
-        summary = ", ".join(f"주문 {o.id}번 {o.status_label}" for o in orders)
-        return self._close(record, status, " ".join([summary, *notes]))
+        return self._result(record, status, message)
 
     def _record_carry(self, record: ReservationRecord, bought: int) -> list[str]:
         if record.monthly_key is None or record.amount is None:
@@ -592,19 +599,23 @@ class ReservationService:
             self._alerts.after(f"정기 예약 {record.id}번 {message}")
             return f"예약 {record.id}번: {message}"
         message = f"주문 단계에서 멈춤: {reason}"
+        carry = 0 if placed or not record.monthly_key else record.amount or 0
         if record.monthly_key and placed:
             message += ". 체결을 알 수 없어 이월은 기록하지 않았습니다"
-        elif record.monthly_key and record.amount:
+        elif carry:
+            message += f". 그 달 안에 남은 거래일이 없어 월 금액 {carry:,}원 이월"
+        if not self._leave_ordering(record, ReservationStatus.FAILED, message):
+            return f"예약 {record.id}번: 다른 실행이 먼저 끝내 실패로 기록하지 않음. {reason}"
+        if carry:
             self._carry.add(
                 reservation_id=record.id,
-                amount=record.amount,
+                amount=carry,
                 note="주문하지 못한 달의 월 금액",
                 now=self._now(),
             )
-            message += f". 그 달 안에 남은 거래일이 없어 이월: {self._carry.balance():,}원"
         hint = f"\n{resolve_hint(record.id, resolution_options(record))}" if placed else ""
         self._alerts.after(f"예약 {record.id}번 실패. {message}{hint}")
-        return self._close(record, ReservationStatus.FAILED, message)
+        return self._result(record, ReservationStatus.FAILED, message)
 
     def _settle(self, orders: list[OrderView]) -> tuple[list[list[OrderView]], list[str]]:
         chains = [[order] for order in orders]
@@ -641,14 +652,18 @@ class ReservationService:
                 if chain[-1].can_check_fill:
                     chain[-1] = self._orders.refresh_fill(chain[-1].id)
 
-    def _close(self, record: ReservationRecord, status: ReservationStatus, message: str) -> str:
-        self._reservations.move(
+    def _leave_ordering(
+        self, record: ReservationRecord, status: ReservationStatus, message: str
+    ) -> bool:
+        return self._reservations.move(
             record.id,
             from_statuses=[ReservationStatus.ORDERING],
             to_status=status,
             now=self._now(),
             message=message,
         )
+
+    def _result(self, record: ReservationRecord, status: ReservationStatus, message: str) -> str:
         return f"예약 {record.id}번: {STATUS_LABELS[status]} {message}".rstrip()
 
     def _placed(self, record: ReservationRecord) -> bool:
