@@ -2,7 +2,7 @@ import logging
 import re
 import time
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import date, datetime, timedelta
 from datetime import time as clock
 from enum import StrEnum
@@ -47,6 +47,7 @@ FILL_CHECK_SECONDS = 30
 FILL_WAIT = timedelta(minutes=5)
 CANCEL_WAIT = timedelta(minutes=1)
 MAX_REORDERS = 2
+ORDERING_TIMEOUT = timedelta(hours=2)
 COMMAND_POLL_SECONDS = 15
 CANCEL_COMMAND = re.compile(r"/cancel(?:@\w+)?(?:\s+(\d+))?")
 PLAN_ALERT_TEXT = f"전날 {clock_text(EVENING_START)} 뒤 실행에서 계획 알림"
@@ -75,6 +76,17 @@ STATUS_LABELS = {
 PENDING = (ReservationStatus.SCHEDULED, ReservationStatus.PLAN_SENT)
 
 
+class Resolution(StrEnum):
+    CARRY = "carry"
+    REBUY = "rebuy"
+
+
+@dataclass(frozen=True)
+class ResolutionOption:
+    value: Resolution
+    label: str
+
+
 @dataclass(frozen=True)
 class ReservationView:
     id: int
@@ -87,9 +99,18 @@ class ReservationView:
     message: str | None
     monthly: bool
     can_cancel: bool
+    resolutions: list[ResolutionOption]
 
 
-def reservation_view(record: ReservationRecord) -> ReservationView:
+def resolution_options(record: ReservationRecord) -> list[ResolutionOption]:
+    carry = "남은 금액 이월" if record.monthly_key else "그대로 끝냄"
+    options = [ResolutionOption(Resolution.CARRY, carry)]
+    if record.mode == RebalanceMode.BUY and record.amount is not None:
+        options.append(ResolutionOption(Resolution.REBUY, "못 산 금액 다시 매수"))
+    return options
+
+
+def reservation_view(record: ReservationRecord, placed: bool = False) -> ReservationView:
     mode = RebalanceMode(record.mode)
     status = ReservationStatus(record.status)
     return ReservationView(
@@ -103,6 +124,17 @@ def reservation_view(record: ReservationRecord) -> ReservationView:
         message=record.message,
         monthly=record.monthly_key is not None,
         can_cancel=status in PENDING,
+        resolutions=resolution_options(record)
+        if placed and status is ReservationStatus.FAILED
+        else [],
+    )
+
+
+def resolve_hint(reservation_id: int, options: list[ResolutionOption]) -> str:
+    flags = " 또는 ".join(f"--{option.value}({option.label})" for option in options)
+    return (
+        f"확인: buycycle resolve-reservation {reservation_id} {flags}, "
+        "또는 화면 예약 거래의 확인 버튼"
     )
 
 
@@ -163,7 +195,76 @@ class ReservationService:
         return reservation_view(record), plan
 
     def list_reservations(self) -> list[ReservationView]:
-        return [reservation_view(record) for record in self._reservations.list_recent()]
+        return [
+            reservation_view(
+                record, record.status == ReservationStatus.FAILED and self._placed(record)
+            )
+            for record in self._reservations.list_recent()
+        ]
+
+    def resolve(self, reservation_id: int, resolution: Resolution) -> ReservationView:
+        record = self._reservations.get(reservation_id)
+        if record is None:
+            raise TradeError(f"예약 {reservation_id}번을 찾을 수 없습니다")
+        if record.status != ReservationStatus.FAILED or not self._placed(record):
+            raise TradeError(
+                f"예약 {reservation_id}번은 주문이 나간 뒤 실패한 예약이 아니라 "
+                "확인할 것이 없습니다"
+            )
+        option = next((o for o in resolution_options(record) if o.value is resolution), None)
+        if option is None:
+            raise TradeError(
+                f"예약 {reservation_id}번은 매수만 예약이 아니라 다시 매수할 수 없습니다"
+            )
+        orders = self._orders.refresh_orders(f"reservation-{record.id}:")
+        bought = sum(o.filled_amount for o in orders if o.side == Side.BUY)
+        rebuy = (record.amount or 0) - bought
+        if resolution is Resolution.REBUY and rebuy <= 0:
+            raise TradeError(
+                f"예약 {reservation_id}번은 매수 체결 {bought:,}원으로 못 산 금액이 없습니다. "
+                f"{resolution_options(record)[0].label}을 골라 주세요"
+            )
+        retry = self._following(self._now().astimezone(KST).date())
+        choice = (
+            f"못 산 {rebuy:,}원은 {retry}에 다시 매수"
+            if resolution is Resolution.REBUY
+            else option.label
+        )
+        unsettled = ", ".join(f"주문 {o.id}번" for o in orders if o.can_check_fill)
+        notes = (
+            [f"체결이 끝나지 않은 주문: {unsettled}, 증권사 앱에서 확인해 주세요"]
+            if unsettled
+            else []
+        )
+        message = ". ".join(
+            [f"확인: 매수 체결 {bought:,}원, {choice}", *notes, f"실패 때: {record.message}"]
+        )
+        if not self._reservations.move(
+            record.id,
+            from_statuses=[ReservationStatus.FAILED],
+            to_status=ReservationStatus.PARTIAL,
+            now=self._now(),
+            message=message,
+        ):
+            raise TradeError(f"예약 {reservation_id}번은 이미 확인했습니다")
+        if resolution is Resolution.REBUY:
+            new = self._reservations.create(
+                trade_date=retry,
+                mode=RebalanceMode.BUY.value,
+                amount=rebuy,
+                status=ReservationStatus.SCHEDULED,
+                now=self._now(),
+            )
+            notes.append(f"예약 {new.id}번: {retry} 매수만 {rebuy:,}원 예약")
+        else:
+            notes += self._record_carry(record, bought)
+        self._alerts.after(
+            orders_text(f"예약 {record.id}번 확인 ({option.label})", orders)
+            + "".join(f"\n{note}" for note in notes)
+        )
+        return reservation_view(
+            replace(record, status=ReservationStatus.PARTIAL.value, message=message)
+        )
 
     def cancel(self, reservation_id: int) -> ReservationView:
         moved = self._reservations.move(
@@ -210,7 +311,8 @@ class ReservationService:
     def run(self) -> list[str]:
         now = self._now().astimezone(KST)
         today = now.date()
-        lines = self.handle_commands() + self._ensure_monthly(now) + self._reschedule_missed(now)
+        lines = self.handle_commands() + self._close_stale(now) + self._ensure_monthly(now)
+        lines += self._reschedule_missed(now)
         if now.time() >= EVENING_START:
             tomorrow = self._following(today)
             for record in self._reservations.list_with_status([ReservationStatus.SCHEDULED]):
@@ -283,6 +385,13 @@ class ReservationService:
             self._alerts.after(reply)
             replies.append(reply)
         return replies
+
+    def _close_stale(self, now: datetime) -> list[str]:
+        return [
+            self._fail(record, TradeError("주문 중에 실행이 끊겼습니다"))
+            for record in self._reservations.list_with_status([ReservationStatus.ORDERING])
+            if now - record.updated_at > ORDERING_TIMEOUT
+        ]
 
     def _order_start(self, now: datetime) -> datetime:
         return max(now + PRE_ORDER_WAIT, datetime.combine(now.date(), ORDER_WINDOW_START, KST))
@@ -454,7 +563,7 @@ class ReservationService:
             reason = f"이체 확인: {reason}"
         today = self._now().astimezone(KST).date()
         retry = self._following(today)
-        placed = self._orders.has_orders(f"reservation-{record.id}:")
+        placed = self._placed(record)
         if record.monthly_key and not placed and record.monthly_key.endswith(f"{retry:%Y-%m}"):
             message = f"주문 전 실패, {retry}에 다시 합니다: {reason}"
             self._reservations.move(
@@ -470,7 +579,16 @@ class ReservationService:
         message = f"주문 단계에서 멈춤: {reason}"
         if record.monthly_key and placed:
             message += ". 체결을 알 수 없어 이월은 기록하지 않았습니다"
-        self._alerts.after(f"예약 {record.id}번 실패. {message}")
+        elif record.monthly_key and record.amount:
+            self._carry.add(
+                reservation_id=record.id,
+                amount=record.amount,
+                note="주문하지 못한 달의 월 금액",
+                now=self._now(),
+            )
+            message += f". 그 달 안에 남은 거래일이 없어 이월: {self._carry.balance():,}원"
+        hint = f"\n{resolve_hint(record.id, resolution_options(record))}" if placed else ""
+        self._alerts.after(f"예약 {record.id}번 실패. {message}{hint}")
         return self._close(record, ReservationStatus.FAILED, message)
 
     def _settle(self, orders: list[OrderView]) -> tuple[list[list[OrderView]], list[str]]:
@@ -517,6 +635,9 @@ class ReservationService:
             message=message,
         )
         return f"예약 {record.id}번: {STATUS_LABELS[status]} {message}".rstrip()
+
+    def _placed(self, record: ReservationRecord) -> bool:
+        return self._orders.has_orders(f"reservation-{record.id}:")
 
     def _is_trading_day(self, day: date) -> bool:
         try:

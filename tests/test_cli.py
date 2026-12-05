@@ -104,11 +104,13 @@ def test_reserve_list_and_cancel(
     assert main(["reservations"]) == 0
     assert main(["cancel-reservation", "1"]) == 0
     assert main(["cancel-reservation", "1"]) == 1
+    assert main(["resolve-reservation", "1", "--carry"]) == 1
 
     captured = capsys.readouterr()
     assert "매수만 100,000원, 예약됨" in captured.out
     assert "매수만 100,000원, 취소됨" in captured.out
     assert "취소됨 상태라 취소할 수 없습니다" in captured.err
+    assert "확인할 것이 없습니다" in captured.err
 
 
 def test_scheduled_run_failure_prints_cause_logs_and_alerts(

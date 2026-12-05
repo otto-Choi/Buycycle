@@ -818,6 +818,75 @@
         }
       }
     },
+    "/api/reservations/{reservation_id}/resolve": {
+      "post": {
+        "summary": "Resolve Reservation",
+        "operationId": "resolve_reservation_api_reservations__reservation_id__resolve_post",
+        "parameters": [
+          {
+            "name": "reservation_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Reservation Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ResolveRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReservationView"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorReply"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorReply"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/orders": {
       "get": {
         "summary": "Orders",
@@ -1784,6 +1853,13 @@
           "can_cancel": {
             "type": "boolean",
             "title": "Can Cancel"
+          },
+          "resolutions": {
+            "items": {
+              "$ref": "#/components/schemas/ResolutionOption"
+            },
+            "type": "array",
+            "title": "Resolutions"
           }
         },
         "type": "object",
@@ -1797,7 +1873,8 @@
           "status_label",
           "message",
           "monthly",
-          "can_cancel"
+          "can_cancel",
+          "resolutions"
         ],
         "title": "ReservationView"
       },
@@ -1857,6 +1934,43 @@
           "plan_text"
         ],
         "title": "Reserved"
+      },
+      "Resolution": {
+        "type": "string",
+        "enum": [
+          "carry",
+          "rebuy"
+        ],
+        "title": "Resolution"
+      },
+      "ResolutionOption": {
+        "properties": {
+          "value": {
+            "$ref": "#/components/schemas/Resolution"
+          },
+          "label": {
+            "type": "string",
+            "title": "Label"
+          }
+        },
+        "type": "object",
+        "required": [
+          "value",
+          "label"
+        ],
+        "title": "ResolutionOption"
+      },
+      "ResolveRequest": {
+        "properties": {
+          "resolution": {
+            "$ref": "#/components/schemas/Resolution"
+          }
+        },
+        "type": "object",
+        "required": [
+          "resolution"
+        ],
+        "title": "ResolveRequest"
       },
       "SellLine": {
         "properties": {

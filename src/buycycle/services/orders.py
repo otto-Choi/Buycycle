@@ -504,6 +504,13 @@ class OrderService:
         self._alerts.after(f"체결 상태 변경\n{order_line(updated)}")
         return updated
 
+    def refresh_orders(self, request_key_prefix: str) -> list[OrderView]:
+        records = self._orders.find_by_request_key_prefix(request_key_prefix)
+        for record in records:
+            if (reorder := self._orders.find_by_request_key(f"reorder-{record.id}")) is not None:
+                records.append(reorder)
+        return [self.refresh_fill(record.id) for record in records]
+
     def has_orders(self, request_key_prefix: str) -> bool:
         return bool(self._orders.find_by_request_key_prefix(request_key_prefix))
 

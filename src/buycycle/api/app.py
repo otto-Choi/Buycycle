@@ -23,6 +23,7 @@ from buycycle.services import (
     RebalancePlan,
     RebalanceResult,
     ReservationView,
+    Resolution,
     SellPlan,
     SellQuote,
     Services,
@@ -97,6 +98,10 @@ class RebalancePlaceRequest(RebalanceRequest):
 
 class ReserveRequest(RebalanceRequest):
     trade_date: date | None = None
+
+
+class ResolveRequest(BaseModel):
+    resolution: Resolution
 
 
 class Overview(BaseModel):
@@ -235,6 +240,12 @@ def create_app() -> FastAPI:
     @app.post("/api/reservations/{reservation_id}/cancel")
     def cancel_reservation(reservation_id: int, services: Svc) -> ReservationView:
         return services.reservations.cancel(reservation_id)
+
+    @app.post("/api/reservations/{reservation_id}/resolve")
+    def resolve_reservation(
+        reservation_id: int, body: ResolveRequest, services: Svc
+    ) -> ReservationView:
+        return services.reservations.resolve(reservation_id, body.resolution)
 
     @app.get("/api/orders")
     def orders(services: Svc) -> list[OrderView]:
