@@ -6,7 +6,7 @@
 - `balance-screen`: 화면의 `잔고 조회` 버튼으로 금액 세 개와 보유 표를 본다.
 - `balance-empty`: 보유 종목이 없으면 `보유 종목이 없습니다.`가 보인다.
 - `balance-cli`: `buycycle balance`가 세 금액을 한 줄에, 보유 종목을 종목마다 한 줄(`코드 이름: 보유 N주, 매도가능 N주, 현재가 N원, 평가 N원`)에 출력한다.
-- `balance-error`: 조회가 실패하면 빨간 오류가 뜨고 이전 결과가 사라진다.
+- `balance-error`: 조회가 실패하면 빨간 오류 `잔고 조회 실패: …`가 뜨고 이전 결과가 사라진다. 명령은 stderr `오류: 잔고 조회 실패: …`, exit 1이다.
 
 ## How to get to it (user POV)
 - 화면 메뉴 `잔고`(`#account`)의 `잔고 조회` 버튼.
