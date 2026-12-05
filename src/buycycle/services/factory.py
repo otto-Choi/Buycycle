@@ -67,7 +67,9 @@ def create_services(settings: Settings | None = None) -> Services:
 
     broker: Broker
     if settings.broker == "fake":
-        broker = FakeBroker(today=lambda: datetime.now(KST).date())
+        broker = FakeBroker(
+            holdings=dict(settings.fake_holdings), today=lambda: datetime.now(KST).date()
+        )
     else:
         broker = KisPaperClient(_load_paper_account(), DbTokenStore(sessions))
 

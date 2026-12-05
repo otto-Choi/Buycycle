@@ -37,6 +37,7 @@ from buycycle.services import (
     log,
     plan_text,
     start_log,
+    weights_suggestion,
 )
 
 FRONTEND_DIST = PROJECT_ROOT / "frontend" / "dist"
@@ -109,6 +110,7 @@ class Overview(BaseModel):
     account: AccountSummary
     weights: list[WeightLine]
     targets_error: str | None
+    rebalance_suggestion: str | None
     carry_balance: int
     monthly_amount: int
 
@@ -179,6 +181,7 @@ def create_app() -> FastAPI:
             account=summary,
             weights=weights,
             targets_error=targets_error,
+            rebalance_suggestion=weights_suggestion(weights),
             carry_balance=services.reservations.carry_balance(),
             monthly_amount=services.reservations.monthly_amount,
         )

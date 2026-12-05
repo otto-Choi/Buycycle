@@ -37,6 +37,12 @@ def main(argv: list[str] | None = None) -> int:
     launch.add_argument(
         "--targets", type=Path, help="새 DB가 처음 가져올 목표 비중 CSV (기본 config/targets.csv)"
     )
+    launch.add_argument(
+        "--holdings",
+        type=holdings_arg,
+        default={},
+        help="fake 증권사의 처음 보유 수량 (예: 069500=1000,360750=20)",
+    )
     for name in ("doctor", "db", "stop"):
         command = commands.add_parser(name)
         command.add_argument("--run", help="실행 ID (기본: 가장 최근)")
@@ -46,7 +52,7 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
     try:
         if args.command == "launch":
-            return do_launch(args.broker, args.port, args.targets)
+            return do_launch(args.broker, args.port, args.targets, args.holdings)
         meta = load_run(args.run)
         if args.command == "doctor":
             return do_doctor(meta)
@@ -60,7 +66,16 @@ def main(argv: list[str] | None = None) -> int:
         return 1
 
 
-def do_launch(broker: str, port: int, targets: Path | None) -> int:
+def holdings_arg(text: str) -> dict[str, int]:
+    pairs = [item.partition("=") for item in text.split(",")]
+    if any(not quantity.isdigit() for _, _, quantity in pairs):
+        raise argparse.ArgumentTypeError("종목코드=수량,... 꼴로 적어 주세요")
+    return {code: int(quantity) for code, _, quantity in pairs}
+
+
+def do_launch(broker: str, port: int, targets: Path | None, holdings: dict[str, int]) -> int:
+    if holdings and broker != "fake":
+        raise VerifyError("--holdings는 fake 증권사에만 씁니다")
     if listener_pid(port) is not None or health(port):
         raise VerifyError(
             f"포트 {port}를 이미 다른 프로세스가 씁니다. 남이 띄운 인스턴스는 조작하지 않습니다. "
@@ -75,6 +90,7 @@ def do_launch(broker: str, port: int, targets: Path | None) -> int:
         "port": port,
         "broker": broker,
         "targets": str(targets.resolve()) if targets else "",
+        "holdings": holdings,
         "head": git_head(),
         "started": datetime.now().isoformat(timespec="seconds"),
     }
@@ -231,6 +247,8 @@ def run_env(meta: dict[str, object]) -> dict[str, str]:
     )
     if meta["targets"]:
         env["TARGETS_PATH"] = str(meta["targets"])
+    if meta.get("holdings"):
+        env["FAKE_HOLDINGS"] = json.dumps(meta["holdings"])
     return env
 
 

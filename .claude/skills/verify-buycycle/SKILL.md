@@ -12,7 +12,7 @@ description: Buycycle(KIS ISA ETF 자동매수)의 실제 웹 화면(React)과 `
 ## 안전 규칙
 - 항상 모의투자다. 스크립트가 `TRADING_MODE=paper`를 강제하고, 코드도 실전 모드를 거부한다.
 - 증권사는 둘 중 하나다.
-  - `--broker fake`(기본): 키도 네트워크도 쓰지 않는 가짜 증권사다. 현금 1,000만원에 보유 종목이 없고, 매수해도 보유가 늘지 않는다.
+  - `--broker fake`(기본): 키도 네트워크도 쓰지 않는 가짜 증권사다. 현금 1,000만원에 보유 종목이 없고(`--holdings`로 처음 보유를 줄 수 있다), 매수해도 보유가 늘지 않는다.
   - `--broker kis`: 사용자의 KIS 모의계좌다. 매도와 리밸런싱은 이 계좌로만 확인할 수 있다. 사용자가 모의계좌 매매 시험을 허락했지만, 주문이 실제 모의 잔고를 바꾼다.
 - 사용자가 띄운 화면(`uv run poe ui`, 포트 8501)과 `data/buycycle.db`는 건드리지 않는다. 이 스크립트가 띄운 실행만 조작한다.
 - `config/.env*`과 `data/` 파일은 읽지 않는다(권한 설정이 막는다). 키는 앱이 `config/.env.paper`에서 직접 읽는다.
@@ -23,6 +23,7 @@ uv run python .claude/skills/verify-buycycle/scripts/verify.py launch --broker f
 uv run python .claude/skills/verify-buycycle/scripts/verify.py launch --broker kis --port 8598
 ```
 - `npm --prefix frontend run build`로 화면을 빌드한 뒤 빈 실행 폴더 `.cache/verify-buycycle/runs/<실행ID>/`에 새 DB와 백업 폴더를 만든다. DB 마이그레이션은 앱이 시작할 때 코드에서 적용한다.
+- `--holdings 069500=1000,360750=20`으로 fake 증권사의 처음 보유 수량을 준다(fake 전용, 앱에는 `FAKE_HOLDINGS`로 넘어가 화면 서버와 `cli`가 같은 보유로 시작한다). 비중이 벗어난 현황이나 매도할 보유가 필요할 때 쓴다.
 - `--targets 경로`로 새 DB가 처음 가져올 목표 비중 CSV를 고른다. 기본은 `config/targets.csv`다. 그 뒤로는 DB가 원본이라 화면 `목표 비중`이나 `cli -- set-targets`로 바꾼다.
 - 포트(기본 8599)에 이미 무언가 떠 있으면 거부한다.
 - 준비 기준은 두 가지이고, 둘 다 통과해야 `준비됨: http://127.0.0.1:<포트>`가 출력된다.

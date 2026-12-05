@@ -73,6 +73,26 @@ def test_overview_shows_weights_against_targets(client: TestClient) -> None:
     assert (overview["targets_error"], overview["carry_balance"]) == (None, 0)
 
 
+def test_overview_suggests_buy_and_sell_only_while_a_weight_is_far_off(client: TestClient) -> None:
+    far_off = ok(client, "GET", "/api/overview")["rebalance_suggestion"]
+    client.put(
+        "/api/targets",
+        json=[
+            {"stock_code": "069500", "weight": 5600},
+            {"stock_code": "360750", "weight": 3400},
+            {"stock_code": "999999", "weight": 1000},
+        ],
+    )
+    close = ok(client, "GET", "/api/overview")["rebalance_suggestion"]
+
+    assert far_off == (
+        "목표 비중과 5.0%p 이상 차이: 360750 -10.6%p, 999999 +11.8%p. "
+        "매수+매도 리밸런싱을 고려해 주세요 "
+        "(리밸런싱 화면의 매수+매도 또는 buycycle rebalance --mode both)"
+    )
+    assert close is None
+
+
 def test_targets_round_trip_and_the_overview_follows(client: TestClient) -> None:
     assert client.get("/api/targets").json() == [
         {"stock_code": "069500", "weight": 6000},

@@ -1,6 +1,10 @@
+import random
+from fractions import Fraction
+
 import pytest
 
 from buycycle.core.rebalance.quantity import (
+    WEIGHT_SCALE,
     Position,
     RebalanceMode,
     rebalance,
@@ -146,3 +150,65 @@ def test_invalid_inputs_are_refused(
 ) -> None:
     with pytest.raises(ValueError, match=message):
         rebalance(RebalanceMode.BOTH, targets, positions, 0)
+
+
+REPO_TARGETS = {"360750": 4500, "278530": 3000, "411060": 1500, "453850": 1000}
+
+
+def relative_error_buys(positions: dict[str, Position], budget: int) -> dict[str, int]:
+    total = sum(p.quantity * p.price for p in positions.values()) + budget
+    values = {code: p.quantity * p.price for code, p in positions.items()}
+    buys: dict[str, int] = {}
+    while True:
+        gains = {}
+        for code, weight in sorted(REPO_TARGETS.items()):
+            price = positions[code].price
+            if price <= budget:
+                shortfall = total * weight - values[code] * WEIGHT_SCALE
+                gains[code] = Fraction(price * (2 * shortfall - price * WEIGHT_SCALE), weight**2)
+        best = max(gains, key=gains.__getitem__, default=None)
+        if best is None or gains[best] <= 0:
+            return buys
+        buys[best] = buys.get(best, 0) + 1
+        values[best] += positions[best].price
+        budget -= positions[best].price
+
+
+def max_weight_gap(positions: dict[str, Position], buys: dict[str, int]) -> float:
+    values = {code: (p.quantity + buys.get(code, 0)) * p.price for code, p in positions.items()}
+    total = sum(values.values())
+    return max(abs(values[code] / total - w / WEIGHT_SCALE) for code, w in REPO_TARGETS.items())
+
+
+def sampled_buys() -> list[tuple[dict[str, Position], int]]:
+    rng = random.Random(20261205)
+    cases = []
+    for start in ("empty", "on_target", "drifted"):
+        for _ in range(200):
+            prices = {code: rng.randrange(10_000, 100_001, 5) for code in REPO_TARGETS}
+            budget = rng.choice([500_000, 1_000_000, 1_500_000, 3_000_000, 5_000_000])
+            quantities = dict.fromkeys(REPO_TARGETS, 0)
+            if start != "empty":
+                value = rng.choice([5_000_000, 10_000_000, 30_000_000])
+                for code, weight in REPO_TARGETS.items():
+                    drift = rng.uniform(0.6, 1.4) if start == "drifted" else 1
+                    quantities[code] = round(value * weight / WEIGHT_SCALE * drift / prices[code])
+            cases.append(({c: held(q, prices[c]) for c, q in quantities.items()}, budget))
+    return cases
+
+
+def test_absolute_error_leaves_smaller_weight_gaps_than_relative_error() -> None:
+    gaps = [
+        (
+            max_weight_gap(
+                positions, rebalance(RebalanceMode.BUY, REPO_TARGETS, positions, budget).buys
+            ),
+            max_weight_gap(positions, relative_error_buys(positions, budget)),
+        )
+        for positions, budget in sampled_buys()
+    ]
+
+    absolute_better = sum(absolute < relative for absolute, relative in gaps)
+    relative_better = sum(relative < absolute for absolute, relative in gaps)
+    assert absolute_better > relative_better
+    assert sum(a for a, _ in gaps) < sum(r for _, r in gaps)
