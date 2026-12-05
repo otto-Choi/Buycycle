@@ -79,13 +79,15 @@ Buycycle/
 | `uv run buycycle cancel-reservation 예약번호` | 대기 중 예약 취소 |
 | `uv run buycycle run-reservations` | 예약 실행 (스케줄러용) |
 
-예약 거래 스케줄러 등록 (Windows, 매일 20시와 평일 9시 20분, 놓친 실행은 켜진 뒤 실행):
+예약 거래 스케줄러 등록 (Windows, 매일 20시와 평일 9시 20분, 로그온 2분 뒤, 놓친 실행은 켜진 뒤 실행, D-076):
 
 ```powershell
-$action = New-ScheduledTaskAction -Execute "uv" -Argument "run buycycle run-reservations" -WorkingDirectory "C:\_wb\Buycycle"
-$triggers = @(New-ScheduledTaskTrigger -Daily -At 20:00; New-ScheduledTaskTrigger -Weekly -DaysOfWeek Monday,Tuesday,Wednesday,Thursday,Friday -At 09:20)
-$settings = New-ScheduledTaskSettingsSet -StartWhenAvailable -ExecutionTimeLimit (New-TimeSpan -Hours 1)
-Register-ScheduledTask -TaskName "Buycycle run-reservations" -Action $action -Trigger $triggers -Settings $settings
+$action = New-ScheduledTaskAction -Execute (Get-Command uv).Source -Argument "run buycycle run-reservations" -WorkingDirectory "C:\_wb\Buycycle"
+$logon = New-ScheduledTaskTrigger -AtLogOn -User $env:USERNAME
+$logon.Delay = "PT2M"
+$triggers = @(New-ScheduledTaskTrigger -Daily -At 20:00; New-ScheduledTaskTrigger -Weekly -DaysOfWeek Monday,Tuesday,Wednesday,Thursday,Friday -At 09:20; $logon)
+$settings = New-ScheduledTaskSettingsSet -StartWhenAvailable -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -ExecutionTimeLimit (New-TimeSpan -Hours 1)
+Register-ScheduledTask -TaskName "Buycycle run-reservations" -Action $action -Trigger $triggers -Settings $settings -Force
 ```
 
 ## 문서
