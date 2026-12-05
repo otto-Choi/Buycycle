@@ -15,10 +15,8 @@ import { reservationTone } from '../status'
 type Reservation = Schemas['ReservationView']
 type Resolution = Schemas['Resolution']
 
-const actionLabels = (r: Reservation) => [
-  ...(r.can_cancel ? [`예약 ${r.id}번 취소`] : []),
-  ...r.resolutions.map(option => `예약 ${r.id}번 ${option.label}`),
-]
+const CANCEL_TEXT = '예약 취소'
+const actionLabels = (r: Reservation) => [...(r.can_cancel ? [CANCEL_TEXT] : []), ...r.resolutions.map(option => option.label)]
 
 export function Reservations({ info }: { info: Info }) {
   const { error, running, run } = useAction()
@@ -88,7 +86,9 @@ export function Reservations({ info }: { info: Info }) {
               variant="destructive"
               isLoading={running === `cancel-${r.id}`}
               onClick={() => cancel(r.id)}
-            />
+            >
+              {CANCEL_TEXT}
+            </Button>
           )}
           {r.resolutions.map(option => (
             <Button
@@ -97,7 +97,9 @@ export function Reservations({ info }: { info: Info }) {
               size="sm"
               isLoading={running === `resolve-${r.id}-${option.value}`}
               onClick={() => resolve(r.id, option.value)}
-            />
+            >
+              {option.label}
+            </Button>
           ))}
         </VStack>
       ),
