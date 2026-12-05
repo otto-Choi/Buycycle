@@ -1,11 +1,9 @@
 import { proportional, Table, type TableColumn, type TableProps } from '@astryxdesign/core/Table'
-import { useMemo } from 'react'
+import { useMemo, useState } from 'react'
 
-// Astryx 표 칸의 좌우 여백(8 + 8)에 반올림 여유를 더한 값. 표 양 끝 칸은 바깥 여백 16이 더 붙는다
-const CELL_PADDING = 20
-const EDGE_PADDING = 16
-// 상태 점과 글자 사이, 작은 버튼의 좌우 여백
-const EXTRA = { text: 0, status: 16, button: 32 }
+const STATUS_DOT_AND_GAP = 16
+const SMALL_BUTTON_PADDING = 24
+const EXTRA = { text: 0, status: STATUS_DOT_AND_GAP, button: SMALL_BUTTON_PADDING }
 
 export type FitColumn<T> = TableColumn<T & Record<string, unknown>> & {
   fit?: (row: T) => string
@@ -44,17 +42,23 @@ export function FitTable<T>({
   columns,
   ...rest
 }: Omit<TableProps<T & Record<string, unknown>>, 'data' | 'columns'> & { data: T[]; columns: FitColumn<T>[] }) {
+  const [paddings, setPaddings] = useState<number[] | null>(null)
   const fitted = useMemo(
     () =>
       columns.map((column, index) => {
         if (column.width) return column
         const header = typeof column.header === 'string' ? column.header : ''
         const widest = Math.max(textWidth(header), ...data.map(row => textWidth(cellText(column, row))))
-        const edge = index === 0 || index === columns.length - 1 ? EDGE_PADDING : 0
-        const width = Math.ceil(widest + CELL_PADDING + edge + EXTRA[column.fitAs ?? 'text'])
+        const width = Math.ceil(widest + (paddings?.[index] ?? 0) + EXTRA[column.fitAs ?? 'text'])
         return { ...column, width: proportional(width, { minWidth: width }) }
       }),
-    [columns, data],
+    [columns, data, paddings],
   )
-  return <Table {...rest} data={data as (T & Record<string, unknown>)[]} columns={fitted} />
+  const measurePaddings = (table: HTMLTableElement | null) => {
+    if (!table || paddings) return
+    const headers = Array.from(table.querySelectorAll('thead th'), cell => getComputedStyle(cell))
+    if (headers.length !== columns.length) return
+    setPaddings(headers.map(style => parseFloat(style.paddingLeft) + parseFloat(style.paddingRight)))
+  }
+  return <Table {...rest} ref={measurePaddings} data={data as (T & Record<string, unknown>)[]} columns={fitted} />
 }
