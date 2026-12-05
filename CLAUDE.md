@@ -40,7 +40,7 @@ Python, SQLite + SQLAlchemy, FastAPI, React(Vite + TypeScript, Astryx), OS 스�
 | 코드가 하는 일을 반복하는 주석 금지, `type: ignore`의 이유 주석 (`.claude/rules/coding-style.md`, `backend.md`) | 규칙만. 판단 사항 |
 | KIS HTTP 요청(토큰 발급 포함)은 `KisPaperClient._send`로만 보낸다. 쉬던 연결이 끊기는 처리가 거기에만 있다 (D-063, D-064) | `tests/test_kis_client.py::test_only_send_touches_the_http_session` |
 | 이월 장부(`carry_entries`)는 예약 상태를 옮긴 쪽만 쓴다. 상태 변경에 실패한 실행(끊긴 실행 정리와 겹친 원래 실행 등)은 이월을 남기지 않는다 | 구조: `ReservationRepository.move(carry=Carry(...))`가 상태 변경과 같은 트랜잭션에서만 쓰고, `CarryRepository`에는 읽기(`balance`)만 있다. 직접 쓰면 mypy 실패 |
-| PR은 CI(`check.yml`)가 통과한 뒤 main에 병합한다 | 규칙만 |
+| PR은 CI(`check.yml`)가 통과한 뒤 main에 병합한다. 병합은 `gh pr merge N --merge --auto`로 건다 | GitHub main 브랜치 보호: 필수 검사 `check`, 관리자 포함. 통과 전 병합과 main 직접 푸시는 GitHub가 거부 |
 | 모든 주문 경로는 직전 알림에 예상 주문 금액을 넘긴다. 1회 상한 경고가 거기서 붙는다 (D-070) | mypy: `Alerts.before_order`의 `amount`가 필수 인자 |
 | 구현은 명시적 요청 시에만. 질문이나 목표만 말한 턴에 찾은 문제는 보고하고 물어본다 | `.claude/hooks/implementation_gate.py` 훅이 구현 요청(구현, 수정, 추가, 삭제 등, `/pstack:correct`)이 없는 턴의 `src/`, `tests/` 편집을 막는다. `tests/test_implementation_gate.py` |
 | `docs/log.md`는 기능 단위로 기록 | 규칙만. 판단 사항 |
