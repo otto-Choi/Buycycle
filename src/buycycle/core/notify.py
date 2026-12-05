@@ -6,8 +6,7 @@ import requests
 
 TELEGRAM_API_URL = "https://api.telegram.org"
 REQUEST_TIMEOUT_SECONDS = 10
-# 텔레그램 sendMessage의 text 최대 길이
-MAX_MESSAGE_LENGTH = 4096
+TELEGRAM_MAX_TEXT_LENGTH = 4096
 
 
 class NotifyError(Exception):
@@ -66,8 +65,8 @@ def _chunks(text: str) -> list[str]:
     chunks: list[str] = []
     current = ""
     for line in text.splitlines(keepends=True):
-        if current and len(current) + len(line) > MAX_MESSAGE_LENGTH:
+        if current and len(current) + len(line) > TELEGRAM_MAX_TEXT_LENGTH:
             chunks.append(current)
             current = ""
-        current += line[:MAX_MESSAGE_LENGTH]
+        current += line[:TELEGRAM_MAX_TEXT_LENGTH]
     return [*chunks, current] if current else chunks or [""]

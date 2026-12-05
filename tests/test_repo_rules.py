@@ -19,7 +19,7 @@ REPO = Path(__file__).resolve().parents[1]
 DECISIONS = "docs/decisions.md"
 BOM = b"\xef\xbb\xbf"
 DECISION_HEADING = re.compile(r"^## D-(\d{3})\. ", re.MULTILINE)
-BANNED_COMMENT = re.compile(r"추후|나중에|단순화|현재는|임시로")
+BANNED_COMMENT = re.compile(r"추후|나중에|단순화|현재는|임시로|아직")
 DOC_PATH = re.compile(r"`([\w.-]+)/[^`\n]*`")
 HISTORY_DOCS = frozenset({"decisions.md", "log.md"})
 DOC_COMMAND = re.compile(r"\b(?:buycycle|verify\.py cli --) ([a-z][a-z-]*)")
@@ -191,7 +191,6 @@ def test_banned_comment_check_ignores_strings() -> None:
 
 
 SQLITE_SIDE_FILES = ("-journal", "-wal", "-shm")
-# 코드가 아직 읽지 않지만 사용자가 미리 두는 파일: 실전 키(D-056)
 PLANNED_CONFIG_FILES = frozenset({".env.live"})
 
 

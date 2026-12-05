@@ -8,7 +8,7 @@ from sqlalchemy.orm import Session, sessionmaker
 
 from buycycle.core.broker.fake import FakeBroker
 from buycycle.core.db.repository import OrderRepository
-from buycycle.core.notify import FileNotifier, NotifyError, TelegramNotifier
+from buycycle.core.notify import FileNotifier, Notifier, NotifyError, TelegramNotifier
 from buycycle.services.buy import BuyService
 from buycycle.services.orders import Alerts, OrderService, TradeError
 from buycycle.services.trading_hours import KST
@@ -23,9 +23,9 @@ class BrokenNotifier:
 
 
 def services(
-    sessions: sessionmaker[Session], broker: FakeBroker, notifier: object
+    sessions: sessionmaker[Session], broker: FakeBroker, notifier: Notifier
 ) -> tuple[BuyService, OrderService]:
-    alerts = Alerts(notifier, "paper", 5_000_000)  # type: ignore[arg-type]
+    alerts = Alerts(notifier, "paper", 5_000_000)
     repository = OrderRepository(sessions)
     now = lambda: MARKET_OPEN  # noqa: E731
     return (

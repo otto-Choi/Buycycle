@@ -299,8 +299,8 @@ def mode_and_amount_inputs() -> tuple[RebalanceMode | None, int]:
 def render_reservations(services: Services) -> None:
     st.subheader("예약 거래")
     st.caption(
-        "전날 20시에 계획 알림, 거래일 오전에 직전 알림 뒤 10분 기다렸다가 주문하고 결과를 "
-        "알립니다. OS 스케줄러가 buycycle run-reservations를 실행해야 합니다."
+        "전날 18시 뒤 실행에서 계획 알림, 거래일 오전에 직전 알림 뒤 10분 기다렸다가 "
+        "주문하고 결과를 알립니다. OS 스케줄러가 buycycle run-reservations를 실행해야 합니다."
     )
     with st.form("reservation_form"):
         mode, amount = mode_and_amount_inputs()

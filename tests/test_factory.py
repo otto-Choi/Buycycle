@@ -3,16 +3,19 @@ from pathlib import Path
 
 import pytest
 
-from buycycle.config import Settings
+from buycycle.config import BrokerKind, Settings, TradingMode
 from buycycle.services.factory import SetupError, create_services
 
 
-def settings(tmp_path: Path, **overrides: str) -> Settings:
+def settings(
+    tmp_path: Path, trading_mode: TradingMode = "paper", broker: BrokerKind = "kis"
+) -> Settings:
     return Settings(
         _env_file=None,
         database_path=tmp_path / "buycycle.db",
         backup_dir=tmp_path / "backup",
-        **overrides,  # type: ignore[arg-type]  # 테스트마다 다른 설정 필드를 넘긴다
+        trading_mode=trading_mode,
+        broker=broker,
     )
 
 

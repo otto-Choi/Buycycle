@@ -29,7 +29,7 @@ Python, SQLite + SQLAlchemy, Streamlit, OS 스케줄러. uv, pytest, ruff, pydan
 | 사용자에게 하는 답과 보고는 한국어로 쓴다 | `.claude/settings.json`의 `"language": "korean"` |
 | 에이전트 셸의 Python은 UTF-8로 입출력한다. 명령마다 `PYTHONIOENCODING`을 붙이지 않는다 | `.claude/settings.json`의 `env`(`PYTHONUTF8=1`, `PYTHONIOENCODING=utf-8`), `tests/test_repo_rules.py::test_agent_shell_prints_korean_as_utf8` |
 | `# type: ignore`는 오류 코드를 지정 | ruff `PGH003`, mypy strict(쓸모없는 ignore) |
-| 구현의 한계나 이후 작업을 말하는 주석(추후, 나중에, 단순화, 현재는, 임시로) 금지 | `tests/test_repo_rules.py::test_comments_do_not_describe_limits_or_future_work` |
+| 구현의 한계나 이후 작업을 말하는 주석(추후, 나중에, 단순화, 현재는, 임시로, 아직) 금지 | `tests/test_repo_rules.py::test_comments_do_not_describe_limits_or_future_work` |
 | 코드가 하는 일을 반복하는 주석 금지, `type: ignore`의 이유 주석 (`.claude/rules/coding-style.md`, `backend.md`) | 규칙만. 판단 사항 |
 | KIS HTTP 요청(토큰 발급 포함)은 `KisPaperClient._send`로만 보낸다. 쉬던 연결이 끊기는 처리가 거기에만 있다 (D-063, D-064) | `tests/test_kis_client.py::test_only_send_touches_the_http_session` |
 | 모든 주문 경로는 직전 알림에 예상 주문 금액을 넘긴다. 1회 상한 경고가 거기서 붙는다 (D-070) | mypy: `Alerts.before_order`의 `amount`가 필수 인자 |

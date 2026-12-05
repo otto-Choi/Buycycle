@@ -1,9 +1,3 @@
-"""Buycycle 검증 실행기.
-
-격리된 DB로 화면 서버를 띄우고(launch), 상태를 확인하고(doctor), 명령과 DB를 증거로 남기고
-(cli, db), 띄운 것만 정리한다(stop). 증거는 stop 뒤에도 .cache/verify-buycycle/evidence/에 남는다.
-"""
-
 import argparse
 import json
 import os

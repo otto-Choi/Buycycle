@@ -25,13 +25,13 @@ PAPER_MODE = "paper"
 KST = ZoneInfo("Asia/Seoul")
 TOKEN_REFRESH_MARGIN = timedelta(hours=1)
 REQUEST_TIMEOUT_SECONDS = 10
-# KIS 게이트웨이 오류코드: EGW00121 유효하지 않은 토큰, EGW00123 만료된 토큰
-AUTH_ERROR_CODES = frozenset({"EGW00121", "EGW00123"})
+INVALID_TOKEN_CODE = "EGW00121"
+EXPIRED_TOKEN_CODE = "EGW00123"
+AUTH_ERROR_CODES = frozenset({INVALID_TOKEN_CODE, EXPIRED_TOKEN_CODE})
 # EGW00201 초당 거래건수 초과: 게이트웨이가 처리 전에 거절하므로 주문도 다시 보내도 된다.
 RATE_LIMIT_CODE = "EGW00201"
 RATE_LIMIT_ATTEMPTS = 5
-# 모의투자는 초당 호출 한도가 낮아 호출 사이를 1초 띄운다.
-MIN_REQUEST_INTERVAL_SECONDS = 1.0
+PAPER_MIN_REQUEST_INTERVAL_SECONDS = 1.0
 
 PRICE_PATH = "/uapi/domestic-stock/v1/quotations/inquire-price"
 ORDER_PATH = "/uapi/domestic-stock/v1/trading/order-cash"
@@ -54,8 +54,7 @@ NORMAL_SELL = "01"
 ALL_SIDES = "00"
 SELL_SIDE = "01"
 BUY_SIDE = "02"
-# 응답 헤더 tr_cont가 F 또는 M이면 다음 페이지가 있다.
-MORE_PAGES = frozenset({"F", "M"})
+TR_CONT_HAS_MORE = frozenset({"F", "M"})
 MAX_PAGES = 20
 
 # KIS 응답 본문은 문자열 필드를 담은 JSON 객체라 구조를 타입으로 고정할 수 없다.
@@ -276,7 +275,7 @@ class KisPaperClient:
                 "GET", path, tr_id, params=page_params, continuation=continuation
             )
             pages.append(body)
-            if next_flag not in MORE_PAGES:
+            if next_flag not in TR_CONT_HAS_MORE:
                 return pages
             fk = str(body.get("ctx_area_fk100", ""))
             nk = str(body.get("ctx_area_nk100", ""))
@@ -381,7 +380,7 @@ class KisPaperClient:
 
     def _wait_for_slot(self) -> None:
         if self._last_request_at is not None:
-            remaining = self._last_request_at + MIN_REQUEST_INTERVAL_SECONDS - self._clock()
+            remaining = self._last_request_at + PAPER_MIN_REQUEST_INTERVAL_SECONDS - self._clock()
             if remaining > 0:
                 self._sleep(remaining)
         self._last_request_at = self._clock()
@@ -403,7 +402,6 @@ class KisPaperClient:
         if response.status_code != 200 or not access_token:
             detail = body.get("error_description", response.text)
             raise BrokerError(f"접근 토큰 발급 실패: {detail}")
-        # 만료 시각은 "YYYY-MM-DD HH:MM:SS" 형식의 한국 시간이다.
         expires_at = datetime.strptime(
             str(body["access_token_token_expired"]), "%Y-%m-%d %H:%M:%S"
         ).replace(tzinfo=KST)

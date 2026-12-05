@@ -211,7 +211,10 @@ def run_reservations(services: Services, args: argparse.Namespace) -> int:
     if args.command == "reserve":
         reservation, plan = reservations.reserve(RebalanceMode(args.mode), args.amount, args.date)
         print(plan_text(plan, "지금 시세로 계산한 예상"))
-        print(f"{describe_reservation(reservation)}. 전날 20시 계획 알림, 거래일 오전 주문")
+        print(
+            f"{describe_reservation(reservation)}. "
+            "전날 18시 뒤 실행에서 계획 알림, 거래일 오전 주문"
+        )
         return 0
     if args.command == "reservations":
         listed = reservations.list_reservations()
