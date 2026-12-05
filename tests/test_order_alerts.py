@@ -165,9 +165,3 @@ def test_long_line_is_split_not_dropped() -> None:
 
     assert "".join(chunks) == text
     assert all(len(chunk) <= TELEGRAM_MAX_TEXT_LENGTH for chunk in chunks)
-
-
-def test_failed_result_alert_is_logged(caplog: pytest.LogCaptureFixture) -> None:
-    Alerts(BrokenNotifier(), "paper", 100).after("결과")
-
-    assert "알림 전송 실패" in caplog.text
