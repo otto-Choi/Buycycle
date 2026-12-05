@@ -15,6 +15,7 @@ from buycycle.services import (
     Resolution,
     Services,
     SetupError,
+    TargetWeight,
     TradeError,
     clock_text,
     create_services,
@@ -58,6 +59,14 @@ def build_parser() -> argparse.ArgumentParser:
     sell_all = commands.add_parser("sell-all", help="전량 매도: 목록 확인 후 매도")
     sell_all.add_argument(
         "--confirm", metavar="종목코드=수량,...", help="목록에서 받은 확인 문자열"
+    )
+
+    commands.add_parser("targets", help="목표 비중 (만분율, 합계 10000)")
+    set_targets = commands.add_parser(
+        "set-targets", help="목표 비중 전체를 바꿈 (다음 계획부터 반영)"
+    )
+    set_targets.add_argument(
+        "weights", nargs="+", metavar="종목코드=비중", help="만분율, 합계 10000 (예: 069500=6000)"
     )
 
     commands.add_parser("orders", help="최근 주문과 체결 목록")
@@ -181,6 +190,8 @@ def run(services: Services, args: argparse.Namespace) -> int:
         return 0
     if command == "sell-all":
         return run_sell_all(services, args)
+    if command in ("targets", "set-targets"):
+        return run_targets(services, args)
     return run_reservations(services, args)
 
 
@@ -219,6 +230,24 @@ def run_sell_all(services: Services, args: argparse.Namespace) -> int:
         print(f"매도하려면: buycycle sell-all --confirm {plan.confirmation}")
         return 0
     return report(services.sell.place_all(args.confirm, new_key()))
+
+
+def run_targets(services: Services, args: argparse.Namespace) -> int:
+    if args.command == "set-targets":
+        weights = services.targets.replace([target_weight(item) for item in args.weights])
+        print("목표 비중을 바꿨습니다. 다음 계획(리밸런싱 목록, 계획 알림, 예약 주문)부터 씁니다.")
+    else:
+        weights = services.targets.weights()
+    for target in weights:
+        print(f"{target.stock_code}  {target.weight / 100:.2f}% ({target.weight})")
+    return 0
+
+
+def target_weight(item: str) -> TargetWeight:
+    code, _, weight = item.partition("=")
+    if not weight.isdigit():
+        raise TradeError(f"종목코드=비중(만분율 정수) 꼴로 적어 주세요: {item}")
+    return TargetWeight(code, int(weight))
 
 
 def run_reservations(services: Services, args: argparse.Namespace) -> int:

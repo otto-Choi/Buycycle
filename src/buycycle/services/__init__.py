@@ -33,6 +33,7 @@ from buycycle.services.reservations import (
     resolve_hint,
 )
 from buycycle.services.sell import SellLine, SellPlan, SellQuote, SellService
+from buycycle.services.targets import TargetService, TargetWeight
 from buycycle.services.trading_hours import clock_text
 
 __all__ = [
@@ -65,6 +66,8 @@ __all__ = [
     "SellService",
     "Services",
     "SetupError",
+    "TargetService",
+    "TargetWeight",
     "TradeError",
     "ValuePoint",
     "WeightLine",

@@ -29,7 +29,7 @@
 ## Driving it with verify.py and the built-in browser
 전제:
 - `verify.py doctor`가 모두 `OK`.
-- `launch --targets`로 목표 비중 파일을 준다(없으면 `config/targets.csv`).
+- 목표 비중은 `launch --targets`의 CSV(없으면 `config/targets.csv`)를 처음 한 번 가져온 값이다. 실행 중에 바꾸려면 [목표 비중](./targets.md)을 본다.
 - 알림은 `.cache/verify-buycycle/runs/<실행ID>/notifications.log`에 쌓인다.
 
 - **화면 계획 알림.** `리밸런싱` 폼에서 `매수만`, 금액 1500000을 넣고 `계획 알림 보내기`를 누른다. `계획 알림을 보냈습니다.`가 뜨고 `notifications.log`에 `계획 (매수만`과 종목 줄이 있다.

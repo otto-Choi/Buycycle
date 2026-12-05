@@ -58,3 +58,18 @@ class CarryEntryRow(Base):
     amount: Mapped[int] = mapped_column(Integer)
     note: Mapped[str] = mapped_column(String)
     created_at_utc: Mapped[datetime] = mapped_column(DateTime)
+
+
+class TargetSetRow(Base):
+    __tablename__ = "target_sets"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    saved_at_utc: Mapped[datetime] = mapped_column(DateTime)
+
+
+class TargetWeightRow(Base):
+    __tablename__ = "target_weights"
+
+    set_id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    stock_code: Mapped[str] = mapped_column(String(12), primary_key=True)
+    weight: Mapped[int] = mapped_column(Integer)

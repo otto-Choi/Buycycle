@@ -23,7 +23,7 @@ uv run python .claude/skills/verify-buycycle/scripts/verify.py launch --broker f
 uv run python .claude/skills/verify-buycycle/scripts/verify.py launch --broker kis --port 8598
 ```
 - `npm --prefix frontend run build`로 화면을 빌드한 뒤 빈 실행 폴더 `.cache/verify-buycycle/runs/<실행ID>/`에 새 DB와 백업 폴더를 만든다. DB 마이그레이션은 앱이 시작할 때 코드에서 적용한다.
-- `--targets 경로`로 목표 비중 CSV를 바꿀 수 있다. 기본은 `config/targets.csv`다.
+- `--targets 경로`로 새 DB가 처음 가져올 목표 비중 CSV를 고른다. 기본은 `config/targets.csv`다. 그 뒤로는 DB가 원본이라 화면 `목표 비중`이나 `cli -- set-targets`로 바꾼다.
 - 포트(기본 8599)에 이미 무언가 떠 있으면 거부한다.
 - 준비 기준은 두 가지이고, 둘 다 통과해야 `준비됨: http://127.0.0.1:<포트>`가 출력된다.
   - `GET /api/info`가 200이다(서비스 조립까지 된 것).

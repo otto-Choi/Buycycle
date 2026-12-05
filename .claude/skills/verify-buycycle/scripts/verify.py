@@ -34,7 +34,9 @@ def main(argv: list[str] | None = None) -> int:
     launch = commands.add_parser("launch", help="격리된 DB로 화면 서버 시작")
     launch.add_argument("--broker", choices=["fake", "kis"], default="fake")
     launch.add_argument("--port", type=int, default=DEFAULT_PORT)
-    launch.add_argument("--targets", type=Path, help="목표 비중 CSV (기본 config/targets.csv)")
+    launch.add_argument(
+        "--targets", type=Path, help="새 DB가 처음 가져올 목표 비중 CSV (기본 config/targets.csv)"
+    )
     for name in ("doctor", "db", "stop"):
         command = commands.add_parser(name)
         command.add_argument("--run", help="실행 ID (기본: 가장 최근)")

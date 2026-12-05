@@ -18,7 +18,7 @@ Buycycle/
 ├── src/buycycle/              코드 (core, services, jobs, api)
 ├── frontend/                  화면 (React, Vite, Astryx). 타입은 API 명세 openapi.json에서 만든다
 ├── tests/                     테스트
-├── config/                    환경 변수(.env, .env.paper, .env.live)와 입력 파일(targets.csv, market-holidays.txt)
+├── config/                    환경 변수(.env, .env.paper, .env.live)와 입력 파일(targets.csv는 처음 한 번 DB로 가져옴, market-holidays.txt)
 ├── data/                      DB, 백업, 로그(logs/)
 ├── docs/                      문서 (계획, 작업 로그, 의사결정 기록)
 ├── memory/                    프로젝트 기록 (memory.md가 목차)
@@ -43,14 +43,15 @@ Buycycle/
 
 ## 처음 실행
 
-모의투자 전용으로 잔고 조회, 한 종목 매수, 리밸런싱(매수만·매도만·매수+매도), 종목 지정·전량 매도, 미체결 취소와 재주문, 텔레그램 알림, 예약 거래, 월 정기 매수가 있다 (D-059, D-062, D-065∼D-069). 현재 상태는 [구현 계획](docs/plan.md)의 "구현 현황"을 본다.
+모의투자 전용으로 잔고 조회, 한 종목 매수, 목표 비중 편집, 리밸런싱(매수만·매도만·매수+매도), 종목 지정·전량 매도, 미체결 취소와 재주문, 텔레그램 알림, 예약 거래, 월 정기 매수가 있다 (D-059, D-062, D-065∼D-069). 현재 상태는 [구현 계획](docs/plan.md)의 "구현 현황"을 본다.
 
 1. `config/.env.example`을 참고해 `config/.env.paper`에 모의투자 키(`KIS_PAPER_APP_KEY`, `KIS_PAPER_APP_SECRET`, `KIS_PAPER_ACCOUNT_NO`)를 적는다. 키 없이 화면만 보려면 `config/.env`에 `BROKER=fake`를 적는다.
    - 알림은 텔레그램으로 간다. `config/.env`에 `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID`를 적는다. 텔레그램 없이 쓰려면 `NOTIFIER=file`을 적는다(알림이 `data/logs/notifications.log`에 쌓인다).
-2. `npm --prefix frontend ci`로 화면 의존성을 설치하고 `uv run poe ui`로 화면을 연다(http://127.0.0.1:8501, 이 PC에서만 열린다). 처음 화면 `현황`에 금액 요약, 지금·목표 비중 차트, 자산 구성, 정기 매수와 예약, 최근 주문, 같은 돈을 연 n% 예금에 넣었을 때와의 비교 그래프가 보인다. 왼쪽 메뉴에 현황, 잔고, 매수, 매도, 리밸런싱, 예약 거래, 주문과 체결이 있다. DB(`data/buycycle.db`)는 처음 실행할 때 만들어진다.
+2. `npm --prefix frontend ci`로 화면 의존성을 설치하고 `uv run poe ui`로 화면을 연다(http://127.0.0.1:8501, 이 PC에서만 열린다). 처음 화면 `현황`에 금액 요약, 지금·목표 비중 차트, 자산 구성, 정기 매수와 예약, 최근 주문, 같은 돈을 연 n% 예금에 넣었을 때와의 비교 그래프가 보인다. 왼쪽 메뉴에 현황, 잔고, 매수, 매도, 목표 비중, 리밸런싱, 예약 거래, 주문과 체결이 있다. DB(`data/buycycle.db`)는 처음 실행할 때 만들어진다.
 3. 종목코드와 금액으로 시세를 조회하고, 매수 주문을 낸 뒤 "체결 확인"으로 체결을 저장한다. 주문은 영업일 9시 30분∼15시에만 낼 수 있다. 휴장일은 KRX 달력으로 판단하고, 달력에 없는 휴장일은 `config/market-holidays.txt`에 한 줄에 하나씩(`2026-12-31`) 적는다(`market-holidays.example.txt` 참고).
    - 모든 주문은 직전 알림과 결과 알림을 보낸다. 직전 알림을 못 보내면 주문하지 않는다. 예상 주문 금액이 1회 상한(`MAX_SINGLE_RUN_AMOUNT`, 기본 5000000)을 넘으면 막지 않고 직전·계획 알림 맨 위에 경고를 붙인다. 미체결 주문은 "미체결 취소" 뒤 "재주문"으로 취소된 수량을 한 번 다시 낼 수 있다.
-4. 리밸런싱은 목표 비중(`config/targets.csv`)에 맞추는 수량을 매수만, 매도만, 매수+매도 중 하나로 계산한다. 매수+매도는 매도가 모두 체결된 뒤 판 돈으로 매수한다.
+4. 리밸런싱은 목표 비중에 맞추는 수량을 매수만, 매도만, 매수+매도 중 하나로 계산한다. 매수+매도는 매도가 모두 체결된 뒤 판 돈으로 매수한다.
+   - 목표 비중은 DB가 원본이다. 처음 읽을 때 DB가 비어 있으면 `config/targets.csv`(`종목코드,비중` 열, 비중은 만분율 합계 10000, `targets.example.csv` 참고)를 한 번 가져오고, 그 뒤에는 이 파일을 읽지 않는다. 바꾸려면 화면 `목표 비중`(%로 적고 합계 100%일 때 저장)이나 `buycycle set-targets`를 쓴다. 전체를 한 번에 바꾸고, 바꾼 이력은 DB에 남는다. 바꾼 비중은 다음 계획(리밸런싱 목록, 계획 알림, 예약 주문)부터 쓰이고, 이미 주문 중인 리밸런싱은 시작할 때의 비중으로 끝난다(D-081).
 5. 매도는 종목 지정(수량 또는 금액)과 전량 중에서 고른다. 리밸런싱과 전량 매도는 목록을 먼저 보고 확인해야 주문한다.
 6. 예약 거래는 리밸런싱 방식, 금액, 거래일을 저장해 둔다. `buycycle run-reservations`가 전날 18시 뒤에는 계획 알림을, 거래일 오전에는 직전 알림 뒤 10분 기다렸다가 주문하고 결과를 알린다. 예약 주문 뒤에는 30초마다 체결을 확인하고, 5분 안에 다 체결되지 않으면 남은 수량을 취소하고 다시 주문한다(최대 2번). 끝나면 체결 결과를 알린다. 이 명령을 OS 스케줄러에 등록해야 돈다(아래).
    - 멈추기: 화면의 예약 취소, `buycycle cancel-reservation 예약번호`, 또는 봇에게 텔레그램 `/cancel 예약번호`. 텔레그램 명령은 `TELEGRAM_CHAT_ID` 대화에서 온 것만 받고, 실행기가 돌 때(시작할 때와 직전 알림 뒤 대기 중 15초마다) 읽어 처리한 뒤 결과를 답한다. 전날 밤에 보낸 `/cancel`은 거래일 아침 실행이 시작할 때 처리된다. 모르는 `/` 명령(오타 등)에는 쓸 수 있는 명령을 답한다(D-078).
@@ -69,6 +70,8 @@ Buycycle/
 | `uv run buycycle balance` | 잔고, 예수금(D+2), 주문가능금액, 매도가능수량 |
 | `uv run buycycle buy 069500 --amount 300000` | 금액으로 시장가 매수 (내림 수량) |
 | `uv run buycycle sell 069500 --quantity 3` | 종목 지정 매도 (`--amount 금액`도 가능) |
+| `uv run buycycle targets` | 목표 비중 (%와 만분율) |
+| `uv run buycycle set-targets 069500=6000 360750=4000` | 목표 비중 전체를 바꿈. 비중은 만분율, 합계 10000. 다음 계획부터 반영 |
 | `uv run buycycle rebalance --mode both` | 리밸런싱 목록(지금·주문 뒤·목표 비중)과 확인 문자열 출력. `--mode buy --amount 금액`(매수만), `--mode sell [--amount 금액]`(매도만), `--mode both [--amount ±금액]`(매수+매도). `--confirm 문자열`을 붙이면 주문 |
 | `uv run buycycle sell-all` | 전량 매도 목록과 확인 문자열 출력. `--confirm 문자열`을 붙이면 주문 |
 | `uv run buycycle orders` | 최근 주문과 체결 목록 |
