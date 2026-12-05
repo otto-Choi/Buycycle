@@ -219,8 +219,46 @@ def test_too_late_in_the_day_waits_for_the_next_run(sessions: sessionmaker[Sessi
 
     clock.moment = datetime(2026, 12, 7, 14, 55, tzinfo=KST)
 
-    assert service.run() == []
+    assert service.run() == ["예약 1번: 2026-12-07에 주문하지 못해 2026-12-08에 다시 합니다"]
     assert broker.orders == {}
+    assert service.list_reservations()[0].trade_date == date(2026, 12, 8)
+
+
+def test_missed_monthly_buy_is_alerted_once_and_moved_to_the_next_trading_day(
+    sessions: sessionmaker[Session],
+) -> None:
+    clock = Clock(FRIDAY_EVENING)
+    service, notifier = make(sessions, FakeBroker(holdings={"069500": 80}), clock, 1_500_000)
+    service.run()
+    clock.moment = datetime(2026, 12, 7, 20, 0, tzinfo=KST)
+
+    assert service.run() == [
+        "예약 1번: 2026-12-07에 주문하지 못해 2026-12-08에 다시 합니다",
+        "예약 1번: 계획 알림 보냄",
+    ]
+    assert "⚠️ 정기 예약 1번 2026-12-07에 주문하지 못해" in notifier.sent[-2]
+    assert "거래일 2026-12-08" in notifier.sent[-1]
+    sent = len(notifier.sent)
+    assert service.run() == []
+    assert len(notifier.sent) == sent
+
+
+def test_monthly_buy_missed_until_month_end_fails_and_carries_the_month(
+    sessions: sessionmaker[Session],
+) -> None:
+    clock = Clock(FRIDAY_EVENING)
+    service, notifier = make(sessions, FakeBroker(holdings={"069500": 80}), clock, 1_500_000)
+    service.run()
+    clock.moment = datetime(2026, 12, 31, 20, 0, tzinfo=KST)
+
+    log = service.run()
+
+    assert "예약 1번: 2026-12-07에 주문하지 못했고 그 달 안에 남은 거래일이 없어 멈춤" in log[1]
+    december, january = service.list_reservations()[::-1]
+    assert december.status_label == "실패"
+    assert (january.trade_date, january.status_label) == (date(2027, 1, 1), "계획 알림 보냄")
+    assert service.carry_balance() == 1_500_000
+    assert "월 1,500,000원 + 이월 1,500,000원" in notifier.sent[-1]
 
 
 @pytest.mark.parametrize(

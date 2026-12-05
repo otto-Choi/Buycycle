@@ -210,7 +210,7 @@ class ReservationService:
     def run(self) -> list[str]:
         now = self._now().astimezone(KST)
         today = now.date()
-        lines = self.handle_commands() + self._ensure_monthly(now)
+        lines = self.handle_commands() + self._ensure_monthly(now) + self._reschedule_missed(now)
         if now.time() >= EVENING_START:
             tomorrow = self._following(today)
             for record in self._reservations.list_with_status([ReservationStatus.SCHEDULED]):
@@ -286,10 +286,7 @@ class ReservationService:
             return []
         today = now.date()
         days = [today, self._following(today)] if now.time() >= EVENING_START else [today]
-        can_order_today = (
-            self._is_trading_day(today) and self._order_start(now).time() <= ORDER_WINDOW_END
-        )
-        next_chance = today if can_order_today else self._following(today)
+        next_chance = self._next_chance(now)
         lines = []
         for month in sorted({day.replace(day=1) for day in days}):
             key = f"monthly-{month:%Y-%m}"
@@ -311,6 +308,50 @@ class ReservationService:
                 f"예약 {record.id}번: {month:%Y-%m} 정기 매수 예약 "
                 f"({trade_date}, {self._monthly_amount:,}원)"
             )
+        return lines
+
+    def _next_chance(self, now: datetime) -> date:
+        today = now.date()
+        if self._is_trading_day(today) and self._order_start(now).time() <= ORDER_WINDOW_END:
+            return today
+        return self._following(today)
+
+    def _reschedule_missed(self, now: datetime) -> list[str]:
+        retry = self._next_chance(now)
+        if retry == now.date():
+            return []
+        lines = []
+        for record in self._reservations.list_with_status(PENDING):
+            if record.trade_date >= retry:
+                continue
+            if record.monthly_key and not record.monthly_key.endswith(f"{retry:%Y-%m}"):
+                message = (
+                    f"{record.trade_date}에 주문하지 못했고 그 달 안에 남은 거래일이 없어 멈춤"
+                )
+                status, trade_date = ReservationStatus.FAILED, None
+            else:
+                message = f"{record.trade_date}에 주문하지 못해 {retry}에 다시 합니다"
+                status, trade_date = ReservationStatus.SCHEDULED, retry
+            if not self._reservations.move(
+                record.id,
+                from_statuses=PENDING,
+                to_status=status,
+                now=self._now(),
+                message=message,
+                trade_date=trade_date,
+            ):
+                continue
+            if status is ReservationStatus.FAILED and record.amount:
+                self._carry.add(
+                    reservation_id=record.id,
+                    amount=record.amount,
+                    note="주문하지 못한 달의 월 금액",
+                    now=self._now(),
+                )
+                message += f". 다음 정기 매수로 이월: {self._carry.balance():,}원"
+            kind = "정기 " if record.monthly_key else ""
+            self._alerts.after(f"⚠️ {kind}예약 {record.id}번 {message}")
+            lines.append(f"예약 {record.id}번: {message}")
         return lines
 
     def _send_plan(self, record: ReservationRecord, title: str) -> str:
