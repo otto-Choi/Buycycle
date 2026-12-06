@@ -3,7 +3,7 @@ from datetime import date
 from functools import cache
 from typing import Annotated
 
-from fastapi import Depends, FastAPI, Request
+from fastapi import Depends, FastAPI, Query, Request
 from fastapi.middleware.trustedhost import TrustedHostMiddleware
 from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
@@ -171,8 +171,8 @@ def create_app() -> FastAPI:
         return services.account.last_summary()
 
     @app.get("/api/stock-names")
-    def stock_names(services: Svc) -> dict[str, str]:
-        return services.account.names()
+    def stock_names(services: Svc, codes: Annotated[list[str], Query()]) -> dict[str, str]:
+        return services.stock_names.names(codes)
 
     @app.post("/api/account/refresh")
     def refresh_account(services: Svc) -> AccountSummary:

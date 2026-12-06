@@ -77,14 +77,23 @@ def test_balance_shows_the_saved_snapshot_until_refreshed(
     assert ok(client, "GET", "/api/account") == refreshed
 
 
-def test_stock_names_come_from_saved_balances(client: TestClient, broker: FakeBroker) -> None:
-    assert ok(client, "GET", "/api/stock-names") == {}
+def test_stock_names_cover_codes_not_held(client: TestClient, broker: FakeBroker) -> None:
+    broker.names = {"069500": "KODEX 200", "133690": "TIGER 미국나스닥100"}
+
+    names = ok(client, "GET", "/api/stock-names?codes=133690&codes=069500&codes=123456")
+    weights = ok(client, "GET", "/api/overview")["weights"]
+
+    assert names == {"069500": "KODEX 200", "133690": "TIGER 미국나스닥100", "123456": "123456"}
+    assert isinstance(weights, list)
+    assert {w["stock_code"]: w["name"] for w in weights}["069500"] == "KODEX 200"
+
+
+def test_balance_names_win_over_the_listed_names(client: TestClient, broker: FakeBroker) -> None:
     broker.names = {"069500": "KODEX 200"}
     ok(client, "POST", "/api/account/refresh")
-    broker.holdings.pop("069500")
-    ok(client, "POST", "/api/account/refresh")
+    broker.names = {"069500": "옛 이름"}
 
-    assert ok(client, "GET", "/api/stock-names") == {"069500": "KODEX 200"}
+    assert ok(client, "GET", "/api/stock-names?codes=069500") == {"069500": "KODEX 200"}
 
 
 def test_overview_shows_weights_against_targets(client: TestClient) -> None:

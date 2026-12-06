@@ -1,5 +1,5 @@
 import time
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import date, datetime
 
@@ -107,6 +107,7 @@ class RebalanceService:
         now: Callable[[], datetime] = now_kst,
         sleep: Callable[[float], None] = time.sleep,
         targeted_since: Callable[[], Mapping[str, date]] = dict,
+        names: Callable[[Iterable[str]], Mapping[str, str]] = lambda codes: {},
     ) -> None:
         self._broker = broker
         self._orders = orders
@@ -115,6 +116,7 @@ class RebalanceService:
         self._backup = backup
         self._targets = targets
         self._targeted_since = targeted_since
+        self._names = names
         self._now = now
         self._sleep = sleep
         self._fills = OrderService(broker, orders, mode, alerts, backup, now)
@@ -148,10 +150,11 @@ class RebalanceService:
         }
         total_before = sum(p.quantity * p.price for p in positions.values())
         total_after = sum(after[code] * p.price for code, p in positions.items())
+        names = self._names(positions)
         lines = tuple(
             RebalanceLine(
                 stock_code=code,
-                name=holdings[code].name if code in holdings else code,
+                name=names.get(code, code),
                 price=p.price,
                 held_quantity=p.quantity,
                 sellable_quantity=p.sellable,
@@ -184,10 +187,11 @@ class RebalanceService:
         targets = self._targets()
         held = {h.stock_code: h for h in holdings}
         total = sum(h.value for h in holdings)
+        names = self._names(set(held) | set(targets))
         return tuple(
             WeightLine(
                 stock_code=code,
-                name=held[code].name if code in held else code,
+                name=names.get(code, code),
                 value=held[code].value if code in held else 0,
                 weight=_weight(held[code].value, total) if code in held else 0,
                 target_weight=targets.get(code, 0),

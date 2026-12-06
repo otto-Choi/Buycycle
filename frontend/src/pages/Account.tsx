@@ -2,7 +2,7 @@ import { Button } from '@astryxdesign/core/Button'
 import { HStack } from '@astryxdesign/core/HStack'
 import { Text } from '@astryxdesign/core/Text'
 import { useState } from 'react'
-import { api, call, newRequestKey, shares, useAction, useOnMount, won, type OrderView, type Schemas } from '../api'
+import { api, call, newRequestKey, shares, useAction, useOnMount, useStockNames, won, type OrderView, type Schemas } from '../api'
 import { percent } from '../chartData'
 import { ErrorBanner, Figures, Note, OrderResults, Page, Section } from '../parts'
 import { FitTable } from '../table'
@@ -17,7 +17,7 @@ const fetchedText = (summary: Summary) => new Date(summary.fetched_at).toLocaleS
 
 function rowsOf(summary: Summary, targets: Schemas['TargetWeight'][], names: Record<string, string>): Row[] {
   const weights = new Map(targets.map(t => [t.stock_code, t.weight]))
-  const held: Row[] = summary.holdings.map(h => ({ ...h, name: h.name === h.stock_code ? (names[h.stock_code] ?? h.name) : h.name, target: weights.get(h.stock_code) ?? null }))
+  const held: Row[] = summary.holdings.map(h => ({ ...h, name: names[h.stock_code] ?? h.name, target: weights.get(h.stock_code) ?? null }))
   const heldCodes = new Set(held.map(r => r.stock_code))
   const missing: Row[] = targets
     .filter(t => !heldCodes.has(t.stock_code))
@@ -29,15 +29,13 @@ export function Account() {
   const { error, running, run } = useAction()
   const [summary, setSummary] = useState<Summary | null>(null)
   const [targets, setTargets] = useState<Schemas['TargetWeight'][]>([])
-  const [names, setNames] = useState<Record<string, string>>({})
   const [trade, setTrade] = useState<TradeTarget | null>(null)
 
   useOnMount(async () => {
-    const reply = await run('load', () => Promise.all([call(api.GET('/api/account')), call(api.GET('/api/targets')), call(api.GET('/api/stock-names'))]))
+    const reply = await run('load', () => Promise.all([call(api.GET('/api/account')), call(api.GET('/api/targets'))]))
     if (reply) {
       setSummary(reply[0])
       setTargets(reply[1])
-      setNames(reply[2])
     }
   })
 
@@ -46,6 +44,7 @@ export function Account() {
     if (reply) setSummary(reply)
   }
 
+  const names = useStockNames([...(summary?.holdings.map(h => h.stock_code) ?? []), ...targets.map(t => t.stock_code)])
   const rows = summary ? rowsOf(summary, targets, names) : []
   const title = (r: Row) => (r.name === r.stock_code ? r.stock_code : `${r.name} (${r.stock_code})`)
   const columns = [

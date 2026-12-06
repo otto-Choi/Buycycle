@@ -29,6 +29,7 @@ from buycycle.services.performance import PerformanceService
 from buycycle.services.rebalance import RebalanceService
 from buycycle.services.reservations import ReservationService
 from buycycle.services.sell import SellService
+from buycycle.services.stock_names import StockNameService
 from buycycle.services.targets import TargetService
 from buycycle.services.trading_hours import KST, following_trading_day, trading_day
 
@@ -49,6 +50,7 @@ class Services:
     alerts: Alerts
     performance: PerformanceService
     targets: TargetService
+    stock_names: StockNameService
 
 
 def create_services(settings: Settings | None = None) -> Services:
@@ -81,13 +83,22 @@ def create_services(settings: Settings | None = None) -> Services:
     mode = settings.trading_mode
     alerts = Alerts(_notifier(settings), mode, settings.max_single_run_amount)
     targets = TargetService(TargetRepository(sessions), settings.targets_path)
+    snapshots = AccountSnapshotRepository(sessions)
+    stock_names = StockNameService(broker, snapshots)
     rebalance = RebalanceService(
-        broker, orders, mode, alerts, backup, targets.current, targeted_since=targets.targeted_since
+        broker,
+        orders,
+        mode,
+        alerts,
+        backup,
+        targets.current,
+        targeted_since=targets.targeted_since,
+        names=stock_names.names,
     )
     order_service = OrderService(broker, orders, mode, alerts, backup)
     return Services(
         mode=mode,
-        account=AccountService(broker, AccountSnapshotRepository(sessions)),
+        account=AccountService(broker, snapshots),
         buy=BuyService(broker, orders, mode, alerts, backup),
         sell=SellService(broker, orders, mode, alerts, backup),
         rebalance=rebalance,
@@ -106,6 +117,7 @@ def create_services(settings: Settings | None = None) -> Services:
         alerts=alerts,
         performance=PerformanceService(broker, orders, lambda: datetime.now(KST).date()),
         targets=targets,
+        stock_names=stock_names,
     )
 
 

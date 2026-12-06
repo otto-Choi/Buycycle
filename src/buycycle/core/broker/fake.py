@@ -45,6 +45,9 @@ class FakeBroker:
         self.holdings[stock_code] = self.holdings.get(stock_code, 0) - quantity
         return ack
 
+    def stock_names(self) -> dict[str, str]:
+        return dict(self.names)
+
     def get_balance(self) -> Balance:
         holdings = tuple(
             Holding(
