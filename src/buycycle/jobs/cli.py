@@ -153,7 +153,7 @@ def run(services: Services, args: argparse.Namespace) -> int:
         summary = services.account.summary()
         print(
             f"예수금(D+2) {summary.cash:,}원, 주문가능금액 {summary.orderable_cash:,}원, "
-            f"총평가금액 {summary.total_value:,}원"
+            f"총평가금액 {summary.total_value:,}원, RP 평가금액 {summary.rp_value:,}원"
         )
         for h in summary.holdings:
             print(

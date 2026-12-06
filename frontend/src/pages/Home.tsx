@@ -133,7 +133,7 @@ export function Home() {
             </Section>
             <VStack gap={4}>
               <Section title="자산 구성">
-                <CompositionDonut parts={compositionParts(overview.weights, account.cash)} />
+                <CompositionDonut parts={compositionParts(overview.weights, account.cash, account.rp_value)} />
               </Section>
               <Monthly overview={overview} reservations={reservations} month={month} />
             </VStack>

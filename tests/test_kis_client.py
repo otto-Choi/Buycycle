@@ -582,3 +582,38 @@ def test_live_client_uses_the_live_server_and_tr_ids() -> None:
     client.buy_market("069500", 1)
 
     assert responses.calls[0].request.headers["tr_id"] == "TTTC0012U"
+
+
+def asset_rows(rp_value: str) -> list[dict[str, str]]:
+    rows = [{"evlu_amt": "0"} for _ in range(20)]
+    rows[kis.RP_ROW] = {"evlu_amt": rp_value}
+    return rows
+
+
+@responses.activate
+def test_live_balance_reads_rp_from_the_account_asset_status() -> None:
+    responses.get(
+        kis.LIVE.base_url + BALANCE_PATH,
+        json={"rt_cd": "0", "output1": [], "output2": [{"prvs_rcdl_excc_amt": "0"}]},
+    )
+    responses.get(
+        kis.LIVE.base_url + kis.ASSET_PATH,
+        json={"rt_cd": "0", "output1": asset_rows("6325724"), "output2": {}},
+    )
+    client = KisClient(
+        ACCOUNT, MemoryTokenStore(valid_token()), environment=kis.LIVE, now=lambda: NOW
+    )
+
+    assert client.get_balance().rp_value == 6_325_724
+    assert responses.calls[1].request.headers["tr_id"] == "CTRP6548R"
+
+
+@responses.activate
+def test_paper_balance_has_no_rp() -> None:
+    responses.get(
+        PAPER.base_url + BALANCE_PATH,
+        json={"rt_cd": "0", "output1": [], "output2": [{"prvs_rcdl_excc_amt": "0"}]},
+    )
+
+    assert make_client(MemoryTokenStore(valid_token())).get_balance().rp_value == 0
+    assert len(responses.calls) == 1

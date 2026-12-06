@@ -364,6 +364,7 @@ class AccountSnapshot:
     cash: int
     orderable_cash: int
     total_value: int
+    rp_value: int
 
 
 class AccountSnapshotRepository:
@@ -377,6 +378,7 @@ class AccountSnapshotRepository:
                 cash=snapshot.cash,
                 orderable_cash=snapshot.orderable_cash,
                 total_value=snapshot.total_value,
+                rp_value=snapshot.rp_value,
             )
             session.add(row)
             session.flush()
@@ -412,6 +414,7 @@ class AccountSnapshotRepository:
                 cash=row.cash,
                 orderable_cash=row.orderable_cash,
                 total_value=row.total_value,
+                rp_value=row.rp_value,
             )
 
     def names(self) -> dict[str, str]:

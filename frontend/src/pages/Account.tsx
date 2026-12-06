@@ -87,6 +87,7 @@ export function Account() {
               ['예수금(D+2)', won(summary.cash)],
               ['주문가능금액', won(summary.orderable_cash)],
               ['총평가금액', won(summary.total_value)],
+              ['RP 평가금액', won(summary.rp_value)],
             ]}
           />
           {rows.length ? <FitTable data={rows} columns={columns} idKey="stock_code" /> : <Text>보유 종목도 목표 종목도 없습니다.</Text>}

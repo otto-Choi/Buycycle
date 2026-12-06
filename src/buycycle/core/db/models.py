@@ -83,6 +83,7 @@ class AccountSnapshotRow(Base):
     cash: Mapped[int] = mapped_column(Integer)
     orderable_cash: Mapped[int] = mapped_column(Integer)
     total_value: Mapped[int] = mapped_column(Integer)
+    rp_value: Mapped[int] = mapped_column(Integer)
 
 
 class SnapshotHoldingRow(Base):

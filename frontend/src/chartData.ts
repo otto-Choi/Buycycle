@@ -26,7 +26,7 @@ export const weightRows = (lines: WeightLine[]): WeightRow[] =>
 
 export type Part = { key: string; name: string; value: number; color: string }
 
-export function compositionParts(lines: WeightLine[], cash: number): Part[] {
+export function compositionParts(lines: WeightLine[], cash: number, rp: number): Part[] {
   const held = lines.filter(line => line.value > 0)
   return [
     ...held.map((line, index) => ({
@@ -35,6 +35,7 @@ export function compositionParts(lines: WeightLine[], cash: number): Part[] {
       value: line.value,
       color: CATEGORICAL[index % CATEGORICAL.length],
     })),
+    ...(rp > 0 ? [{ key: 'rp', name: 'RP', value: rp, color: CATEGORICAL[held.length % CATEGORICAL.length] }] : []),
     ...(cash > 0 ? [{ key: 'cash', name: '현금', value: cash, color: NEUTRAL }] : []),
   ]
 }
