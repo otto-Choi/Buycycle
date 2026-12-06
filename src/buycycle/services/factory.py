@@ -3,9 +3,16 @@ from datetime import datetime
 
 from pydantic import ValidationError
 
-from buycycle.config import PAPER_KEYS_ENV_FILE, SETTINGS_ENV_FILE, KisPaperKeys, Settings
+from buycycle.config import (
+    LIVE_KEYS_ENV_FILE,
+    PAPER_KEYS_ENV_FILE,
+    SETTINGS_ENV_FILE,
+    KisLiveKeys,
+    KisPaperKeys,
+    Settings,
+)
 from buycycle.core.broker.fake import FakeBroker
-from buycycle.core.broker.kis import KisAccount, KisPaperClient
+from buycycle.core.broker.kis import LIVE, PAPER, KisAccount, KisClient
 from buycycle.core.broker.models import Broker
 from buycycle.core.db.engine import (
     UnknownDatabaseVersionError,
@@ -55,8 +62,12 @@ class Services:
 
 def create_services(settings: Settings | None = None) -> Services:
     settings = settings or Settings()
-    if settings.trading_mode != "paper":
-        raise SetupError("실전 주문은 아직 지원하지 않습니다. TRADING_MODE=paper로 실행해 주세요")
+    live = settings.trading_mode == "live"
+    if live and settings.broker == "fake":
+        raise SetupError(
+            "가짜 증권사(BROKER=fake)는 모의투자에서만 씁니다. TRADING_MODE=paper로 실행해 주세요"
+        )
+    orders_enabled = not live or settings.live_orders
 
     try:
         upgrade_to_head(settings.database_path)
@@ -73,15 +84,22 @@ def create_services(settings: Settings | None = None) -> Services:
         broker = FakeBroker(
             holdings=dict(settings.fake_holdings), today=lambda: datetime.now(KST).date()
         )
+    elif live:
+        broker = KisClient(
+            _load_live_account(),
+            DbTokenStore(sessions),
+            environment=LIVE,
+            orders_enabled=orders_enabled,
+        )
     else:
-        broker = KisPaperClient(_load_paper_account(), DbTokenStore(sessions))
+        broker = KisClient(_load_paper_account(), DbTokenStore(sessions), environment=PAPER)
 
     def backup(now: datetime) -> None:
         backup_database(settings.database_path, settings.backup_dir, now.date())
 
     orders = OrderRepository(sessions)
     mode = settings.trading_mode
-    alerts = Alerts(_notifier(settings), mode, settings.max_single_run_amount)
+    alerts = Alerts(_notifier(settings), mode, settings.max_single_run_amount, orders_enabled)
     targets = TargetService(TargetRepository(sessions), settings.targets_path)
     snapshots = AccountSnapshotRepository(sessions)
     stock_names = StockNameService(broker, snapshots)
@@ -151,6 +169,22 @@ def _load_paper_account() -> KisAccount:
             f"모의투자 키가 없습니다. {PAPER_KEYS_ENV_FILE}에 {missing}를 적어 주세요. "
             f"키 없이 화면만 확인하려면 {SETTINGS_ENV_FILE}에 BROKER=fake를 적어 주세요"
         ) from error
+    return _account(keys)
+
+
+def _load_live_account() -> KisAccount:
+    try:
+        keys = KisLiveKeys()
+    except ValidationError as error:
+        missing = ", ".join(f"KIS_LIVE_{str(e['loc'][0]).upper()}" for e in error.errors())
+        raise SetupError(
+            f"실전투자 키가 없습니다. {LIVE_KEYS_ENV_FILE}에 {missing}를 적어 주세요. "
+            f"모의투자로 돌아가려면 {SETTINGS_ENV_FILE}에서 TRADING_MODE=live를 지우세요"
+        ) from error
+    return _account(keys)
+
+
+def _account(keys: KisPaperKeys | KisLiveKeys) -> KisAccount:
     return KisAccount(
         app_key=keys.app_key.get_secret_value(),
         app_secret=keys.app_secret.get_secret_value(),

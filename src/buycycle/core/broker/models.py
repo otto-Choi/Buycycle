@@ -43,6 +43,9 @@ class CachedToken:
     expires_at: datetime
 
 
+LIVE_ORDERS_OFF_TEXT = "실전 주문이 꺼져 있습니다 (config/.env의 LIVE_ORDERS=true로 켭니다)"
+
+
 class Broker(Protocol):
     def get_price(self, stock_code: str) -> int: ...
 

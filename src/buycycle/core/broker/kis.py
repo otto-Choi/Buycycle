@@ -10,6 +10,7 @@ from zoneinfo import ZoneInfo
 import requests
 
 from buycycle.core.broker.models import (
+    LIVE_ORDERS_OFF_TEXT,
     Balance,
     BrokerError,
     CachedToken,
@@ -22,8 +23,6 @@ from buycycle.core.broker.models import (
     TokenStore,
 )
 
-PAPER_BASE_URL = "https://openapivts.koreainvestment.com:29443"
-PAPER_MODE = "paper"
 KST = ZoneInfo("Asia/Seoul")
 TOKEN_REFRESH_MARGIN = timedelta(hours=1)
 REQUEST_TIMEOUT_SECONDS = 10
@@ -33,7 +32,6 @@ AUTH_ERROR_CODES = frozenset({INVALID_TOKEN_CODE, EXPIRED_TOKEN_CODE})
 # EGW00201 초당 거래건수 초과: 게이트웨이가 처리 전에 거절하므로 주문도 다시 보내도 된다.
 RATE_LIMIT_CODE = "EGW00201"
 RATE_LIMIT_ATTEMPTS = 5
-PAPER_MIN_REQUEST_INTERVAL_SECONDS = 1.0
 
 PRICE_PATH = "/uapi/domestic-stock/v1/quotations/inquire-price"
 ORDER_PATH = "/uapi/domestic-stock/v1/trading/order-cash"
@@ -53,12 +51,6 @@ PRICE_TR_ID = "FHKST01010100"
 DAILY_PRICE_TR_ID = "FHKST03010100"
 # 기간별시세는 한 번에 100건까지 준다. 130일 안의 영업일은 100일을 넘지 않는다.
 DAILY_PRICE_WINDOW = timedelta(days=130)
-PAPER_BUY_TR_ID = "VTTC0012U"
-PAPER_SELL_TR_ID = "VTTC0011U"
-PAPER_DAILY_FILLS_TR_ID = "VTTC0081R"
-PAPER_BALANCE_TR_ID = "VTTC8434R"
-PAPER_ORDERABLE_TR_ID = "VTTC8908R"
-PAPER_CANCEL_TR_ID = "VTTC0013U"
 CANCEL_CODE = "02"
 MARKET_ORDER = "01"
 NORMAL_SELL = "01"
@@ -70,6 +62,44 @@ MAX_PAGES = 20
 
 # KIS 응답 본문은 문자열 필드를 담은 JSON 객체라 구조를 타입으로 고정할 수 없다.
 JsonObject = dict[str, Any]
+
+
+@dataclass(frozen=True)
+class KisEnvironment:
+    mode: str
+    base_url: str
+    min_request_interval_seconds: float
+    buy_tr_id: str
+    sell_tr_id: str
+    daily_fills_tr_id: str
+    balance_tr_id: str
+    orderable_tr_id: str
+    cancel_tr_id: str
+
+
+# 모의투자는 초당 2건, 실전은 초당 20건까지 받는다.
+PAPER = KisEnvironment(
+    mode="paper",
+    base_url="https://openapivts.koreainvestment.com:29443",
+    min_request_interval_seconds=1.0,
+    buy_tr_id="VTTC0012U",
+    sell_tr_id="VTTC0011U",
+    daily_fills_tr_id="VTTC0081R",
+    balance_tr_id="VTTC8434R",
+    orderable_tr_id="VTTC8908R",
+    cancel_tr_id="VTTC0013U",
+)
+LIVE = KisEnvironment(
+    mode="live",
+    base_url="https://openapi.koreainvestment.com:9443",
+    min_request_interval_seconds=0.1,
+    buy_tr_id="TTTC0012U",
+    sell_tr_id="TTTC0011U",
+    daily_fills_tr_id="TTTC0081R",
+    balance_tr_id="TTTC8434R",
+    orderable_tr_id="TTTC8908R",
+    cancel_tr_id="TTTC0013U",
+)
 
 
 @dataclass(frozen=True)
@@ -94,13 +124,14 @@ def parse_stock_master(data: bytes) -> dict[str, str]:
     return names
 
 
-class KisPaperClient:
+class KisClient:
     def __init__(
         self,
         account: KisAccount,
         token_store: TokenStore,
         session: requests.Session | None = None,
-        base_url: str = PAPER_BASE_URL,
+        environment: KisEnvironment = PAPER,
+        orders_enabled: bool = True,
         now: Callable[[], datetime] = _now_kst,
         sleep: Callable[[float], None] = time.sleep,
         clock: Callable[[], float] = time.monotonic,
@@ -108,7 +139,8 @@ class KisPaperClient:
         self._account = account
         self._token_store = token_store
         self._session = session or requests.Session()
-        self._base_url = base_url
+        self._env = environment
+        self._orders_enabled = orders_enabled
         self._now = now
         self._sleep = sleep
         self._clock = clock
@@ -130,15 +162,15 @@ class KisPaperClient:
         return price
 
     def buy_market(self, stock_code: str, quantity: int) -> OrderAck:
-        return self._market_order(PAPER_BUY_TR_ID, stock_code, quantity, "")
+        return self._market_order(self._env.buy_tr_id, stock_code, quantity, "")
 
     def sell_market(self, stock_code: str, quantity: int) -> OrderAck:
-        return self._market_order(PAPER_SELL_TR_ID, stock_code, quantity, NORMAL_SELL)
+        return self._market_order(self._env.sell_tr_id, stock_code, quantity, NORMAL_SELL)
 
     def get_balance(self) -> Balance:
         pages = self._pages(
             BALANCE_PATH,
-            PAPER_BALANCE_TR_ID,
+            self._env.balance_tr_id,
             {
                 "CANO": self._account.account_no,
                 "ACNT_PRDT_CD": self._account.account_product_code,
@@ -178,7 +210,7 @@ class KisPaperClient:
         body = self._call(
             "GET",
             ORDERABLE_PATH,
-            PAPER_ORDERABLE_TR_ID,
+            self._env.orderable_tr_id,
             params={
                 "CANO": self._account.account_no,
                 "ACNT_PRDT_CD": self._account.account_product_code,
@@ -193,6 +225,8 @@ class KisPaperClient:
         return _to_int(output.get("ord_psbl_cash"))
 
     def _market_order(self, tr_id: str, stock_code: str, quantity: int, sell_type: str) -> OrderAck:
+        if not self._orders_enabled:
+            raise OrderRejectedError(LIVE_ORDERS_OFF_TEXT)
         payload = {
             "CANO": self._account.account_no,
             "ACNT_PRDT_CD": self._account.account_product_code,
@@ -221,7 +255,7 @@ class KisPaperClient:
         day = order_date.strftime("%Y%m%d")
         pages = self._pages(
             DAILY_FILLS_PATH,
-            PAPER_DAILY_FILLS_TR_ID,
+            self._env.daily_fills_tr_id,
             {
                 "CANO": self._account.account_no,
                 "ACNT_PRDT_CD": self._account.account_product_code,
@@ -266,6 +300,8 @@ class KisPaperClient:
         ]
 
     def cancel_order(self, order_no: str, branch_no: str) -> None:
+        if not self._orders_enabled:
+            raise OrderRejectedError(LIVE_ORDERS_OFF_TEXT)
         payload = {
             "CANO": self._account.account_no,
             "ACNT_PRDT_CD": self._account.account_product_code,
@@ -279,7 +315,7 @@ class KisPaperClient:
             "EXCG_ID_DVSN_CD": "KRX",
         }
         try:
-            self._call("POST", CANCEL_PATH, PAPER_CANCEL_TR_ID, json=payload)
+            self._call("POST", CANCEL_PATH, self._env.cancel_tr_id, json=payload)
         except _KisTransportError as error:
             raise OrderStatusUnknownError(f"취소 응답을 받지 못했습니다: {error}") from error
 
@@ -408,7 +444,7 @@ class KisPaperClient:
             self._wait_for_slot()
             return self._session.request(
                 method,
-                self._base_url + path,
+                self._env.base_url + path,
                 headers=headers,
                 params=params,
                 json=json,
@@ -426,14 +462,16 @@ class KisPaperClient:
             return send()
 
     def _valid_token(self) -> str:
-        cached = self._token_store.load(PAPER_MODE)
+        cached = self._token_store.load(self._env.mode)
         if cached is not None and cached.expires_at - TOKEN_REFRESH_MARGIN > self._now():
             return cached.access_token
         return self._issue_token()
 
     def _wait_for_slot(self) -> None:
         if self._last_request_at is not None:
-            remaining = self._last_request_at + PAPER_MIN_REQUEST_INTERVAL_SECONDS - self._clock()
+            remaining = (
+                self._last_request_at + self._env.min_request_interval_seconds - self._clock()
+            )
             if remaining > 0:
                 self._sleep(remaining)
         self._last_request_at = self._clock()
@@ -461,7 +499,7 @@ class KisPaperClient:
             ).replace(tzinfo=KST)
         except (KeyError, ValueError) as error:
             raise BrokerError(f"접근 토큰 응답의 만료 시각을 읽지 못했습니다: {error}") from error
-        self._token_store.save(PAPER_MODE, CachedToken(str(access_token), expires_at))
+        self._token_store.save(self._env.mode, CachedToken(str(access_token), expires_at))
         return str(access_token)
 
 

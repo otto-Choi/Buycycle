@@ -8,6 +8,7 @@ from typing import assert_never
 
 from buycycle.config import TradingMode
 from buycycle.core.broker.models import (
+    LIVE_ORDERS_OFF_TEXT,
     Broker,
     BrokerError,
     OrderAck,
@@ -216,8 +217,15 @@ def orders_text(title: str, orders: Sequence[OrderView]) -> str:
 
 
 class Alerts:
-    def __init__(self, notifier: Notifier, mode: TradingMode, max_amount: int) -> None:
+    def __init__(
+        self,
+        notifier: Notifier,
+        mode: TradingMode,
+        max_amount: int,
+        orders_enabled: bool = True,
+    ) -> None:
         self._notifier = notifier
+        self.orders_enabled = orders_enabled
         self._header = MODE_HEADERS[mode]
         self._max_amount = max_amount
 
@@ -228,6 +236,8 @@ class Alerts:
             raise TradeError(f"알림을 보내지 못했습니다: {error}") from error
 
     def before_order(self, text: str, amount: int) -> None:
+        if not self.orders_enabled:
+            raise TradeError(LIVE_ORDERS_OFF_TEXT)
         try:
             self.send(text, amount)
         except TradeError as error:

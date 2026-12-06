@@ -10,7 +10,7 @@ description: Buycycle(KIS ISA ETF 자동매수)의 실제 웹 화면(React)과 `
 모든 조작은 `.claude/skills/verify-buycycle/scripts/verify.py` 한 스크립트로 한다. 저장소 최상단에서 `uv run python`으로 실행한다(가상환경의 uvicorn과 buycycle을 쓴다). 화면 빌드에 npm이 필요하다(`npm --prefix frontend ci`를 한 번 해 둔다). 기능별 절차는 [features/README.md](features/README.md)에 있다.
 
 ## 안전 규칙
-- 항상 모의투자다. 스크립트가 `TRADING_MODE=paper`를 강제하고, 코드도 실전 모드를 거부한다.
+- 항상 모의투자다. 스크립트가 `TRADING_MODE=paper`를 강제한다. 실전(`TRADING_MODE=live`, D-085)은 이 스킬로 띄우지 않는다. 실전 조회·주문 확인은 사용자가 [실전 전환 체크리스트](../../../docs/live-checklist.md)대로 한다.
 - 증권사는 둘 중 하나다.
   - `--broker fake`(기본): 키도 네트워크도 쓰지 않는 가짜 증권사다. 현금 1,000만원에 보유 종목이 없고(`--holdings`로 처음 보유를 줄 수 있다), 매수해도 보유가 늘지 않는다.
   - `--broker kis`: 사용자의 KIS 모의계좌다. 매도와 리밸런싱은 이 계좌로만 확인할 수 있다. 사용자가 모의계좌 매매 시험을 허락했지만, 주문이 실제 모의 잔고를 바꾼다.

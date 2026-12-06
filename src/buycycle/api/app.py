@@ -44,6 +44,7 @@ FRONTEND_DIST = PROJECT_ROOT / "frontend" / "dist"
 SCHEMA_FILE = PROJECT_ROOT / "frontend" / "openapi.json"
 LOCAL_HOSTS = ["127.0.0.1", "localhost"]
 MODE_LABELS = {"paper": "모의투자", "live": "실전투자"}
+QUERY_ONLY_TEXT = " (조회만, 주문 꺼짐)"
 
 
 class ModeOption(BaseModel):
@@ -157,7 +158,8 @@ def create_app() -> FastAPI:
     def info(services: Svc) -> Info:
         return Info(
             mode=services.mode,
-            mode_label=MODE_LABELS.get(services.mode, services.mode),
+            mode_label=MODE_LABELS.get(services.mode, services.mode)
+            + ("" if services.alerts.orders_enabled else QUERY_ONLY_TEXT),
             mode_labels=MODE_LABELS,
             rebalance_modes=[
                 ModeOption(value=m, label=REBALANCE_MODE_LABELS[m]) for m in RebalanceMode

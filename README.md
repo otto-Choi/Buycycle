@@ -6,7 +6,7 @@
 - 정기 매수는 월 150만원(1주 미만 잔액은 다음 달 이월), 여윳돈은 금액을 적어 임의 매수
 - 매수는 목표 비중에 부족한 종목부터 채우는 방식(매도 없음)
 - 매수 계획, 매수 직전, 체결을 텔레그램으로 알림
-- 기본은 모의투자. 실전 전환은 명시적 설정으로만 가능
+- 기본은 모의투자. 실전은 `config/.env`에 `TRADING_MODE=live`를 적으면 조회만, `LIVE_ORDERS=true`를 더해야 주문한다. 실전 키는 `config/.env.live`(`KIS_LIVE_APP_KEY`, `KIS_LIVE_APP_SECRET`, `KIS_LIVE_ACCOUNT_NO`, `KIS_LIVE_ACCOUNT_PRODUCT_CODE` 기본 01)에 두고, 실전 DB는 `data/buycycle-live.db`로 따로 쓴다 (D-085, [체크리스트](docs/live-checklist.md))
 - 구현 단계는 [docs/plan.md](docs/plan.md) 참고
 
 ## 디렉토리 구조
