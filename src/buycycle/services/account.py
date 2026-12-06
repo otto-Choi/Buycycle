@@ -14,6 +14,7 @@ class AccountSummary:
     cash: int
     orderable_cash: int
     total_value: int
+    rp_value: int
     fetched_at: datetime
 
 
@@ -35,7 +36,12 @@ class AccountService:
         except BrokerError as error:
             raise TradeError(f"잔고 조회 실패: {error}") from error
         snapshot = AccountSnapshot(
-            self._now(), balance.holdings, balance.cash, orderable_cash, balance.total_value
+            self._now(),
+            balance.holdings,
+            balance.cash,
+            orderable_cash,
+            balance.total_value,
+            balance.rp_value,
         )
         self._snapshots.save(snapshot)
         return _summary(snapshot)
@@ -51,5 +57,6 @@ def _summary(snapshot: AccountSnapshot) -> AccountSummary:
         snapshot.cash,
         snapshot.orderable_cash,
         snapshot.total_value,
+        snapshot.rp_value,
         snapshot.saved_at.astimezone(KST),
     )

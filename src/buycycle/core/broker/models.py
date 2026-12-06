@@ -35,6 +35,7 @@ class Balance:
     holdings: tuple[Holding, ...]
     cash: int
     total_value: int
+    rp_value: int
 
 
 @dataclass(frozen=True)

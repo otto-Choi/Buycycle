@@ -22,6 +22,7 @@ class FakeBroker:
     slippage: int = 0
     holdings: dict[str, int] = field(default_factory=dict)
     cash: int = 10_000_000
+    rp: int = 0
     orders: dict[str, tuple[str, int, int]] = field(default_factory=dict)
     cancelled: set[str] = field(default_factory=set)
     sell_orders: set[str] = field(default_factory=set)
@@ -61,7 +62,7 @@ class FakeBroker:
             for code, quantity in sorted(self.holdings.items())
             if quantity > 0
         )
-        return Balance(holdings, self.cash, self.cash + sum(h.value for h in holdings))
+        return Balance(holdings, self.cash, self.cash + sum(h.value for h in holdings), self.rp)
 
     def get_orderable_cash(self) -> int:
         return self.cash

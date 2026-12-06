@@ -38,6 +38,10 @@ ORDER_PATH = "/uapi/domestic-stock/v1/trading/order-cash"
 DAILY_FILLS_PATH = "/uapi/domestic-stock/v1/trading/inquire-daily-ccld"
 BALANCE_PATH = "/uapi/domestic-stock/v1/trading/inquire-balance"
 ORDERABLE_PATH = "/uapi/domestic-stock/v1/trading/inquire-psbl-order"
+ASSET_PATH = "/uapi/domestic-stock/v1/trading/inquire-account-balance"
+# 투자계좌자산현황(HTS 0891 계좌 자산비중)의 output1은 자산 구분별 고정 순서다.
+# RP/발행어음은 여덟째 줄이다.
+RP_ROW = 7
 # KIS 종목정보파일(키 없이 받는다). 종목 기본조회 API는 모의투자를 지원하지 않는다.
 STOCK_MASTER_URL = "https://new.real.download.dws.co.kr/common/master/kospi_code.mst.zip"
 # kospi_code.mst 한 줄(cp949): 단축코드 9바이트, 표준코드 12바이트, 한글명, 끝 228바이트는 다른 값.
@@ -75,6 +79,7 @@ class KisEnvironment:
     balance_tr_id: str
     orderable_tr_id: str
     cancel_tr_id: str
+    asset_tr_id: str | None
 
 
 # 모의투자는 초당 2건, 실전은 초당 20건까지 받는다.
@@ -88,6 +93,7 @@ PAPER = KisEnvironment(
     balance_tr_id="VTTC8434R",
     orderable_tr_id="VTTC8908R",
     cancel_tr_id="VTTC0013U",
+    asset_tr_id=None,
 )
 LIVE = KisEnvironment(
     mode="live",
@@ -99,6 +105,7 @@ LIVE = KisEnvironment(
     balance_tr_id="TTTC8434R",
     orderable_tr_id="TTTC8908R",
     cancel_tr_id="TTTC0013U",
+    asset_tr_id="CTRP6548R",
 )
 
 
@@ -204,7 +211,25 @@ class KisClient:
             holdings=holdings,
             cash=_to_int(summary.get("prvs_rcdl_excc_amt")),
             total_value=_to_int(summary.get("tot_evlu_amt")),
+            rp_value=self._rp_value(),
         )
+
+    def _rp_value(self) -> int:
+        if self._env.asset_tr_id is None:
+            return 0
+        body = self._call(
+            "GET",
+            ASSET_PATH,
+            self._env.asset_tr_id,
+            params={
+                "CANO": self._account.account_no,
+                "ACNT_PRDT_CD": self._account.account_product_code,
+                "INQR_DVSN_1": "",
+                "BSPR_BF_DT_APLY_YN": "",
+            },
+        )
+        rows: list[JsonObject] = body.get("output1") or []
+        return _to_int(rows[RP_ROW].get("evlu_amt")) if len(rows) > RP_ROW else 0
 
     def get_orderable_cash(self) -> int:
         body = self._call(

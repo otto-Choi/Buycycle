@@ -77,6 +77,17 @@ def test_balance_shows_the_saved_snapshot_until_refreshed(
     assert ok(client, "GET", "/api/account") == refreshed
 
 
+def test_balance_shows_rp_kept_in_the_saved_snapshot(
+    client: TestClient, broker: FakeBroker
+) -> None:
+    broker.rp = 6_325_724
+
+    refreshed = ok(client, "POST", "/api/account/refresh")
+
+    assert refreshed["rp_value"] == 6_325_724
+    assert ok(client, "GET", "/api/account")["rp_value"] == 6_325_724
+
+
 def test_stock_names_cover_codes_not_held(client: TestClient, broker: FakeBroker) -> None:
     broker.names = {"069500": "KODEX 200", "133690": "TIGER 미국나스닥100"}
 

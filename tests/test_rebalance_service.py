@@ -161,6 +161,7 @@ class HaltedBroker(FakeBroker):
             ),
             self.cash,
             self.cash,
+            0,
         )
 
 

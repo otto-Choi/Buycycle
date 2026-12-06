@@ -1340,6 +1340,10 @@
             "type": "integer",
             "title": "Total Value"
           },
+          "rp_value": {
+            "type": "integer",
+            "title": "Rp Value"
+          },
           "fetched_at": {
             "type": "string",
             "format": "date-time",
@@ -1352,6 +1356,7 @@
           "cash",
           "orderable_cash",
           "total_value",
+          "rp_value",
           "fetched_at"
         ],
         "title": "AccountSummary"
