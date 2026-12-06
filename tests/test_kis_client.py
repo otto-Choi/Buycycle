@@ -1,6 +1,8 @@
 import ast
 import inspect
+import io
 import json
+import zipfile
 from datetime import date, datetime, timedelta
 from urllib.parse import parse_qs, urlsplit
 
@@ -520,3 +522,33 @@ def test_daily_closes_split_long_periods_and_read_closing_prices() -> None:
     queries = [parse_qs(urlsplit(call.request.url or "").query) for call in responses.calls]
     windows = [(query["FID_INPUT_DATE_1"][0], query["FID_INPUT_DATE_2"][0]) for query in queries]
     assert windows == [("20260227", "20260707"), ("20260708", "20260720")]
+
+
+def master_line(code: str, name: str) -> bytes:
+    return (
+        code.ljust(9).encode()
+        + b"KR7069500007"
+        + name.encode("cp949")
+        + b"0" * kis.MASTER_TAIL_BYTES
+    )
+
+
+@responses.activate
+def test_stock_names_come_from_the_kis_master_file() -> None:
+    lines = [master_line("069500", "KODEX 200"), master_line("360750", "TIGER 미국S&P500")]
+    archive = io.BytesIO()
+    with zipfile.ZipFile(archive, "w") as zipped:
+        zipped.writestr("kospi_code.mst", b"\r\n".join(lines))
+    responses.get(kis.STOCK_MASTER_URL, body=archive.getvalue())
+
+    names = make_client(MemoryTokenStore(valid_token())).stock_names()
+
+    assert names == {"069500": "KODEX 200", "360750": "TIGER 미국S&P500"}
+
+
+@responses.activate
+def test_unreachable_master_file_is_a_broker_error() -> None:
+    responses.get(kis.STOCK_MASTER_URL, status=503)
+
+    with pytest.raises(BrokerError, match="종목정보파일"):
+        make_client(MemoryTokenStore(valid_token())).stock_names()

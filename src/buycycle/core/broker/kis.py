@@ -1,4 +1,6 @@
+import io
 import time
+import zipfile
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta
@@ -38,6 +40,11 @@ ORDER_PATH = "/uapi/domestic-stock/v1/trading/order-cash"
 DAILY_FILLS_PATH = "/uapi/domestic-stock/v1/trading/inquire-daily-ccld"
 BALANCE_PATH = "/uapi/domestic-stock/v1/trading/inquire-balance"
 ORDERABLE_PATH = "/uapi/domestic-stock/v1/trading/inquire-psbl-order"
+# KIS 종목정보파일(키 없이 받는다). 종목 기본조회 API는 모의투자를 지원하지 않는다.
+STOCK_MASTER_URL = "https://new.real.download.dws.co.kr/common/master/kospi_code.mst.zip"
+# kospi_code.mst 한 줄(cp949): 단축코드 9바이트, 표준코드 12바이트, 한글명, 끝 228바이트는 다른 값.
+MASTER_NAME_START = 21
+MASTER_TAIL_BYTES = 228
 CANCEL_PATH = "/uapi/domestic-stock/v1/trading/order-rvsecncl"
 DAILY_PRICE_PATH = "/uapi/domestic-stock/v1/quotations/inquire-daily-itemchartprice"
 TOKEN_PATH = "/oauth2/tokenP"
@@ -75,6 +82,16 @@ class KisAccount:
 
 def _now_kst() -> datetime:
     return datetime.now(KST)
+
+
+def parse_stock_master(data: bytes) -> dict[str, str]:
+    names = {}
+    for line in data.splitlines():
+        code = line[:9].decode("ascii", "replace").strip()
+        name = line[MASTER_NAME_START:-MASTER_TAIL_BYTES].decode("cp949", "replace").strip()
+        if code and name:
+            names[code] = name
+    return names
 
 
 class KisPaperClient:
@@ -265,6 +282,16 @@ class KisPaperClient:
             self._call("POST", CANCEL_PATH, PAPER_CANCEL_TR_ID, json=payload)
         except _KisTransportError as error:
             raise OrderStatusUnknownError(f"취소 응답을 받지 못했습니다: {error}") from error
+
+    def stock_names(self) -> dict[str, str]:
+        try:
+            response = requests.get(STOCK_MASTER_URL, timeout=REQUEST_TIMEOUT_SECONDS)
+            response.raise_for_status()
+            with zipfile.ZipFile(io.BytesIO(response.content)) as archive:
+                data = archive.read(archive.namelist()[0])
+        except (requests.RequestException, zipfile.BadZipFile, IndexError) as error:
+            raise BrokerError(f"종목정보파일을 받지 못했습니다: {error}") from error
+        return parse_stock_master(data)
 
     def get_daily_closes(self, stock_code: str, start: date, end: date) -> list[tuple[date, int]]:
         closes: dict[date, int] = {}

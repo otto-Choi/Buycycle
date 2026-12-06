@@ -44,9 +44,6 @@ class AccountService:
         snapshot = self._snapshots.latest()
         return self.summary() if snapshot is None else _summary(snapshot)
 
-    def names(self) -> dict[str, str]:
-        return self._snapshots.names()
-
 
 def _summary(snapshot: AccountSnapshot) -> AccountSummary:
     return AccountSummary(

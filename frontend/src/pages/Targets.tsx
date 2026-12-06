@@ -5,7 +5,7 @@ import { NumberInput } from '@astryxdesign/core/NumberInput'
 import { TextInput } from '@astryxdesign/core/TextInput'
 import { useToast } from '@astryxdesign/core/Toast'
 import { useState } from 'react'
-import { api, call, newRequestKey, useAction, useOnMount, type Schemas } from '../api'
+import { api, call, newRequestKey, useAction, useOnMount, useStockNames, type Schemas } from '../api'
 import { CATEGORICAL, NEUTRAL, type Part } from '../chartData'
 import { CompositionDonut } from '../charts'
 import { ErrorBanner, Figures, Note, Page, Section } from '../parts'
@@ -23,10 +23,10 @@ const percentText = (points: number) => `${(points / 100).toFixed(2)}%`
 const deleteLabel = (r: Row) => `${r.stock_code || '빈 줄'} 삭제`
 const REMAINING = '남은 비중'
 
-function targetParts(rows: Row[], total: number): Part[] {
+function targetParts(rows: Row[], total: number, names: Record<string, string>): Part[] {
   const filled = rows.filter(r => basisPoints(r.percent) > 0)
   return [
-    ...filled.map((r, index) => ({ key: r.key, name: r.stock_code || '빈 줄', value: basisPoints(r.percent), color: CATEGORICAL[index % CATEGORICAL.length] })),
+    ...filled.map((r, index) => ({ key: r.key, name: names[r.stock_code] ?? (r.stock_code || '빈 줄'), value: basisPoints(r.percent), color: CATEGORICAL[index % CATEGORICAL.length] })),
     ...(total < FULL ? [{ key: 'remaining', name: REMAINING, value: FULL - total, color: NEUTRAL }] : []),
   ]
 }
@@ -35,6 +35,7 @@ export function Targets() {
   const { error, running, run } = useAction()
   const showToast = useToast()
   const [rows, setRows] = useState<Row[] | null>(null)
+  const names = useStockNames(rows?.map(r => r.stock_code) ?? [])
 
   useOnMount(async () => {
     const reply = await run('load', () => call(api.GET('/api/targets')))
@@ -73,6 +74,7 @@ export function Targets() {
         />
       ),
     },
+    { key: 'name', header: '종목명', renderCell: (r: Row) => names[r.stock_code] ?? '' },
     {
       key: 'percent',
       header: '비중(%)',
@@ -122,7 +124,7 @@ export function Targets() {
           </HStack>
         </Section>
         <Section title="비중 구성">
-          <CompositionDonut parts={targetParts(rows, total)} format={percentText} center={`합계 ${percentText(total)}`} />
+          <CompositionDonut parts={targetParts(rows, total, names)} format={percentText} center={`합계 ${percentText(total)}`} />
         </Section>
       </Grid>
     </Page>

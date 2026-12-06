@@ -4,7 +4,7 @@ import { Text } from '@astryxdesign/core/Text'
 import { useToast } from '@astryxdesign/core/Toast'
 import { VStack } from '@astryxdesign/core/VStack'
 import { useState } from 'react'
-import { api, call, shares, useAction, useOnMount, won, type OrderView } from '../api'
+import { api, call, shares, useAction, useOnMount, useStockNames, won, type OrderView } from '../api'
 import { ErrorBanner, Page, Status } from '../parts'
 import { FitTable } from '../table'
 import { orderTone } from '../status'
@@ -21,6 +21,8 @@ export function Orders() {
   const { error, running, run } = useAction()
   const showToast = useToast()
   const [orders, setOrders] = useState<OrderView[] | null>(null)
+
+  const names = useStockNames(orders?.map(o => o.stock_code) ?? [])
 
   async function load() {
     const reply = await run('list', () => call(api.GET('/api/orders')))
@@ -43,6 +45,7 @@ export function Orders() {
     { key: 'created_at', header: '주문 시각', renderCell: (o: OrderView) => o.created_at.slice(5, 16).replace('T', ' ') },
     { key: 'side_label', header: '구분' },
     { key: 'stock_code', header: '종목' },
+    { key: 'name', header: '이름', renderCell: (o: OrderView) => names[o.stock_code] ?? o.stock_code },
     { key: 'requested_amount', header: '입력 금액', align: 'end' as const, renderCell: (o: OrderView) => amount(o.requested_amount) },
     { key: 'quantity', header: '주문', align: 'end' as const, renderCell: (o: OrderView) => `${shares(o.quantity)} × ${won(o.quoted_price)}` },
     { key: 'order_no', header: '주문번호', renderCell: (o: OrderView) => o.order_no ?? '' },

@@ -69,3 +69,21 @@ export const DEFAULT_MODE_AMOUNT: ModeAmount = { mode: 'buy', amount: 0 }
 export function requestAmount({ mode, amount }: ModeAmount): number | null {
   return mode === 'sell' && amount === 0 ? null : amount
 }
+
+const STOCK_CODE = /^[0-9A-Z]{6}$/
+
+export function useStockNames(codes: string[]): Record<string, string> {
+  const key = [...new Set(codes.filter(code => STOCK_CODE.test(code)))].sort().join(',')
+  const [names, setNames] = useState<Record<string, string>>({})
+  useEffect(() => {
+    if (!key) return
+    let live = true
+    void api.GET('/api/stock-names', { params: { query: { codes: key.split(',') } } }).then(({ data }) => {
+      if (live && data) setNames(known => ({ ...known, ...data }))
+    })
+    return () => {
+      live = false
+    }
+  }, [key])
+  return names
+}
