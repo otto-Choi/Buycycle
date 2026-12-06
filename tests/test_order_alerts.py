@@ -185,3 +185,22 @@ def test_long_line_is_split_not_dropped() -> None:
 
     assert "".join(chunks) == text
     assert all(len(chunk) <= TELEGRAM_MAX_TEXT_LENGTH for chunk in chunks)
+
+
+def test_live_query_only_mode_refuses_orders_before_anything_is_sent(
+    sessions: sessionmaker[Session],
+) -> None:
+    notifier = ListNotifier()
+    broker = FakeBroker()
+    repository = OrderRepository(sessions)
+    alerts = Alerts(notifier, "live", 5_000_000, orders_enabled=False)
+    buy = BuyService(
+        broker, repository, "live", alerts, lambda moment: None, now=lambda: MARKET_OPEN
+    )
+
+    with pytest.raises(TradeError, match="실전 주문이 꺼져 있습니다"):
+        buy.place_buy("069500", 30_000, "k")
+
+    assert notifier.sent == []
+    assert broker.orders == {}
+    assert repository.list_recent(10) == []

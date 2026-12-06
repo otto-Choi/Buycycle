@@ -18,11 +18,11 @@ from buycycle.core.broker.kis import (
     KST,
     ORDER_PATH,
     ORDERABLE_PATH,
-    PAPER_BASE_URL,
+    PAPER,
     PRICE_PATH,
     TOKEN_PATH,
     KisAccount,
-    KisPaperClient,
+    KisClient,
 )
 from buycycle.core.broker.models import (
     BrokerError,
@@ -49,20 +49,20 @@ class MemoryTokenStore:
         self.saved.append(token)
 
 
-def make_client(store: MemoryTokenStore) -> KisPaperClient:
-    return KisPaperClient(ACCOUNT, store, now=lambda: NOW, sleep=lambda _: None)
+def make_client(store: MemoryTokenStore) -> KisClient:
+    return KisClient(ACCOUNT, store, now=lambda: NOW, sleep=lambda _: None)
 
 
 def add_token(token: str = "issued") -> None:
     responses.post(
-        PAPER_BASE_URL + TOKEN_PATH,
+        PAPER.base_url + TOKEN_PATH,
         json={"access_token": token, "access_token_token_expired": "2026-12-04 10:00:00"},
     )
 
 
 def add_price(price: str = "35000", halted: str = "N") -> None:
     responses.get(
-        PAPER_BASE_URL + PRICE_PATH,
+        PAPER.base_url + PRICE_PATH,
         json={
             "rt_cd": "0",
             "msg_cd": "MCA00000",
@@ -80,7 +80,7 @@ RATE_LIMITED = {"rt_cd": "1", "msg_cd": "EGW00201", "msg1": "초당 거래건수
 
 @responses.activate
 def test_retries_rate_limited_request() -> None:
-    responses.get(PAPER_BASE_URL + PRICE_PATH, status=500, json=RATE_LIMITED)
+    responses.get(PAPER.base_url + PRICE_PATH, status=500, json=RATE_LIMITED)
     add_price()
 
     assert make_client(MemoryTokenStore(valid_token())).get_price("069500") == 35_000
@@ -88,8 +88,8 @@ def test_retries_rate_limited_request() -> None:
 
 @responses.activate
 def test_retries_rate_limited_order_without_rejecting_it() -> None:
-    responses.post(PAPER_BASE_URL + ORDER_PATH, status=500, json=RATE_LIMITED)
-    responses.post(PAPER_BASE_URL + ORDER_PATH, json={"rt_cd": "0", "output": {"ODNO": "0000117"}})
+    responses.post(PAPER.base_url + ORDER_PATH, status=500, json=RATE_LIMITED)
+    responses.post(PAPER.base_url + ORDER_PATH, json={"rt_cd": "0", "output": {"ODNO": "0000117"}})
 
     ack = make_client(MemoryTokenStore(valid_token())).buy_market("069500", 3)
 
@@ -98,7 +98,7 @@ def test_retries_rate_limited_order_without_rejecting_it() -> None:
 
 @responses.activate
 def test_gives_up_after_repeated_rate_limit() -> None:
-    responses.get(PAPER_BASE_URL + PRICE_PATH, status=500, json=RATE_LIMITED)
+    responses.get(PAPER.base_url + PRICE_PATH, status=500, json=RATE_LIMITED)
 
     with pytest.raises(BrokerError, match="EGW00201"):
         make_client(MemoryTokenStore(valid_token())).get_price("069500")
@@ -111,7 +111,7 @@ def test_spaces_consecutive_calls_one_second_apart() -> None:
     add_price()
     ticks = iter([10.0, 10.2, 11.0])
     waits: list[float] = []
-    client = KisPaperClient(
+    client = KisClient(
         ACCOUNT,
         MemoryTokenStore(valid_token()),
         now=lambda: NOW,
@@ -163,7 +163,7 @@ def test_reissues_token_within_one_hour_of_expiry() -> None:
 def test_reissues_once_and_retries_on_expired_token_error() -> None:
     store = MemoryTokenStore(valid_token())
     responses.get(
-        PAPER_BASE_URL + PRICE_PATH,
+        PAPER.base_url + PRICE_PATH,
         status=500,
         json={"rt_cd": "1", "msg_cd": "EGW00123", "msg1": "기간이 만료된 token 입니다."},
     )
@@ -184,7 +184,7 @@ def test_halted_stock_has_no_price() -> None:
 
 @responses.activate
 def test_network_error_on_price_is_broker_error() -> None:
-    responses.get(PAPER_BASE_URL + PRICE_PATH, body=requests.ConnectionError("down"))
+    responses.get(PAPER.base_url + PRICE_PATH, body=requests.ConnectionError("down"))
 
     with pytest.raises(BrokerError):
         make_client(MemoryTokenStore(valid_token())).get_price("069500")
@@ -193,7 +193,7 @@ def test_network_error_on_price_is_broker_error() -> None:
 @responses.activate
 def test_buy_market_sends_paper_market_order() -> None:
     responses.post(
-        PAPER_BASE_URL + ORDER_PATH,
+        PAPER.base_url + ORDER_PATH,
         json={"rt_cd": "0", "msg_cd": "APBK0013", "output": {"ODNO": "0000117057"}},
     )
 
@@ -212,7 +212,7 @@ def test_buy_market_sends_paper_market_order() -> None:
 @responses.activate
 def test_buy_market_rejection() -> None:
     responses.post(
-        PAPER_BASE_URL + ORDER_PATH,
+        PAPER.base_url + ORDER_PATH,
         json={"rt_cd": "1", "msg_cd": "APBK0919", "msg1": "주문가능금액을 초과 했습니다"},
     )
 
@@ -222,7 +222,7 @@ def test_buy_market_rejection() -> None:
 
 @responses.activate
 def test_buy_market_timeout_is_unknown_status() -> None:
-    responses.post(PAPER_BASE_URL + ORDER_PATH, body=requests.Timeout("slow"))
+    responses.post(PAPER.base_url + ORDER_PATH, body=requests.Timeout("slow"))
 
     with pytest.raises(OrderStatusUnknownError):
         make_client(MemoryTokenStore(valid_token())).buy_market("069500", 2)
@@ -231,7 +231,7 @@ def test_buy_market_timeout_is_unknown_status() -> None:
 @responses.activate
 def test_get_fill_matches_order_number() -> None:
     responses.get(
-        PAPER_BASE_URL + DAILY_FILLS_PATH,
+        PAPER.base_url + DAILY_FILLS_PATH,
         json={
             "rt_cd": "0",
             "output1": [
@@ -260,14 +260,14 @@ def test_get_fill_matches_order_number() -> None:
 
 @responses.activate
 def test_get_fill_returns_none_when_order_missing() -> None:
-    responses.get(PAPER_BASE_URL + DAILY_FILLS_PATH, json={"rt_cd": "0", "output1": []})
+    responses.get(PAPER.base_url + DAILY_FILLS_PATH, json={"rt_cd": "0", "output1": []})
 
     assert make_client(MemoryTokenStore(valid_token())).get_fill("1", date(2026, 12, 3)) is None
 
 
 @responses.activate
 def test_sell_market_sends_paper_sell_order() -> None:
-    responses.post(PAPER_BASE_URL + ORDER_PATH, json={"rt_cd": "0", "output": {"ODNO": "0000200"}})
+    responses.post(PAPER.base_url + ORDER_PATH, json={"rt_cd": "0", "output": {"ODNO": "0000200"}})
 
     ack = make_client(MemoryTokenStore(valid_token())).sell_market("069500", 3)
 
@@ -299,7 +299,7 @@ def balance_row(code: str, quantity: str, sellable: str) -> dict[str, str]:
 def test_balance_reads_all_pages_and_d2_cash() -> None:
     summary = [{"prvs_rcdl_excc_amt": "1500000", "dnca_tot_amt": "100", "tot_evlu_amt": "9"}]
     responses.get(
-        PAPER_BASE_URL + BALANCE_PATH,
+        PAPER.base_url + BALANCE_PATH,
         json={
             "rt_cd": "0",
             "output1": [balance_row("069500", "3", "2"), balance_row("111111", "0", "0")],
@@ -310,7 +310,7 @@ def test_balance_reads_all_pages_and_d2_cash() -> None:
         headers={"tr_cont": "M"},
     )
     responses.get(
-        PAPER_BASE_URL + BALANCE_PATH,
+        PAPER.base_url + BALANCE_PATH,
         json={"rt_cd": "0", "output1": [balance_row("360750", "5", "5")], "output2": summary},
         headers={"tr_cont": "D"},
     )
@@ -331,7 +331,7 @@ def test_balance_reads_all_pages_and_d2_cash() -> None:
 @responses.activate
 def test_orderable_cash() -> None:
     responses.get(
-        PAPER_BASE_URL + ORDERABLE_PATH,
+        PAPER.base_url + ORDERABLE_PATH,
         json={"rt_cd": "0", "output": {"ord_psbl_cash": "4321000"}},
     )
 
@@ -341,9 +341,9 @@ def test_orderable_cash() -> None:
 
 @responses.activate
 def test_dropped_connection_is_retried_for_queries_only() -> None:
-    responses.get(PAPER_BASE_URL + PRICE_PATH, body=requests.ConnectionError("reset"))
+    responses.get(PAPER.base_url + PRICE_PATH, body=requests.ConnectionError("reset"))
     add_price()
-    responses.post(PAPER_BASE_URL + ORDER_PATH, body=requests.ConnectionError("reset"))
+    responses.post(PAPER.base_url + ORDER_PATH, body=requests.ConnectionError("reset"))
     client = make_client(MemoryTokenStore(valid_token()))
 
     assert client.get_price("069500") == 35_000
@@ -365,8 +365,8 @@ def test_order_is_sent_on_a_new_connection() -> None:
         events.append("order")
         return 200, {}, json.dumps({"rt_cd": "0", "output": {"ODNO": "1"}})
 
-    responses.add_callback(responses.POST, PAPER_BASE_URL + ORDER_PATH, callback=order)
-    client = KisPaperClient(
+    responses.add_callback(responses.POST, PAPER.base_url + ORDER_PATH, callback=order)
+    client = KisClient(
         ACCOUNT,
         MemoryTokenStore(valid_token()),
         session=RecordingSession(),
@@ -383,7 +383,7 @@ def test_only_send_touches_the_http_session() -> None:
     client_class = next(
         node
         for node in ast.parse(inspect.getsource(kis)).body
-        if isinstance(node, ast.ClassDef) and node.name == "KisPaperClient"
+        if isinstance(node, ast.ClassDef) and node.name == "KisClient"
     )
     users = {
         method.name
@@ -394,13 +394,13 @@ def test_only_send_touches_the_http_session() -> None:
     }
 
     assert users == {"__init__", "_send"}, (
-        "KIS 요청은 KisPaperClient._send로만 보낸다. 쉬던 연결 처리가 거기에만 있다 (D-063, D-064)"
+        "KIS 요청은 KisClient._send로만 보낸다. 쉬던 연결 처리가 거기에만 있다 (D-063, D-064)"
     )
 
 
 @responses.activate
 def test_cancel_sends_all_remaining_quantity_with_branch() -> None:
-    responses.post(PAPER_BASE_URL + kis.CANCEL_PATH, json={"rt_cd": "0", "output": {}})
+    responses.post(PAPER.base_url + kis.CANCEL_PATH, json={"rt_cd": "0", "output": {}})
 
     make_client(MemoryTokenStore(valid_token())).cancel_order("0000117057", "00950")
 
@@ -414,7 +414,7 @@ def test_cancel_sends_all_remaining_quantity_with_branch() -> None:
 @responses.activate
 def test_fill_reads_cancelled_quantity_and_branch() -> None:
     responses.get(
-        PAPER_BASE_URL + DAILY_FILLS_PATH,
+        PAPER.base_url + DAILY_FILLS_PATH,
         json={
             "rt_cd": "0",
             "output1": [
@@ -439,7 +439,7 @@ def test_fill_reads_cancelled_quantity_and_branch() -> None:
 @responses.activate
 def test_find_orders_lists_original_orders_of_one_stock_and_side() -> None:
     responses.get(
-        PAPER_BASE_URL + DAILY_FILLS_PATH,
+        PAPER.base_url + DAILY_FILLS_PATH,
         json={
             "rt_cd": "0",
             "output1": [
@@ -461,7 +461,7 @@ def test_find_orders_lists_original_orders_of_one_stock_and_side() -> None:
 @responses.activate
 def test_find_orders_reads_every_page() -> None:
     responses.get(
-        PAPER_BASE_URL + DAILY_FILLS_PATH,
+        PAPER.base_url + DAILY_FILLS_PATH,
         json={
             "rt_cd": "0",
             "output1": [{"odno": "0000000001", "orgn_odno": "", "ord_qty": "1"}],
@@ -471,7 +471,7 @@ def test_find_orders_reads_every_page() -> None:
         headers={"tr_cont": "M"},
     )
     responses.get(
-        PAPER_BASE_URL + DAILY_FILLS_PATH,
+        PAPER.base_url + DAILY_FILLS_PATH,
         json={"rt_cd": "0", "output1": [{"odno": "0000000002", "orgn_odno": "", "ord_qty": "2"}]},
         headers={"tr_cont": "D"},
     )
@@ -486,7 +486,7 @@ def test_find_orders_reads_every_page() -> None:
 
 @responses.activate
 def test_token_reply_without_expiry_is_broker_error() -> None:
-    responses.post(PAPER_BASE_URL + TOKEN_PATH, json={"access_token": "issued"})
+    responses.post(PAPER.base_url + TOKEN_PATH, json={"access_token": "issued"})
 
     with pytest.raises(BrokerError, match="만료 시각"):
         make_client(MemoryTokenStore()).get_price("069500")
@@ -495,7 +495,7 @@ def test_token_reply_without_expiry_is_broker_error() -> None:
 @responses.activate
 def test_daily_closes_split_long_periods_and_read_closing_prices() -> None:
     responses.get(
-        PAPER_BASE_URL + DAILY_PRICE_PATH,
+        PAPER.base_url + DAILY_PRICE_PATH,
         json={
             "rt_cd": "0",
             "output2": [
@@ -506,7 +506,7 @@ def test_daily_closes_split_long_periods_and_read_closing_prices() -> None:
         },
     )
     responses.get(
-        PAPER_BASE_URL + DAILY_PRICE_PATH,
+        PAPER.base_url + DAILY_PRICE_PATH,
         json={"rt_cd": "0", "output2": [{"stck_bsop_date": "20260720", "stck_clpr": "12000"}]},
     )
 
@@ -552,3 +552,33 @@ def test_unreachable_master_file_is_a_broker_error() -> None:
 
     with pytest.raises(BrokerError, match="종목정보파일"):
         make_client(MemoryTokenStore(valid_token())).stock_names()
+
+
+@responses.activate
+def test_query_only_client_never_sends_orders_or_cancels() -> None:
+    client = KisClient(
+        ACCOUNT, MemoryTokenStore(valid_token()), environment=kis.LIVE, orders_enabled=False
+    )
+
+    for send in (
+        lambda: client.buy_market("069500", 1),
+        lambda: client.sell_market("069500", 1),
+        lambda: client.cancel_order("0000117057", "00950"),
+    ):
+        with pytest.raises(OrderRejectedError, match="실전 주문이 꺼져 있습니다"):
+            send()
+    assert len(responses.calls) == 0
+
+
+@responses.activate
+def test_live_client_uses_the_live_server_and_tr_ids() -> None:
+    responses.post(
+        kis.LIVE.base_url + ORDER_PATH, json={"rt_cd": "0", "output": {"ODNO": "0000300"}}
+    )
+    client = KisClient(
+        ACCOUNT, MemoryTokenStore(valid_token()), environment=kis.LIVE, now=lambda: NOW
+    )
+
+    client.buy_market("069500", 1)
+
+    assert responses.calls[0].request.headers["tr_id"] == "TTTC0012U"

@@ -13,6 +13,7 @@ from typing import ClassVar, Protocol
 
 from buycycle.config import (
     HOLIDAYS_FILE,
+    LIVE_KEYS_ENV_FILE,
     PAPER_KEYS_ENV_FILE,
     SETTINGS_ENV_FILE,
     TARGETS_FILE,
@@ -190,15 +191,16 @@ def test_agent_shell_prints_korean_as_utf8() -> None:
 
 
 SQLITE_SIDE_FILES = ("-journal", "-wal", "-shm")
-PLANNED_CONFIG_FILES = frozenset({".env.live"})
 
 
 def allowed_data_names() -> set[str]:
-    settings = Settings(_env_file=None)
-    database = settings.database_path.name
-    return {".gitkeep", "logs", settings.backup_dir.name, database} | {
-        database + suffix for suffix in SQLITE_SIDE_FILES
-    }
+    names = {".gitkeep", "logs"}
+    for mode in ("paper", "live"):
+        settings = Settings(_env_file=None, trading_mode=mode)
+        database = settings.database_path.name
+        names |= {settings.backup_dir.name, database}
+        names |= {database + suffix for suffix in SQLITE_SIDE_FILES}
+    return names
 
 
 def allowed_config_names() -> set[str]:
@@ -206,10 +208,11 @@ def allowed_config_names() -> set[str]:
     names = {
         SETTINGS_ENV_FILE.name,
         PAPER_KEYS_ENV_FILE.name,
+        LIVE_KEYS_ENV_FILE.name,
         TARGETS_FILE.name,
         HOLIDAYS_FILE.name,
     }
-    return names | PLANNED_CONFIG_FILES | examples
+    return names | examples
 
 
 def unknown_names(present: set[str], allowed: set[str]) -> list[str]:

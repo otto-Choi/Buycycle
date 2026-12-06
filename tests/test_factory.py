@@ -19,9 +19,39 @@ def settings(
     )
 
 
-def test_live_mode_is_refused(tmp_path: Path) -> None:
-    with pytest.raises(SetupError, match="실전"):
+def test_live_mode_refuses_the_fake_broker(tmp_path: Path) -> None:
+    with pytest.raises(SetupError, match="모의투자에서만"):
         create_services(settings(tmp_path, trading_mode="live", broker="fake"))
+
+
+def live_keys(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr("buycycle.config.KisLiveKeys.model_config", {"env_prefix": "KIS_LIVE_"})
+    for name, value in (("APP_KEY", "k"), ("APP_SECRET", "s"), ("ACCOUNT_NO", "12345678")):
+        monkeypatch.setenv(f"KIS_LIVE_{name}", value)
+
+
+def test_live_mode_queries_only_until_live_orders_is_on(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    live_keys(monkeypatch)
+    query_only = create_services(settings(tmp_path, trading_mode="live"))
+    ordering = create_services(
+        settings(tmp_path, trading_mode="live").model_copy(update={"live_orders": True})
+    )
+
+    assert (query_only.mode, query_only.alerts.orders_enabled) == ("live", False)
+    assert ordering.alerts.orders_enabled is True
+
+
+def test_missing_live_keys_explains_what_to_set(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr("buycycle.config.KisLiveKeys.model_config", {"env_file": None})
+    for name in ("APP_KEY", "APP_SECRET", "ACCOUNT_NO"):
+        monkeypatch.delenv(f"KIS_LIVE_{name}", raising=False)
+
+    with pytest.raises(SetupError, match="KIS_LIVE_APP_KEY"):
+        create_services(settings(tmp_path, trading_mode="live"))
 
 
 def test_missing_paper_keys_explains_what_to_set(
