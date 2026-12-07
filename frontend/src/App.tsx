@@ -10,7 +10,6 @@ import { Home } from './pages/Home'
 import { Orders } from './pages/Orders'
 import { Rebalance } from './pages/Rebalance'
 import { Reservations } from './pages/Reservations'
-import { Runner } from './pages/Runner'
 import { Targets } from './pages/Targets'
 
 const PAGES: { id: string; label: string; render: (info: Info) => ReactNode }[] = [
@@ -19,7 +18,6 @@ const PAGES: { id: string; label: string; render: (info: Info) => ReactNode }[] 
   { id: 'targets', label: '목표 비중', render: () => <Targets /> },
   { id: 'rebalance', label: '리밸런싱', render: info => <Rebalance info={info} /> },
   { id: 'reservations', label: '예약 거래', render: info => <Reservations info={info} /> },
-  { id: 'runner', label: '예약 실행기', render: info => <Runner info={info} /> },
   { id: 'orders', label: '주문과 체결', render: () => <Orders /> },
 ]
 
