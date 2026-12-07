@@ -18,6 +18,22 @@ class AccountSummary:
     fetched_at: datetime
 
 
+def profit_text(value: int, purchase: int | None) -> str:
+    if not purchase:
+        return ""
+    profit = value - purchase
+    return f"매입 {purchase:,}원, 손익 {profit:+,}원 ({profit / purchase:+.2%})"
+
+
+def total_profit_text(holdings: tuple[Holding, ...]) -> str:
+    known = [h for h in holdings if h.purchase_amount]
+    purchase = sum(h.purchase_amount or 0 for h in known)
+    if not purchase:
+        return ""
+    value = sum(h.value for h in known)
+    return f"합계 평가 {value:,}원, {profit_text(value, purchase)}"
+
+
 class AccountService:
     def __init__(
         self,

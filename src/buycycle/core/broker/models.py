@@ -28,6 +28,7 @@ class Holding:
     sellable_quantity: int
     price: int
     value: int
+    purchase_amount: int | None = None
 
 
 @dataclass(frozen=True)

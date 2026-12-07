@@ -1,6 +1,11 @@
 from buycycle.core.broker.models import Holding
 from buycycle.core.rebalance.quantity import RebalanceMode
-from buycycle.services.account import AccountService, AccountSummary
+from buycycle.services.account import (
+    AccountService,
+    AccountSummary,
+    profit_text,
+    total_profit_text,
+)
 from buycycle.services.buy import BuyService, Quote
 from buycycle.services.factory import Services, SetupError, create_services
 from buycycle.services.logs import log, start_log
@@ -85,7 +90,9 @@ __all__ = [
     "describe_reservation",
     "log",
     "plan_text",
+    "profit_text",
     "resolve_hint",
     "start_log",
+    "total_profit_text",
     "weights_suggestion",
 ]

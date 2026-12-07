@@ -1653,6 +1653,17 @@
           "value": {
             "type": "integer",
             "title": "Value"
+          },
+          "purchase_amount": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Purchase Amount"
           }
         },
         "type": "object",

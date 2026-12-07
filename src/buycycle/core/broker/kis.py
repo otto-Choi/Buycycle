@@ -201,6 +201,7 @@ class KisClient:
                 sellable_quantity=_to_int(row.get("ord_psbl_qty")),
                 price=_to_int(row.get("prpr")),
                 value=_to_int(row.get("evlu_amt")),
+                purchase_amount=_to_int(row.get("pchs_amt")),
             )
             for page in pages
             for row in page.get("output1") or []

@@ -106,3 +106,4 @@ class SnapshotHoldingRow(Base):
     sellable_quantity: Mapped[int] = mapped_column(Integer)
     price: Mapped[int] = mapped_column(Integer)
     value: Mapped[int] = mapped_column(Integer)
+    purchase_amount: Mapped[int | None] = mapped_column(Integer, nullable=True)

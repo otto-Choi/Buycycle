@@ -3,8 +3,9 @@ import { useMemo, useState } from 'react'
 
 const STATUS_DOT_AND_GAP = 16
 const SMALL_BUTTON_PADDING = 24
+const SMALL_TOKEN_PADDING = 20
 const BUTTON_GAP = 4
-const EXTRA = { text: 0, status: STATUS_DOT_AND_GAP, button: SMALL_BUTTON_PADDING }
+const EXTRA = { text: 0, status: STATUS_DOT_AND_GAP, button: SMALL_BUTTON_PADDING, token: SMALL_TOKEN_PADDING }
 
 export type FitColumn<T> = TableColumn<T & Record<string, unknown>> & {
   fit?: (row: T) => string | string[]

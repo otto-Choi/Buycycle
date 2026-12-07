@@ -21,11 +21,18 @@ def broker(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> FakeBroker:
 def test_balance_lists_sellable_quantity(
     broker: FakeBroker, capsys: pytest.CaptureFixture[str]
 ) -> None:
+    broker.purchase_prices = {"069500": 8_000, "360750": 12_500}
     assert main(["balance"]) == 0
 
     out = capsys.readouterr().out
     assert "[모의투자]" in out
-    assert "069500 069500: 보유 4주, 매도가능 4주" in out
+    assert (
+        "069500 069500: 보유 4주, 매도가능 4주, 현재가 10,000원, 평가 40,000원, "
+        "매입 32,000원, 손익 +8,000원 (+25.00%)"
+    ) in out
+    assert "360750 360750: 보유 1주, 매도가능 1주, 현재가 10,000원, 평가 10,000원, " in out
+    assert "매입 12,500원, 손익 -2,500원 (-20.00%)" in out
+    assert "합계 평가 50,000원, 매입 44,500원, 손익 +5,500원 (+12.36%)" in out
 
 
 def test_sell_all_needs_confirmation_string(

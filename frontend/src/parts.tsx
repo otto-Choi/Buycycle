@@ -8,6 +8,7 @@ import { NumberInput } from '@astryxdesign/core/NumberInput'
 import { SegmentedControl, SegmentedControlItem } from '@astryxdesign/core/SegmentedControl'
 import { StatusDot } from '@astryxdesign/core/StatusDot'
 import { Text } from '@astryxdesign/core/Text'
+import { Token } from '@astryxdesign/core/Token'
 import { VStack } from '@astryxdesign/core/VStack'
 import type { ReactNode } from 'react'
 import type { Info, ModeAmount, OrderView, RebalanceMode } from './api'
@@ -45,7 +46,11 @@ export function Lines({ text }: { text: string }) {
   )
 }
 
-export function Figures({ items }: { items: [string, string][] }) {
+export function Gain({ value, label }: { value: number; label: string }) {
+  return <Token size="sm" label={label} color={value > 0 ? 'red' : value < 0 ? 'blue' : 'gray'} />
+}
+
+export function Figures({ items }: { items: [string, ReactNode][] }) {
   return (
     <MetadataList orientation="horizontal" columns="multi">
       {items.map(([label, value]) => (

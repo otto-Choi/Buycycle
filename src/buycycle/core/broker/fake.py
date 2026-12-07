@@ -30,6 +30,7 @@ class FakeBroker:
     today: Callable[[], date] | None = None
     daily_prices: dict[tuple[str, date], int] = field(default_factory=dict)
     names: dict[str, str] = field(default_factory=dict)
+    purchase_prices: dict[str, int] = field(default_factory=dict)
 
     def get_price(self, stock_code: str) -> int:
         price = self.prices.get(stock_code, self.default_price)
@@ -58,6 +59,7 @@ class FakeBroker:
                 sellable_quantity=quantity,
                 price=self.get_price(code),
                 value=quantity * self.get_price(code),
+                purchase_amount=quantity * self.purchase_prices.get(code, self.get_price(code)),
             )
             for code, quantity in sorted(self.holdings.items())
             if quantity > 0

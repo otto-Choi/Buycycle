@@ -55,6 +55,7 @@ def test_balance_shows_cash_and_sellable_quantities(client: TestClient) -> None:
             "sellable_quantity": quantity,
             "price": 10_000,
             "value": quantity * 10_000,
+            "purchase_amount": quantity * 10_000,
         }
         for code, quantity in [("069500", 10), ("360750", 5), ("999999", 2)]
     ]
@@ -81,11 +82,15 @@ def test_balance_shows_rp_kept_in_the_saved_snapshot(
     client: TestClient, broker: FakeBroker
 ) -> None:
     broker.rp = 6_325_724
+    broker.purchase_prices = {"069500": 8_000}
 
     refreshed = ok(client, "POST", "/api/account/refresh")
 
     assert refreshed["rp_value"] == 6_325_724
-    assert ok(client, "GET", "/api/account")["rp_value"] == 6_325_724
+    saved = ok(client, "GET", "/api/account")
+    assert saved["rp_value"] == 6_325_724
+    assert isinstance(saved["holdings"], list)
+    assert saved["holdings"][0]["purchase_amount"] == 80_000
 
 
 def test_stock_names_cover_codes_not_held(client: TestClient, broker: FakeBroker) -> None:
