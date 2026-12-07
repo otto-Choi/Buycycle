@@ -6,12 +6,12 @@ import { Skeleton } from '@astryxdesign/core/Skeleton'
 import { Switch } from '@astryxdesign/core/Switch'
 import { Text } from '@astryxdesign/core/Text'
 import { useState } from 'react'
-import { api, call, signedWon, useAction, useOnMount, won, type Schemas } from '../api'
+import { api, call, signedRate, signedWon, useAction, useOnMount, won, type Schemas } from '../api'
 import { INTEREST_TAX, performanceRows } from '../chartData'
 import { PerformanceChart } from '../charts'
 import { ErrorBanner, Section, Tile } from '../parts'
 
-export function PerformanceCard() {
+export function PerformanceCard({ isPrivate = false }: { isPrivate?: boolean }) {
   const { error, run } = useAction()
   const [performance, setPerformance] = useState<Schemas['Performance'] | null>(null)
   const [rate, setRate] = useState(3)
@@ -25,6 +25,7 @@ export function PerformanceCard() {
   const rateLabel = `연 ${rate}% 예금${isAfterTax ? '(세후)' : ''}이었다면`
   const rows = performance ? performanceRows(performance, rate, isAfterTax) : []
   const last = rows.at(-1)
+  const returnText = (gain: number) => (last && last.invested > 0 ? signedRate(gain, last.invested) : '-')
 
   return (
     <Section title="투자 성과와 예금 비교">
@@ -40,13 +41,21 @@ export function PerformanceCard() {
       ) : (
         <>
           {performance.mismatch && <Banner status="warning" title={performance.mismatch} />}
-          <Grid columns={{ minWidth: 180, max: 4, repeat: 'fit' }} gap={4}>
-            <Tile label="투입 원금" value={won(last.invested)} note={`${rows[0].day}부터, 매수 − 매도`} />
-            <Tile label="지금 평가" value={won(last.value)} note={signedWon(last.value - last.invested)} />
-            <Tile label={rateLabel} value={won(last.deposit)} note={signedWon(last.deposit - last.invested)} />
-            <Tile label="투자 − 예금" value={signedWon(last.value - last.deposit)} />
-          </Grid>
-          <PerformanceChart rows={rows} rateLabel={rateLabel} />
+          {isPrivate ? (
+            <Grid columns={{ minWidth: 180, max: 4, repeat: 'fit' }} gap={4}>
+              <Tile label="투자 수익률" value={returnText(last.value - last.invested)} note={`${rows[0].day}부터, 투입 원금 대비`} />
+              <Tile label={rateLabel} value={returnText(last.deposit - last.invested)} note="투입 원금 대비" />
+              <Tile label="투자 − 예금" value={returnText(last.value - last.deposit)} note="투입 원금 대비" />
+            </Grid>
+          ) : (
+            <Grid columns={{ minWidth: 180, max: 4, repeat: 'fit' }} gap={4}>
+              <Tile label="투입 원금" value={won(last.invested)} note={`${rows[0].day}부터, 매수 − 매도`} />
+              <Tile label="지금 평가" value={won(last.value)} note={signedWon(last.value - last.invested)} />
+              <Tile label={rateLabel} value={won(last.deposit)} note={signedWon(last.deposit - last.invested)} />
+              <Tile label="투자 − 예금" value={signedWon(last.value - last.deposit)} />
+            </Grid>
+          )}
+          <PerformanceChart rows={rows} rateLabel={rateLabel} isPrivate={isPrivate} />
           <Text type="supporting" color="secondary">
             Buycycle로 체결한 매수·매도만 셉니다. 같은 날 같은 금액을 예금에 넣고 뺐다고 보고, 이자는 날마다 복리로 붙입니다. 과거 평가금액은 그날 종가로 계산합니다.
           </Text>

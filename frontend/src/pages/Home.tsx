@@ -6,6 +6,7 @@ import { Heading } from '@astryxdesign/core/Heading'
 import { HStack } from '@astryxdesign/core/HStack'
 import { MetadataList, MetadataListItem } from '@astryxdesign/core/MetadataList'
 import { Skeleton } from '@astryxdesign/core/Skeleton'
+import { Switch } from '@astryxdesign/core/Switch'
 import { Text } from '@astryxdesign/core/Text'
 import { VStack } from '@astryxdesign/core/VStack'
 import { useState } from 'react'
@@ -19,6 +20,9 @@ import { isWaiting, orderTone, reservationTone } from '../status'
 
 type WeightLine = Schemas['WeightLine'] & { purchase_amount: number | null }
 type Reservation = Schemas['ReservationView']
+
+const PRIVATE_KEY = 'buycycle.privateMode'
+const HIDDEN = '비공개'
 
 const gapText = (line: WeightLine) => {
   const gap = line.weight - line.target_weight
@@ -55,19 +59,22 @@ export function Monthly({
   carryBalance,
   reservations,
   month,
+  isPrivate = false,
 }: {
   monthlyAmount: number
   carryBalance: number
   reservations: Reservation[]
   month: string
+  isPrivate?: boolean
 }) {
   const thisMonth = reservations.find(r => r.monthly && r.trade_date.startsWith(month))
   const next = reservations.filter(r => isWaiting(r.status)).sort((a, b) => a.trade_date.localeCompare(b.trade_date))[0]
+  const money = (value: number) => (isPrivate ? HIDDEN : won(value))
   return (
     <Section title="정기 매수와 예약" link={['예약 거래', '#reservations']}>
       <MetadataList>
-        <MetadataListItem label="월 금액">{monthlyAmount ? won(monthlyAmount) : '끔'}</MetadataListItem>
-        <MetadataListItem label="이월액">{won(carryBalance)}</MetadataListItem>
+        <MetadataListItem label="월 금액">{monthlyAmount ? money(monthlyAmount) : '끔'}</MetadataListItem>
+        <MetadataListItem label="이월액">{money(carryBalance)}</MetadataListItem>
         <MetadataListItem label="이번 달 정기 매수">
           {thisMonth ? (
             <Status tone={reservationTone(thisMonth.status)} label={`${thisMonth.trade_date} ${thisMonth.status_label}`} />
@@ -77,7 +84,7 @@ export function Monthly({
         </MetadataListItem>
         <MetadataListItem label="다음 예약">
           {next ? (
-            <Text>{`${next.trade_date} ${next.mode_label} ${next.amount === null ? '' : won(next.amount)}`}</Text>
+            <Text>{`${next.trade_date} ${next.mode_label} ${next.amount === null ? '' : money(next.amount)}`}</Text>
           ) : (
             <Text color="secondary">없음</Text>
           )}
@@ -94,6 +101,12 @@ export function Home() {
   const [orders, setOrders] = useState<OrderView[]>([])
   const [month, setMonth] = useState('')
   const [refreshCount, setRefreshCount] = useState(0)
+  const [isPrivate, setIsPrivate] = useState(() => localStorage.getItem(PRIVATE_KEY) === 'on')
+
+  function changePrivate(value: boolean) {
+    setIsPrivate(value)
+    localStorage.setItem(PRIVATE_KEY, value ? 'on' : 'off')
+  }
 
   async function load() {
     await run('load', async () => {
@@ -117,39 +130,54 @@ export function Home() {
   const total = account ? totalProfit(account.holdings) : null
   const purchases = new Map(account?.holdings.map(h => [h.stock_code, h.purchase_amount ?? null]))
   const weights = overview ? overview.weights.map(w => ({ ...w, purchase_amount: purchases.get(w.stock_code) ?? null })) : []
+  const gapRows = overview ? weightRows(overview.weights) : []
 
   return (
     <VStack gap={6}>
       <HStack hAlign="between" vAlign="center">
         <Heading level={2}>현황</Heading>
-        <Button
-          label="새로 고침"
-          isLoading={running === 'load'}
-          onClick={() => {
-            setRefreshCount(count => count + 1)
-            void load()
-          }}
-        />
+        <HStack gap={4} vAlign="center">
+          <Switch label="프라이빗 모드" value={isPrivate} onChange={changePrivate} />
+          <Button
+            label="새로 고침"
+            isLoading={running === 'load'}
+            onClick={() => {
+              setRefreshCount(count => count + 1)
+              void load()
+            }}
+          />
+        </HStack>
       </HStack>
       <ErrorBanner message={error} />
       {!overview || !account ? (
         !error && <Skeleton height={320} />
       ) : (
         <>
-          <Grid columns={{ minWidth: 200, max: 5, repeat: 'fit' }} gap={4}>
-            <Tile label="총평가금액" value={won(account.total_value)} />
-            <Tile label="주식 평가" value={won(stocks)} note={`${account.holdings.length}종목 보유`} />
-            {total && (
+          {isPrivate ? (
+            <Grid columns={{ minWidth: 200, max: 5, repeat: 'fit' }} gap={4}>
               <Tile
-                label="평가손익"
-                value={signedWon(total.profit)}
-                tag={<Gain value={total.profit} label={signedRate(total.profit, total.purchase)} />}
-                note={`매입 ${won(total.purchase)}`}
+                label="평가 수익률"
+                value={total ? signedRate(total.profit, total.purchase) : '-'}
+                tag={total && <Gain value={total.profit} label={total.profit > 0 ? '이익' : total.profit < 0 ? '손실' : '변동 없음'} />}
+                note={`${account.holdings.length}종목 보유`}
               />
-            )}
-            <Tile label="예수금(D+2)" value={won(account.cash)} />
-            <Tile label="주문가능금액" value={won(account.orderable_cash)} />
-          </Grid>
+            </Grid>
+          ) : (
+            <Grid columns={{ minWidth: 200, max: 5, repeat: 'fit' }} gap={4}>
+              <Tile label="총평가금액" value={won(account.total_value)} />
+              <Tile label="주식 평가" value={won(stocks)} note={`${account.holdings.length}종목 보유`} />
+              {total && (
+                <Tile
+                  label="평가손익"
+                  value={signedWon(total.profit)}
+                  tag={<Gain value={total.profit} label={signedRate(total.profit, total.purchase)} />}
+                  note={`매입 ${won(total.purchase)}`}
+                />
+              )}
+              <Tile label="예수금(D+2)" value={won(account.cash)} />
+              <Tile label="주문가능금액" value={won(account.orderable_cash)} />
+            </Grid>
+          )}
           <Grid columns={{ minWidth: 360, max: 2, repeat: 'fit' }} gap={4}>
             <Section title="비중: 목표와의 차이" link={['리밸런싱', '#rebalance']}>
               {overview.targets_error ? (
@@ -157,26 +185,26 @@ export function Home() {
               ) : (
                 <>
                   {overview.rebalance_suggestion && <Banner status="info" title={overview.rebalance_suggestion} />}
-                  <GapChart rows={weightRows(overview.weights)} />
+                  <GapChart rows={isPrivate ? gapRows.map(({ key, label, now, target }) => ({ key, label, now, target })) : gapRows} />
                 </>
               )}
             </Section>
             <VStack gap={4}>
               <Section title="자산 구성">
-                <CompositionDonut parts={compositionParts(overview.weights, account.cash, account.rp_value)} />
+                <CompositionDonut parts={compositionParts(overview.weights, account.cash, account.rp_value)} isPrivate={isPrivate} />
               </Section>
-              <Monthly monthlyAmount={overview.monthly_amount} carryBalance={overview.carry_balance} reservations={reservations} month={month} />
+              <Monthly monthlyAmount={overview.monthly_amount} carryBalance={overview.carry_balance} reservations={reservations} month={month} isPrivate={isPrivate} />
             </VStack>
           </Grid>
-          <PerformanceCard key={refreshCount} />
+          <PerformanceCard key={refreshCount} isPrivate={isPrivate} />
           <Divider />
           <Grid columns={{ minWidth: 440, max: 2, repeat: 'fit' }} gap={4}>
             <Section title="종목별 비중" link={['목표 비중 편집', '#targets']}>
-              <FitTable data={weights} columns={WEIGHT_COLUMNS} idKey="stock_code" density="compact" />
+              <FitTable data={weights} columns={isPrivate ? WEIGHT_COLUMNS.filter(c => c.key !== 'value') : WEIGHT_COLUMNS} idKey="stock_code" density="compact" />
             </Section>
             <Section title={open.length ? `최근 주문 (미체결 ${open.length}건)` : '최근 주문'} link={['주문과 체결', '#orders']}>
               {orders.length ? (
-                <FitTable data={orders.slice(0, 5)} columns={ORDER_COLUMNS} idKey="id" density="compact" />
+                <FitTable data={orders.slice(0, 5)} columns={isPrivate ? ORDER_COLUMNS.filter(c => c.key !== 'quantity') : ORDER_COLUMNS} idKey="id" density="compact" />
               ) : (
                 <Text color="secondary">아직 주문이 없습니다.</Text>
               )}
