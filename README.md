@@ -14,11 +14,11 @@
 ```
 Buycycle/
 ├── README.md, CLAUDE.md       소개, 에이전트 지침
+├── ui.bat, runner-on.bat      더블클릭 실행 파일 (화면 실행과 브라우저 열기, 예약 실행기 켜기)
 ├── pyproject.toml, uv.lock    uv 프로젝트 설정과 잠금 (패키지 buycycle, Python 3.13)
 ├── src/buycycle/              코드 (core, services, jobs, api)
 ├── frontend/                  화면 (React, Vite, Astryx). 타입은 API 명세 openapi.json에서 만든다
 ├── tests/                     테스트
-├── scripts/                   실행 파일 (ui.bat: 화면 실행과 브라우저 열기)
 ├── config/                    환경 변수(.env, .env.paper, .env.live)와 입력 파일(targets.csv는 처음 한 번 DB로 가져옴, market-holidays.txt)
 ├── data/                      DB, 백업, 로그(logs/)
 ├── docs/                      문서 (계획, 작업 로그, 의사결정 기록)
@@ -39,7 +39,8 @@ Buycycle/
 | `uv run poe format` | 코드 포맷 적용 |
 | `uv run poe fix` | 자동 수정 가능한 린트 오류 수정 |
 | `uv run poe ui` | 화면을 빌드하고 http://127.0.0.1:8501 에서 실행 |
-| `scripts\ui.bat` (탐색기에서 더블클릭) | `uv run poe ui`를 실행하고, 서버가 뜨면 브라우저로 http://127.0.0.1:8501 을 한 번 연다. 끄려면 그 창에서 `Ctrl+C` |
+| `ui.bat` (탐색기에서 더블클릭) | `uv run poe ui`를 실행하고, 서버가 뜨면 브라우저로 http://127.0.0.1:8501 을 한 번 연다. 끄려면 그 창에서 `Ctrl+C` |
+| `runner-on.bat` (탐색기에서 더블클릭) | `uv run buycycle runner on`으로 지금 모드(`config/.env`의 `TRADING_MODE`)의 예약 실행기를 켜고 결과를 보여 준다. 끄기는 `uv run buycycle runner off`나 화면 스위치 |
 | `uv run poe api-schema` | API를 바꾼 뒤 화면용 명세(`frontend/openapi.json`)를 다시 씀 |
 | `pnpm --dir frontend run dev` | 화면 개발 서버(바뀐 화면 코드를 바로 반영, API는 `uv run poe ui`의 8501로 넘김) |
 
