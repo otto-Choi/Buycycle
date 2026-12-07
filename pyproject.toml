@@ -61,7 +61,7 @@ select = ["E", "W", "F", "I", "B", "UP", "SIM", "RUF", "FIX", "ERA", "PGH"]
 
 [tool.mypy]
 strict = true
-files = ["src", "tests", ".claude/hooks", ".claude/skills"]
+files = ["src", "tests", ".claude/skills"]
 mypy_path = "src"
 cache_dir = ".cache/mypy"
 plugins = ["pydantic.mypy"]

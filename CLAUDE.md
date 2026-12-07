@@ -9,7 +9,6 @@ Python, SQLite + SQLAlchemy, FastAPI, React(Vite + TypeScript, Astryx), OS 스�
 - 작업 로그: [docs/log.md](docs/log.md), 의사결정: [docs/decisions.md](docs/decisions.md)
 - 주문 관련 코드는 기본값을 항상 모의투자/dry-run으로 둔다. 실전은 명시적 전환만 허용.
 - 가장 작은 단위부터 구현하고 단계별로 확장한다.
-- 구현은 사용자가 명시적으로 요청할 때만 한다. 그 외에는 의사결정과 문서화만 한다.
 
 ## 규칙과 강제 수단
 
@@ -42,6 +41,5 @@ Python, SQLite + SQLAlchemy, FastAPI, React(Vite + TypeScript, Astryx), OS 스�
 | 이월 장부(`carry_entries`)는 예약 상태를 옮긴 쪽만 쓴다. 상태 변경에 실패한 실행(끊긴 실행 정리와 겹친 원래 실행 등)은 이월을 남기지 않는다 | 구조: `ReservationRepository.move(carry=Carry(...))`가 상태 변경과 같은 트랜잭션에서만 쓰고, `CarryRepository`에는 읽기(`balance`)만 있다. 직접 쓰면 mypy 실패 |
 | PR은 CI(`check.yml`)가 통과한 뒤 main에 병합한다. 병합은 `gh pr merge N --merge --auto`로 건다 | GitHub main 브랜치 보호: 필수 검사 `check`, 관리자 포함. 통과 전 병합과 main 직접 푸시는 GitHub가 거부 |
 | 모든 주문 경로는 직전 알림에 예상 주문 금액을 넘긴다. 1회 상한 경고가 거기서 붙는다 (D-070) | mypy: `Alerts.before_order`의 `amount`가 필수 인자 |
-| 구현은 명시적 요청 시에만. 질문이나 목표만 말한 턴에 찾은 문제는 보고하고 물어본다 | `.claude/hooks/implementation_gate.py` 훅이 구현 요청(구현, 수정, 추가, 삭제 등, `/pstack:correct`)이 없는 턴의 `src/`, `tests/` 편집을 막는다. `tests/test_implementation_gate.py` |
 | `docs/log.md`는 기능 단위로 기록 | 규칙만. 판단 사항 |
 | 파일은 정해진 자리에 하나만. 기존 파일과 충돌하면 다른 이름의 사본(예: 새 DB 파일)을 만들지 않고 같은 경로의 파일을 어떻게 할지 묻는다. 최상단과 `.claude/` 바로 아래에 흩어진 파일을 남기지 않는다(예: `.claude/launch.json`) | `tests/test_repo_rules.py::test_data_and_config_hold_only_known_files`(허용 이름은 `src/buycycle/config.py`에서 가져온다), `test_root_has_no_untracked_files`. 코드가 모르는 버전의 DB는 `services/factory.py`가 같은 경로에서 처리하라는 오류로 멈춘다 (`tests/test_factory.py`) |
