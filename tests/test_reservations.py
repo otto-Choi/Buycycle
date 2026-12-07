@@ -165,6 +165,54 @@ def test_cancelled_during_the_wait_orders_nothing(sessions: sessionmaker[Session
     assert broker.orders == {}
 
 
+def test_edit_during_the_wait_orders_the_new_terms_on_the_new_day(
+    sessions: sessionmaker[Session],
+) -> None:
+    broker = FakeBroker(holdings={"069500": 80})
+    clock = Clock(FRIDAY_EVENING)
+    service, notifier = make(sessions, broker, clock)
+    reservation, _ = service.reserve(RebalanceMode.BUY, 1_000_000)
+    clock.moment = MONDAY_MORNING
+    tuesday = date(2026, 12, 8)
+    clock.during_sleep = lambda: service.edit(reservation.id, RebalanceMode.BUY, 500_000, tuesday)
+
+    assert service.run()[-1] == "예약 1번: 취소되었거나 다른 실행이 맡아 주문하지 않음"
+    assert broker.orders == {}
+    [edited] = service.list_reservations()
+    assert (edited.trade_date, edited.amount, edited.status_label) == (tuesday, 500_000, "예약됨")
+    assert edited.message == "수정 전: 2026-12-07 매수만 1,000,000원"
+
+    clock.during_sleep = lambda: None
+    clock.moment = datetime(2026, 12, 8, 9, 20, tzinfo=KST)
+    assert service.run()[-1].startswith("예약 1번: 완료")
+    assert "오늘 예약 거래 계획 (예약 1번, 거래일 2026-12-08)" in "\n".join(notifier.sent)
+    assert 0 < sum(qty * price for _, qty, price in broker.orders.values()) <= 500_000
+
+
+def test_edit_keeps_monthly_rules_and_refuses_finished_reservations(
+    sessions: sessionmaker[Session],
+) -> None:
+    clock = Clock(FRIDAY_EVENING)
+    service, _ = make(sessions, FakeBroker(holdings={"069500": 80}), clock, 1_500_000)
+    service.run()
+
+    with pytest.raises(TradeError, match="매수만 방식에 금액"):
+        service.edit(1, RebalanceMode.BOTH, None, date(2026, 12, 8))
+    with pytest.raises(TradeError, match="2026-12 안이어야"):
+        service.edit(1, RebalanceMode.BUY, 2_000_000, date(2027, 1, 4))
+    edited, _ = service.edit(1, RebalanceMode.BUY, 2_000_000, date(2026, 12, 8))
+    assert (edited.monthly, edited.amount, edited.trade_date) == (
+        True,
+        2_000_000,
+        date(2026, 12, 8),
+    )
+
+    service.cancel(1)
+    assert service.carry_balance() == 2_000_000
+    with pytest.raises(TradeError, match="취소됨 상태라 수정할 수 없습니다"):
+        service.edit(1, RebalanceMode.BUY, 1_000_000, date(2026, 12, 9))
+
+
 def test_runner_off_sends_no_plan_and_orders_nothing(sessions: sessionmaker[Session]) -> None:
     broker = FakeBroker(holdings={"069500": 80})
     clock = Clock(FRIDAY_EVENING)

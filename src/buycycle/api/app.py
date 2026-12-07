@@ -273,6 +273,17 @@ def create_app() -> FastAPI:
             plan_text=plan_text(plan, "지금 시세로 계산한 예상"),
         )
 
+    @app.put("/api/reservations/{reservation_id}")
+    def edit_reservation(reservation_id: int, body: ReserveRequest, services: Svc) -> Reserved:
+        reservation, plan = services.reservations.edit(
+            reservation_id, body.mode, body.amount, body.trade_date
+        )
+        return Reserved(
+            reservation=reservation,
+            description=describe_reservation(reservation),
+            plan_text=plan_text(plan, "지금 시세로 계산한 예상"),
+        )
+
     @app.post("/api/reservations/{reservation_id}/cancel")
     def cancel_reservation(reservation_id: int, services: Svc) -> ReservationView:
         return services.reservations.cancel(reservation_id)

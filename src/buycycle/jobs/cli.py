@@ -84,6 +84,14 @@ def build_parser() -> argparse.ArgumentParser:
     reserve.add_argument(
         "--date", type=date.fromisoformat, help="거래일 YYYY-MM-DD (기본: 다음 영업일)"
     )
+    edit_reservation = commands.add_parser(
+        "edit-reservation", help="거래 전 예약의 방식·금액·거래일 수정 (계획 알림을 다시 보냄)"
+    )
+    edit_reservation.add_argument("reservation_id", type=int)
+    add_mode_and_amount(edit_reservation)
+    edit_reservation.add_argument(
+        "--date", type=date.fromisoformat, help="거래일 YYYY-MM-DD (기본: 다음 영업일)"
+    )
     commands.add_parser("reservations", help="예약 거래 목록")
     cancel_reservation = commands.add_parser("cancel-reservation", help="예약 거래 취소")
     cancel_reservation.add_argument("reservation_id", type=int)
@@ -257,8 +265,13 @@ def target_weight(item: str) -> TargetWeight:
 
 def run_reservations(services: Services, args: argparse.Namespace) -> int:
     reservations = services.reservations
-    if args.command == "reserve":
-        reservation, plan = reservations.reserve(RebalanceMode(args.mode), args.amount, args.date)
+    if args.command in ("reserve", "edit-reservation"):
+        mode = RebalanceMode(args.mode)
+        reservation, plan = (
+            reservations.reserve(mode, args.amount, args.date)
+            if args.command == "reserve"
+            else reservations.edit(args.reservation_id, mode, args.amount, args.date)
+        )
         print(plan_text(plan, "지금 시세로 계산한 예상"))
         print(f"{describe_reservation(reservation)}. {PLAN_ALERT_TEXT}, 거래일 오전 주문")
         return 0

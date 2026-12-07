@@ -12,6 +12,7 @@ import { api, call, useAction, useOnMount, won, type Info, type Schemas } from '
 import { ErrorBanner, Lines, Note, Section, Status } from '../parts'
 import { isWaiting, reservationTone } from '../status'
 import { FitTable } from '../table'
+import { EDIT_TEXT, EditReservation } from '../editReservation'
 import { Monthly } from './Home'
 
 type Reservation = Schemas['ReservationView']
@@ -32,6 +33,7 @@ export function Runner({ info }: { info: Info }) {
   const [runner, setRunner] = useState<RunnerStatus | null>(null)
   const [reservations, setReservations] = useState<Reservation[]>([])
   const [month, setMonth] = useState('')
+  const [editing, setEditing] = useState<Reservation | null>(null)
 
   async function load() {
     const reply = await run('load', () => Promise.all([call(api.GET('/api/runner')), call(api.GET('/api/reservations'))]))
@@ -52,6 +54,21 @@ export function Runner({ info }: { info: Info }) {
   const active = reservations
     .filter(r => isWaiting(r.status) || r.resolutions.length > 0)
     .sort((a, b) => a.trade_date.localeCompare(b.trade_date))
+  const columns = [
+    ...COLUMNS,
+    {
+      key: 'actions',
+      header: '',
+      fit: () => EDIT_TEXT,
+      fitAs: 'button' as const,
+      renderCell: (r: Reservation) =>
+        r.can_cancel && (
+          <Button label={`예약 ${r.id}번 수정`} size="sm" onClick={() => setEditing(r)}>
+            {EDIT_TEXT}
+          </Button>
+        ),
+    },
+  ]
 
   return (
     <VStack gap={6}>
@@ -100,12 +117,22 @@ export function Runner({ info }: { info: Info }) {
           </Grid>
           <Section title="진행 중인 예약" link={['예약 거래', '#reservations']}>
             {active.length ? (
-              <FitTable data={active} columns={COLUMNS} idKey="id" />
+              <FitTable data={active} columns={columns} idKey="id" />
             ) : (
               <Text>진행 중인 예약이 없습니다.</Text>
             )}
           </Section>
         </>
+      )}
+      {editing && (
+        <EditReservation
+          info={info}
+          reservation={editing}
+          onDone={saved => {
+            setEditing(null)
+            if (saved) void load()
+          }}
+        />
       )}
     </VStack>
   )

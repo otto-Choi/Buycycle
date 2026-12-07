@@ -199,12 +199,7 @@ class ReservationService:
         self, mode: RebalanceMode, amount: int | None, trade_date: date | None = None
     ) -> tuple[ReservationView, RebalancePlan]:
         now = self._now()
-        today = now.astimezone(KST).date()
-        day = trade_date or self._following(today)
-        if day <= today:
-            raise TradeError("거래일은 내일 이후 영업일이어야 합니다")
-        if not self._is_trading_day(day):
-            raise TradeError(f"{day}는 영업일이 아닙니다")
+        day = self._reservable_day(trade_date)
         plan = self._rebalance.plan(mode, amount)
         record = self._reservations.create(
             trade_date=day,
@@ -214,6 +209,59 @@ class ReservationService:
             now=now,
         )
         return reservation_view(record), plan
+
+    def edit(
+        self,
+        reservation_id: int,
+        mode: RebalanceMode,
+        amount: int | None,
+        trade_date: date | None = None,
+    ) -> tuple[ReservationView, RebalancePlan]:
+        record = self._reservations.get(reservation_id)
+        if record is None:
+            raise TradeError(f"예약 {reservation_id}번을 찾을 수 없습니다")
+        day = self._reservable_day(trade_date)
+        if record.monthly_key:
+            if mode is not RebalanceMode.BUY or not amount:
+                raise TradeError("정기 예약은 매수만 방식에 금액이 있어야 합니다")
+            if not record.monthly_key.endswith(f"{day:%Y-%m}"):
+                raise TradeError(f"정기 예약의 거래일은 {record.monthly_key[-7:]} 안이어야 합니다")
+        plan = self._rebalance.plan(mode, amount)
+        old = reservation_view(record)
+        old_amount = "" if old.amount is None else f" {old.amount:,}원"
+        before = f"{old.trade_date} {old.mode_label}{old_amount}"
+        edited = replace(
+            record,
+            trade_date=day,
+            mode=mode.value,
+            amount=amount,
+            status=ReservationStatus.SCHEDULED.value,
+            message=f"수정 전: {before}",
+        )
+        if not self._reservations.edit(
+            reservation_id,
+            from_statuses=PENDING,
+            to_status=edited.status,
+            now=self._now(),
+            trade_date=day,
+            mode=edited.mode,
+            amount=amount,
+            message=edited.message or "",
+        ):
+            current = reservation_view(self._reservations.get(reservation_id) or record)
+            raise TradeError(
+                f"예약 {reservation_id}번은 {current.status_label} 상태라 수정할 수 없습니다"
+            )
+        return reservation_view(edited), plan
+
+    def _reservable_day(self, trade_date: date | None) -> date:
+        today = self._now().astimezone(KST).date()
+        day = trade_date or self._following(today)
+        if day <= today:
+            raise TradeError("거래일은 내일 이후 영업일이어야 합니다")
+        if not self._is_trading_day(day):
+            raise TradeError(f"{day}는 영업일이 아닙니다")
+        return day
 
     def list_reservations(self) -> list[ReservationView]:
         return [

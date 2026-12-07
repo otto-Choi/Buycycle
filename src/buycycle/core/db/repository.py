@@ -311,6 +311,36 @@ class ReservationRepository:
                 )
             return bool(result.rowcount)
 
+    def edit(
+        self,
+        reservation_id: int,
+        *,
+        from_statuses: Collection[str],
+        to_status: str,
+        now: datetime,
+        trade_date: date,
+        mode: str,
+        amount: int | None,
+        message: str,
+    ) -> bool:
+        with self._sessions.begin() as session:
+            result = session.connection().execute(
+                update(ReservationRow)
+                .where(
+                    ReservationRow.id == reservation_id,
+                    ReservationRow.status.in_(from_statuses),
+                )
+                .values(
+                    status=to_status,
+                    trade_date=trade_date,
+                    mode=mode,
+                    amount=amount,
+                    message=message,
+                    updated_at_utc=_to_utc_naive(now),
+                )
+            )
+            return bool(result.rowcount)
+
 
 class CarryRepository:
     def __init__(self, sessions: sessionmaker[Session]) -> None:

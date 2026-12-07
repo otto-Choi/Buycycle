@@ -11,12 +11,13 @@ import { DEFAULT_MODE_AMOUNT, api, call, requestAmount, useAction, useOnMount, w
 import { FormCard, ErrorBanner, Lines, ModeAmountFields, Note, Page, Status } from '../parts'
 import { FitTable } from '../table'
 import { reservationTone } from '../status'
+import { EDIT_TEXT, EditReservation } from '../editReservation'
 
 type Reservation = Schemas['ReservationView']
 type Resolution = Schemas['Resolution']
 
 const CANCEL_TEXT = '예약 취소'
-const actionLabels = (r: Reservation) => [...(r.can_cancel ? [CANCEL_TEXT] : []), ...r.resolutions.map(option => option.label)]
+const actionLabels = (r: Reservation) => [...(r.can_cancel ? [CANCEL_TEXT, EDIT_TEXT] : []), ...r.resolutions.map(option => option.label)]
 
 export function Reservations({ info }: { info: Info }) {
   const { error, running, run } = useAction()
@@ -25,6 +26,7 @@ export function Reservations({ info }: { info: Info }) {
   const [tradeDate, setTradeDate] = useState<ISODateString | undefined>(undefined)
   const [reserved, setReserved] = useState<Schemas['Reserved'] | null>(null)
   const [reservations, setReservations] = useState<Reservation[] | null>(null)
+  const [editing, setEditing] = useState<Reservation | null>(null)
 
   async function load() {
     const reply = await run('list', () => call(api.GET('/api/reservations')))
@@ -80,15 +82,20 @@ export function Reservations({ info }: { info: Info }) {
       renderCell: (r: Reservation) => (
         <VStack gap={1}>
           {r.can_cancel && (
-            <Button
-              label={`예약 ${r.id}번 취소`}
-              size="sm"
-              variant="destructive"
-              isLoading={running === `cancel-${r.id}`}
-              onClick={() => cancel(r.id)}
-            >
-              {CANCEL_TEXT}
-            </Button>
+            <>
+              <Button label={`예약 ${r.id}번 수정`} size="sm" onClick={() => setEditing(r)}>
+                {EDIT_TEXT}
+              </Button>
+              <Button
+                label={`예약 ${r.id}번 취소`}
+                size="sm"
+                variant="destructive"
+                isLoading={running === `cancel-${r.id}`}
+                onClick={() => cancel(r.id)}
+              >
+                {CANCEL_TEXT}
+              </Button>
+            </>
           )}
           {r.resolutions.map(option => (
             <Button
@@ -136,6 +143,16 @@ export function Reservations({ info }: { info: Info }) {
         ) : (
           <Text>예약이 없습니다.</Text>
         ))}
+      {editing && (
+        <EditReservation
+          info={info}
+          reservation={editing}
+          onDone={saved => {
+            setEditing(null)
+            if (saved) void load()
+          }}
+        />
+      )}
     </Page>
   )
 }
