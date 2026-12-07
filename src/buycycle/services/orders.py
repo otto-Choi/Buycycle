@@ -1,6 +1,7 @@
 import logging
 import re
 from collections.abc import Callable, Sequence
+from contextlib import suppress
 from dataclasses import dataclass, replace
 from datetime import datetime, timedelta
 from enum import StrEnum
@@ -535,6 +536,10 @@ class OrderService:
         return records
 
     def list_orders(self) -> list[OrderView]:
+        for record in self._orders.list_recent():
+            if isinstance(status_rule(OrderStatus(record.status)), Open):
+                with suppress(TradeError):
+                    self.refresh_fill(record.id)
         records = self._orders.list_recent()
         keys = {record.request_key for record in records}
         return [

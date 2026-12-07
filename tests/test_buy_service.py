@@ -7,6 +7,7 @@ from sqlalchemy.orm import Session, sessionmaker
 
 from buycycle.core.broker.fake import FakeBroker
 from buycycle.core.broker.models import (
+    BrokerError,
     OrderAck,
     OrderFill,
     OrderRejectedError,
@@ -107,7 +108,7 @@ def test_place_buy_saves_submitted_order(sessions: sessionmaker[Session]) -> Non
     assert (order.quantity, order.quoted_price, order.order_no) == (2, 35_000, "0000000001")
     assert order.mode == "paper"
     assert backup.calls == [MARKET_OPEN]
-    assert order_service(sessions, FakeBroker()).list_orders() == [order]
+    assert [o.id for o in order_service(sessions, FakeBroker()).list_orders()] == [order.id]
 
 
 def test_same_request_key_orders_once(sessions: sessionmaker[Session]) -> None:
@@ -254,3 +255,29 @@ def test_stale_ordering_order_is_reconciled(sessions: sessionmaker[Session]) -> 
     assert (waiting.status, waiting.can_check_fill) == ("ordering", True)
     found = later.refresh_fill(record.id)
     assert (found.status, found.order_no) == ("filled", order_no)
+
+
+def test_listing_orders_catches_up_on_fills_that_came_later(
+    sessions: sessionmaker[Session],
+) -> None:
+    broker = FakeBroker(prices={"069500": 35_000}, fill_ratio_percent=0)
+    order = make_service(sessions, broker).place_buy("069500", 100_000, "key-1")
+    orders = order_service(sessions, broker)
+    assert [o.status for o in orders.list_orders()] == ["submitted"]
+
+    broker.fill_ratio_percent = 100
+
+    listed = orders.list_orders()
+    assert [(o.id, o.status, o.filled_quantity) for o in listed] == [(order.id, "filled", 2)]
+
+
+def test_listing_orders_still_shows_them_when_fills_cannot_be_read(
+    sessions: sessionmaker[Session],
+) -> None:
+    class DownBroker(FakeBroker):
+        def get_fill(self, order_no: str, order_date: date) -> OrderFill | None:
+            raise BrokerError("연결 실패")
+
+    order = make_service(sessions).place_buy("069500", 100_000, "key-1")
+
+    assert [o.status for o in order_service(sessions, DownBroker()).list_orders()] == [order.status]
