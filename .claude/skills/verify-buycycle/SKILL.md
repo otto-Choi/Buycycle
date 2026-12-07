@@ -48,7 +48,7 @@ uv run python .claude/skills/verify-buycycle/scripts/verify.py doctor [--run 실
 
 ## Drive
 **화면**은 Claude Code 내장 브라우저 도구(`mcp__Claude_Browser__*`)로 조작한다.
-1. `tabs_create`로 새 탭을 열고 `navigate`로 `http://127.0.0.1:<포트>`를 연다. 맨 위에 `현재 모드: 모의투자` 띠가 보이면 준비된 것이다. 메뉴는 `#account`처럼 주소로 바로 연다.
+1. `tabs_create`로 새 탭을 열고 `navigate`로 `http://127.0.0.1:<포트>`를 연다. 왼쪽 메뉴 위에 `모의투자` 표시(회색 점)가 보이면 준비된 것이다. 메뉴는 `#account`처럼 주소로 바로 연다.
 2. `find "<보이는 글자>"`로 ref를 얻는다. 버튼, 탭, 입력칸의 이름이 그대로 핸들이다(예: `잔고 조회`, `시세 조회`, `매도 미리보기`, `목록대로 전량 매도`, `주문 1번 체결 확인`). 좌표 대신 ref를 쓴다.
 3. 입력칸은 `read_page filter=interactive`로 ref를 얻어(`textbox`, 숫자 칸은 `spinbutton`) `triple_click` 뒤 `type`으로 채우고, 버튼은 `computer left_click ref`로 누른다. 숫자 칸은 칸을 벗어날 때 값이 반영되므로 `form_input`을 쓰지 않는다.
 4. 누른 뒤에는 결과 글자(`주문 N번:` 등)가 나올 때까지 `find`를 되풀이한다. 정해진 시간만큼 sleep하지 않는다.

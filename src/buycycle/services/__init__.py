@@ -26,6 +26,7 @@ from buycycle.services.rebalance import (
 from buycycle.services.reservations import (
     EVENING_START,
     ORDER_STEP_TEXT,
+    ORDER_TIME_TEXT,
     PLAN_ALERT_TEXT,
     RUN_FAILED_TEXT,
     ReservationService,
@@ -43,6 +44,7 @@ __all__ = [
     "EVENING_START",
     "FILL_WAIT_SECONDS",
     "ORDER_STEP_TEXT",
+    "ORDER_TIME_TEXT",
     "PLAN_ALERT_TEXT",
     "REBALANCE_MODE_LABELS",
     "RUN_FAILED_TEXT",

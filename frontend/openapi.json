@@ -1683,6 +1683,10 @@
             "type": "object",
             "title": "Mode Labels"
           },
+          "orders_enabled": {
+            "type": "boolean",
+            "title": "Orders Enabled"
+          },
           "rebalance_modes": {
             "items": {
               "$ref": "#/components/schemas/ModeOption"
@@ -1697,6 +1701,10 @@
           "reservation_text": {
             "type": "string",
             "title": "Reservation Text"
+          },
+          "order_time_text": {
+            "type": "string",
+            "title": "Order Time Text"
           }
         },
         "type": "object",
@@ -1704,9 +1712,11 @@
           "mode",
           "mode_label",
           "mode_labels",
+          "orders_enabled",
           "rebalance_modes",
           "fill_wait_minutes",
-          "reservation_text"
+          "reservation_text",
+          "order_time_text"
         ],
         "title": "Info"
       },
