@@ -232,6 +232,12 @@ def test_trade_error_is_400_with_its_message(client: TestClient, broker: FakeBro
     assert broker.orders == {}
 
 
+def test_runner_switch(client: TestClient) -> None:
+    assert client.get("/api/runner").json() == {"enabled": True}
+    assert ok(client, "PUT", "/api/runner", {"enabled": False}) == {"enabled": False}
+    assert client.get("/api/runner").json() == {"enabled": False}
+
+
 def test_reserve_then_cancel(client: TestClient, notifications_to_file: Path) -> None:
     reserved = ok(client, "POST", "/api/reservations", {"mode": "buy", "amount": 100_000})
     reservation = reserved["reservation"]

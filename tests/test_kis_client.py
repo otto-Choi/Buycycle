@@ -461,6 +461,38 @@ def test_fill_reads_cancelled_quantity_and_branch() -> None:
 
 
 @responses.activate
+def test_live_fill_counts_a_cancel_reported_on_its_own_row() -> None:
+    responses.get(
+        kis.LIVE.base_url + DAILY_FILLS_PATH,
+        json={
+            "rt_cd": "0",
+            "output1": [
+                {"odno": "0013996500", "orgn_odno": "0013995100", "ord_qty": "1"},
+                {
+                    "odno": "0013995100",
+                    "orgn_odno": "",
+                    "ord_qty": "1",
+                    "tot_ccld_qty": "0",
+                    "rmn_qty": "0",
+                    "rjct_qty": "0",
+                    "cncl_cfrm_qty": "0",
+                    "ord_gno_brno": "91251",
+                },
+            ],
+        },
+    )
+    client = KisClient(
+        ACCOUNT, MemoryTokenStore(valid_token()), environment=kis.LIVE, now=lambda: NOW
+    )
+
+    fill = client.get_fill("0013995100", date(2026, 12, 7))
+
+    assert fill is not None
+    assert (fill.filled_quantity, fill.remaining_quantity, fill.cancelled_quantity) == (0, 0, 1)
+    assert fill.branch_no == "91251"
+
+
+@responses.activate
 def test_find_orders_lists_original_orders_of_one_stock_and_side() -> None:
     responses.get(
         PAPER.base_url + DAILY_FILLS_PATH,

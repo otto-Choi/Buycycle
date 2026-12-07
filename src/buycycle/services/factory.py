@@ -25,6 +25,7 @@ from buycycle.core.db.repository import (
     DbTokenStore,
     OrderRepository,
     ReservationRepository,
+    RunnerSwitchRepository,
     TargetRepository,
 )
 from buycycle.core.notify import FileNotifier, Notifier, TelegramInbox, TelegramNotifier
@@ -125,6 +126,7 @@ def create_services(settings: Settings | None = None) -> Services:
             order_service,
             ReservationRepository(sessions),
             CarryRepository(sessions),
+            RunnerSwitchRepository(sessions, default=mode == "paper"),
             alerts,
             trading_day,
             following_trading_day,

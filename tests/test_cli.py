@@ -137,6 +137,23 @@ def test_reserve_list_and_cancel(
     assert "확인할 것이 없습니다" in captured.err
 
 
+def test_runner_switch_stops_run_reservations(
+    broker: FakeBroker, capsys: pytest.CaptureFixture[str]
+) -> None:
+    assert main(["runner"]) == 0
+    assert main(["runner", "off"]) == 0
+    assert main(["run-reservations"]) == 0
+    assert main(["runner", "on"]) == 0
+
+    out = [line for line in capsys.readouterr().out.splitlines() if line != "[모의투자]"]
+    assert out == [
+        "예약 실행기: 켜짐",
+        "예약 실행기: 꺼짐",
+        "예약 실행기가 꺼져 있어 예약을 실행하지 않음",
+        "예약 실행기: 켜짐",
+    ]
+
+
 def test_scheduled_run_failure_prints_cause_logs_and_alerts(
     broker: FakeBroker,
     tmp_path: Path,

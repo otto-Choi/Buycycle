@@ -107,6 +107,10 @@ class ResolveRequest(BaseModel):
     resolution: Resolution
 
 
+class Runner(BaseModel):
+    enabled: bool
+
+
 class Overview(BaseModel):
     account: AccountSummary
     weights: list[WeightLine]
@@ -245,6 +249,14 @@ def create_app() -> FastAPI:
     @app.post("/api/rebalance")
     def rebalance(body: RebalancePlaceRequest, services: Svc) -> RebalanceResult:
         return services.rebalance.place(body.mode, body.amount, body.confirmation, body.request_key)
+
+    @app.get("/api/runner")
+    def runner(services: Svc) -> Runner:
+        return Runner(enabled=services.reservations.runner_enabled())
+
+    @app.put("/api/runner")
+    def set_runner(body: Runner, services: Svc) -> Runner:
+        return Runner(enabled=services.reservations.set_runner(body.enabled))
 
     @app.get("/api/reservations")
     def reservations(services: Svc) -> list[ReservationView]:

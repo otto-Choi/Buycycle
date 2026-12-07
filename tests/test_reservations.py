@@ -12,13 +12,19 @@ from buycycle.core.broker.models import (
     OrderFill,
     OrderStatusUnknownError,
 )
-from buycycle.core.db.repository import CarryRepository, OrderRepository, ReservationRepository
+from buycycle.core.db.repository import (
+    CarryRepository,
+    OrderRepository,
+    ReservationRepository,
+    RunnerSwitchRepository,
+)
 from buycycle.core.rebalance.quantity import RebalanceMode
 from buycycle.services.orders import OrderService, TradeError
 from buycycle.services.rebalance import RebalanceService
 from buycycle.services.reservations import (
     ORDER_STEP_TEXT,
     PLAN_ALERT_TEXT,
+    RUNNER_OFF_TEXT,
     ReservationService,
     Resolution,
 )
@@ -100,6 +106,7 @@ def make(
         OrderService(broker, orders, "paper", alerts, lambda moment: None, now=clock.now),
         ReservationRepository(sessions),
         CarryRepository(sessions),
+        RunnerSwitchRepository(sessions, default=True),
         alerts,
         weekday,
         next_weekday,
@@ -150,6 +157,39 @@ def test_cancelled_during_the_wait_orders_nothing(sessions: sessionmaker[Session
 
     assert log[-1] == "예약 1번: 취소되었거나 다른 실행이 맡아 주문하지 않음"
     assert broker.orders == {}
+
+
+def test_runner_off_sends_no_plan_and_orders_nothing(sessions: sessionmaker[Session]) -> None:
+    broker = FakeBroker(holdings={"069500": 80})
+    clock = Clock(FRIDAY_EVENING)
+    service, notifier = make(sessions, broker, clock)
+    service.reserve(RebalanceMode.BUY, 1_000_000)
+    service.set_runner(False)
+
+    assert service.run() == [RUNNER_OFF_TEXT]
+    clock.moment = MONDAY_MORNING
+    assert service.run() == [RUNNER_OFF_TEXT]
+    assert (notifier.sent, broker.orders) == ([], {})
+
+    service.set_runner(True)
+    assert service.runner_enabled()
+    assert service.run()[-1] == "예약 1번: 완료 주문 1번 체결 완료, 주문 2번 체결 완료"
+
+
+def test_runner_turned_off_during_the_wait_orders_nothing(
+    sessions: sessionmaker[Session],
+) -> None:
+    broker = FakeBroker(holdings={"069500": 80})
+    clock = Clock(FRIDAY_EVENING)
+    service, notifier = make(sessions, broker, clock)
+    service.reserve(RebalanceMode.BUY, 1_000_000)
+    clock.moment = MONDAY_MORNING
+    clock.during_sleep = lambda: service.set_runner(False)
+
+    assert service.run()[-1] == RUNNER_OFF_TEXT
+    assert broker.orders == {}
+    assert RUNNER_OFF_TEXT in notifier.sent[-1]
+    assert service.list_reservations()[0].status_label == "계획 알림 보냄"
 
 
 def test_telegram_cancel_during_the_wait_orders_nothing(sessions: sessionmaker[Session]) -> None:
