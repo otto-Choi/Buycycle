@@ -2,6 +2,7 @@ import logging
 import re
 import time
 from collections.abc import Callable
+from contextlib import suppress
 from dataclasses import dataclass, replace
 from datetime import date, datetime, timedelta
 from datetime import time as clock
@@ -12,6 +13,7 @@ from buycycle.core.db.repository import (
     CarryRepository,
     ReservationRecord,
     ReservationRepository,
+    RunnerSwitchRepository,
 )
 from buycycle.core.notify import Inbox, NotifyError
 from buycycle.core.rebalance.quantity import RebalanceMode
@@ -51,6 +53,7 @@ CANCEL_WAIT = timedelta(minutes=1)
 MAX_REORDERS = 2
 ORDERING_TIMEOUT = timedelta(hours=2)
 COMMAND_POLL_SECONDS = 15
+RUNNER_OFF_TEXT = "예약 실행기가 꺼져 있어 예약을 실행하지 않음"
 CANCEL_COMMAND = re.compile(r"/cancel(?:@\w+)?(?:\s+(\d+))?")
 BUY_COMMAND = re.compile(r"/buy(?:@\w+)?(?:\s+(.*))?")
 COMMANDS_TEXT = (
@@ -160,6 +163,7 @@ class ReservationService:
         orders: OrderService,
         reservations: ReservationRepository,
         carry: CarryRepository,
+        runner: RunnerSwitchRepository,
         alerts: Alerts,
         trading_day: Callable[[date], bool],
         next_trading_day: Callable[[date], date],
@@ -172,6 +176,7 @@ class ReservationService:
         self._orders = orders
         self._reservations = reservations
         self._carry = carry
+        self._runner = runner
         self._alerts = alerts
         self._trading_day = trading_day
         self._next_trading_day = next_trading_day
@@ -311,10 +316,20 @@ class ReservationService:
             return ""
         return f", 월 {record.amount:,}원 + 이월 {carry:,}원"
 
+    def runner_enabled(self) -> bool:
+        return self._runner.enabled()
+
+    def set_runner(self, enabled: bool) -> bool:
+        self._runner.set(enabled, self._now())
+        return enabled
+
     def run(self) -> list[str]:
         now = self._now().astimezone(KST)
         today = now.date()
-        lines = self.handle_commands() + self._close_stale(now) + self._ensure_monthly(now)
+        lines = self.handle_commands()
+        if not self._runner.enabled():
+            return [*lines, RUNNER_OFF_TEXT]
+        lines += self._close_stale(now) + self._ensure_monthly(now)
         lines += self._reschedule_missed(now)
         if now.time() >= EVENING_START:
             tomorrow = self._following(today)
@@ -355,6 +370,10 @@ class ReservationService:
         while wait > 0:
             self._sleep(min(wait, COMMAND_POLL_SECONDS) if self._inbox else wait)
             lines += self.handle_commands()
+            if not self._runner.enabled():
+                with suppress(TradeError):
+                    self._alerts.send(f"{RUNNER_OFF_TEXT}: 직전 알림의 주문을 보내지 않았습니다")
+                return [*lines, RUNNER_OFF_TEXT]
             wait = (start - self._now()).total_seconds()
         monthly_first = sorted(ready, key=lambda record: record.monthly_key is None)
         return lines + [self._execute(record) for record in monthly_first]

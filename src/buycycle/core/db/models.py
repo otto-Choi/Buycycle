@@ -1,6 +1,6 @@
 from datetime import date, datetime
 
-from sqlalchemy import Date, DateTime, Integer, String
+from sqlalchemy import Boolean, Date, DateTime, Integer, String
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
 
@@ -58,6 +58,14 @@ class CarryEntryRow(Base):
     amount: Mapped[int] = mapped_column(Integer)
     note: Mapped[str] = mapped_column(String)
     created_at_utc: Mapped[datetime] = mapped_column(DateTime)
+
+
+class RunnerSwitchRow(Base):
+    __tablename__ = "runner_switch"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    enabled: Mapped[bool] = mapped_column(Boolean)
+    changed_at_utc: Mapped[datetime] = mapped_column(DateTime)
 
 
 class TargetSetRow(Base):

@@ -81,3 +81,15 @@ def test_database_from_unknown_version_explains_what_to_do(tmp_path: Path) -> No
 
     with pytest.raises(SetupError, match=r"buycycle\.db는 이 코드가 모르는 DB 버전.*9999"):
         create_services(settings(tmp_path, broker="fake"))
+
+
+def test_runner_starts_on_in_paper_and_off_in_live(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    live_keys(monkeypatch)
+    paper = create_services(settings(tmp_path, broker="fake")).reservations
+    live = create_services(settings(tmp_path, trading_mode="live")).reservations
+
+    assert (paper.runner_enabled(), live.runner_enabled()) == (True, False)
+    live.set_runner(True)
+    assert (paper.runner_enabled(), live.runner_enabled()) == (True, True)

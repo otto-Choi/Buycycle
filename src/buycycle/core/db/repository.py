@@ -12,6 +12,7 @@ from buycycle.core.db.models import (
     KisTokenRow,
     OrderRow,
     ReservationRow,
+    RunnerSwitchRow,
     SnapshotHoldingRow,
     TargetSetRow,
     TargetWeightRow,
@@ -318,6 +319,21 @@ class CarryRepository:
     def balance(self) -> int:
         with self._sessions() as session:
             return int(session.scalar(select(func.sum(CarryEntryRow.amount))) or 0)
+
+
+class RunnerSwitchRepository:
+    def __init__(self, sessions: sessionmaker[Session], default: bool) -> None:
+        self._sessions = sessions
+        self._default = default
+
+    def enabled(self) -> bool:
+        with self._sessions() as session:
+            row = session.get(RunnerSwitchRow, 1)
+            return self._default if row is None else row.enabled
+
+    def set(self, enabled: bool, now: datetime) -> None:
+        with self._sessions.begin() as session:
+            session.merge(RunnerSwitchRow(id=1, enabled=enabled, changed_at_utc=_to_utc_naive(now)))
 
 
 class TargetRepository:

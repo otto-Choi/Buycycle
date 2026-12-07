@@ -105,6 +105,10 @@ def build_parser() -> argparse.ArgumentParser:
         const=Resolution.REBUY,
         help="못 산 금액을 다음 영업일 매수만 예약으로 다시 삼 (매수만 예약)",
     )
+    runner = commands.add_parser(
+        "runner", help="예약 실행기 상태 보기, on/off로 켜고 끔 (꺼지면 예약을 실행하지 않음)"
+    )
+    runner.add_argument("switch", nargs="?", choices=["on", "off"])
     commands.add_parser(
         "run-reservations",
         help=(
@@ -265,6 +269,11 @@ def run_reservations(services: Services, args: argparse.Namespace) -> int:
             print(describe_reservation(reservation))
             if reservation.resolutions:
                 print(f"  {resolve_hint(reservation.id, reservation.resolutions)}")
+        return 0
+    if args.command == "runner":
+        if args.switch is not None:
+            reservations.set_runner(args.switch == "on")
+        print(f"예약 실행기: {'켜짐' if reservations.runner_enabled() else '꺼짐'}")
         return 0
     if args.command == "cancel-reservation":
         print(describe_reservation(reservations.cancel(args.reservation_id)))

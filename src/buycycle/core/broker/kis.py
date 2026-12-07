@@ -306,14 +306,19 @@ class KisClient:
         rows = self._daily_orders(order_date, side=ALL_SIDES, stock_code="", order_no=order_no)
         for row in rows:
             if _same_order_no(str(row.get("odno", "")), order_no):
+                ordered = _to_int(row.get("ord_qty"))
+                filled = _to_int(row.get("tot_ccld_qty"))
+                remaining = _to_int(row.get("rmn_qty"))
+                rejected = _to_int(row.get("rjct_qty"))
+                # 실전은 원주문 줄에 취소 수량을 싣지 않고 취소를 별도 줄(orgn_odno)로 낸다.
                 return OrderFill(
                     order_no=order_no,
-                    ordered_quantity=_to_int(row.get("ord_qty")),
-                    filled_quantity=_to_int(row.get("tot_ccld_qty")),
+                    ordered_quantity=ordered,
+                    filled_quantity=filled,
                     filled_amount=_to_int(row.get("tot_ccld_amt")),
-                    remaining_quantity=_to_int(row.get("rmn_qty")),
-                    rejected_quantity=_to_int(row.get("rjct_qty")),
-                    cancelled_quantity=_to_int(row.get("cnc_cfrm_qty")),
+                    remaining_quantity=remaining,
+                    rejected_quantity=rejected,
+                    cancelled_quantity=max(0, ordered - filled - remaining - rejected),
                     branch_no=str(row.get("ord_gno_brno", "")),
                 )
         return None
