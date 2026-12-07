@@ -98,7 +98,17 @@ export function WeightChart({ rows }: { rows: WeightRow[] }) {
   )
 }
 
-export function CompositionDonut({ parts, format = won, center }: { parts: Part[]; format?: (value: number) => string; center?: string }) {
+export function CompositionDonut({
+  parts,
+  format = won,
+  center,
+  isPrivate = false,
+}: {
+  parts: Part[]
+  format?: (value: number) => string
+  center?: string
+  isPrivate?: boolean
+}) {
   const total = parts.reduce((sum, part) => sum + part.value, 0)
   const share = (value: number) => `${((value / total) * 100).toFixed(1)}%`
   const named = parts.map(part => ({ ...part, label: `${part.name} ${share(part.value)}` }))
@@ -106,7 +116,7 @@ export function CompositionDonut({ parts, format = won, center }: { parts: Part[
   const tooltip = ({ active, payload }: Hovered<(typeof named)[number]>) => {
     const part = payload?.[0]?.payload
     if (!active || !part) return null
-    return <TooltipCard title={part.name} rows={[`${format(part.value)} (${share(part.value)})`]} />
+    return <TooltipCard title={part.name} rows={[isPrivate ? share(part.value) : `${format(part.value)} (${share(part.value)})`]} />
   }
 
   return (
@@ -128,7 +138,7 @@ export function CompositionDonut({ parts, format = won, center }: { parts: Part[
           {named.map(part => (
             <Cell key={part.key} fill={part.color} />
           ))}
-          <Label value={center ?? format(total)} position="center" fill="var(--color-text-primary)" fontSize="var(--font-size-base)" />
+          <Label value={isPrivate ? '비율' : (center ?? format(total))} position="center" fill="var(--color-text-primary)" fontSize="var(--font-size-base)" />
         </Pie>
       </PieChart>
     </ResponsiveContainer>
@@ -137,29 +147,39 @@ export function CompositionDonut({ parts, format = won, center }: { parts: Part[
 
 const manwon = (value: number) => `${Math.round(value / 10_000).toLocaleString('ko-KR')}만`
 
-export function PerformanceChart({ rows, rateLabel }: { rows: PerformanceRow[]; rateLabel: string }) {
-  const tooltip = ({ active, payload }: Hovered<PerformanceRow>) => {
+const returnOf = (amount: number, invested: number) => (invested > 0 ? (amount / invested - 1) * 100 : null)
+const signedPercent = (value: number | null) => (value === null ? '-' : `${value > 0 ? '+' : ''}${value.toFixed(2)}%`)
+
+export function PerformanceChart({ rows, rateLabel, isPrivate = false }: { rows: PerformanceRow[]; rateLabel: string; isPrivate?: boolean }) {
+  const data = rows.map(row =>
+    isPrivate ? { day: row.day, source: row, value: returnOf(row.value, row.invested), deposit: returnOf(row.deposit, row.invested) } : { ...row, source: row },
+  )
+
+  const tooltip = ({ active, payload }: Hovered<(typeof data)[number]>) => {
     const row = payload?.[0]?.payload
     if (!active || !row) return null
-    return (
-      <TooltipCard
-        title={row.day}
-        rows={[`실제 평가 ${won(row.value)}`, `${rateLabel} ${won(row.deposit)}`, `투입 원금 ${won(row.invested)}`, `차이 ${won(row.value - row.deposit)}`]}
-      />
-    )
+    const { value, deposit, invested } = row.source
+    const lines = isPrivate
+      ? [`실제 수익률 ${signedPercent(returnOf(value, invested))}`, `${rateLabel} ${signedPercent(returnOf(deposit, invested))}`]
+      : [`실제 평가 ${won(value)}`, `${rateLabel} ${won(deposit)}`, `투입 원금 ${won(invested)}`, `차이 ${won(value - deposit)}`]
+    return <TooltipCard title={row.day} rows={lines} />
   }
 
   return (
     <ResponsiveContainer width="100%" height={280}>
-      <LineChart data={rows} margin={{ top: 8, right: 16, bottom: 0, left: 0 }}>
+      <LineChart data={data} margin={{ top: 8, right: 16, bottom: 0, left: 0 }}>
         <CartesianGrid vertical={false} stroke="var(--color-border)" />
         <XAxis dataKey="day" tickFormatter={(day: string) => day.slice(2).replaceAll('-', '.')} tick={AXIS_TICK} axisLine={false} tickLine={false} minTickGap={32} />
-        <YAxis tickFormatter={manwon} tick={AXIS_TICK} axisLine={false} tickLine={false} width={64} domain={['auto', 'auto']} />
+        <YAxis tickFormatter={isPrivate ? (value: number) => `${value}%` : manwon} tick={AXIS_TICK} axisLine={false} tickLine={false} width={64} domain={['auto', 'auto']} />
         <Tooltip content={tooltip} cursor={{ stroke: 'var(--color-border)' }} />
         <Legend verticalAlign="top" align="left" height={32} wrapperStyle={LEGEND_TEXT} formatter={legendText} itemSorter={null} />
-        <Line name="실제 평가금액" dataKey="value" stroke={CATEGORICAL[0]} strokeWidth={2} dot={false} activeDot={{ r: 4 }} isAnimationActive={false} />
+        <Line name={isPrivate ? '실제 수익률' : '실제 평가금액'} dataKey="value" stroke={CATEGORICAL[0]} strokeWidth={2} dot={false} activeDot={{ r: 4 }} isAnimationActive={false} />
         <Line name={rateLabel} dataKey="deposit" stroke={CATEGORICAL[1]} strokeWidth={2} dot={false} activeDot={{ r: 4 }} isAnimationActive={false} />
-        <Line name="투입 원금" dataKey="invested" type="stepAfter" stroke={NEUTRAL} strokeWidth={2} strokeDasharray="4 4" dot={false} isAnimationActive={false} />
+        {isPrivate ? (
+          <ReferenceLine y={0} stroke={NEUTRAL} strokeDasharray="4 4" />
+        ) : (
+          <Line name="투입 원금" dataKey="invested" type="stepAfter" stroke={NEUTRAL} strokeWidth={2} strokeDasharray="4 4" dot={false} isAnimationActive={false} />
+        )}
       </LineChart>
     </ResponsiveContainer>
   )
