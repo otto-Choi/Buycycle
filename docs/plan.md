@@ -4,7 +4,7 @@
 한국투자증권(KIS) Open API로 ISA 계좌의 ETF를 매달 초에 목표 비중에 맞춰 자동 매수한다.
 
 확정 사항
-- 스택: Python, SQLite + SQLAlchemy, FastAPI, React(Vite + TypeScript, Astryx 디자인 시스템), OS 스케줄러. 도구는 uv, pytest, ruff, pydantic-settings, npm (D-015, D-072)
+- 스택: Python, SQLite + SQLAlchemy, FastAPI, React(Vite + TypeScript, Astryx 디자인 시스템), OS 스케줄러. 도구는 uv, pytest, ruff, pydantic-settings, pnpm (D-015, D-072, D-089)
 - 구조: 핵심 로직, 서비스 계층, API와 화면을 분리한다. 화면과 작업 명령(월초 자동매수 등)은 서비스 함수만 호출하며, 작업 명령은 화면과 무관하게 OS 스케줄러가 실행한다 (D-016).
 - 화면은 `frontend/`의 React 앱이고, `src/buycycle/api/`의 FastAPI가 서비스 계층 앞에 붙어 화면 빌드 결과와 API를 함께 내준다. 화면 타입은 API 명세(`frontend/openapi.json`)에서 만든다 (D-072).
 - 실행 환경: 내 PC로 시작한다. 이후 서버 이전을 검토한다.

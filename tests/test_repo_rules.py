@@ -182,6 +182,36 @@ def test_docs_name_existing_cli_commands() -> None:
     )
 
 
+NPM_USE = re.compile(r"\bnpm\b|\bnpx\b|package-lock\.json")
+NPM_ALLOWED = frozenset(
+    {"docs/decisions.md", "docs/log.md", "frontend/pnpm-lock.yaml", "tests/test_repo_rules.py"}
+)
+
+
+def npm_uses(text: str) -> list[str]:
+    return sorted({m.group(0) for m in NPM_USE.finditer(text)})
+
+
+def test_frontend_uses_only_pnpm() -> None:
+    assert npm_uses("`npm --prefix frontend ci`, `npx astryx`, pnpm, `pnpm exec`") == ["npm", "npx"]
+
+    assert not (REPO / "frontend" / "package-lock.json").exists(), (
+        "frontend/package-lock.json이 생겼다. 화면은 pnpm으로 설치한다(D-089): "
+        "파일을 지우고 `pnpm --dir frontend install`"
+    )
+    found = {
+        name: hits
+        for name in git("ls-files").splitlines()
+        if name not in NPM_ALLOWED
+        and (path := REPO / name).is_file()
+        and (hits := npm_uses(path.read_text(encoding="utf-8", errors="ignore")))
+    }
+    assert found == {}, (
+        "화면 패키지 관리자는 pnpm이다(D-089). npm·npx 대신 `pnpm --dir frontend …`, "
+        f"`pnpm exec`를 쓴다(기록 문서는 제외): {found}"
+    )
+
+
 def test_agent_shell_prints_korean_as_utf8() -> None:
     env = json.loads((REPO / ".claude" / "settings.json").read_text(encoding="utf-8"))["env"]
     assert (env.get("PYTHONUTF8"), env.get("PYTHONIOENCODING")) == ("1", "utf-8"), (

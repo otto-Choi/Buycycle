@@ -7,7 +7,7 @@ description: Buycycle(KIS ISA ETF 자동매수)의 실제 웹 화면(React)과 `
 
 사용자가 만지는 면은 두 가지다. 주 화면은 `frontend/`의 React 화면이 `src/buycycle/api/app.py`의 API를 부르는 구조이고, 같은 기능을 명령줄 `buycycle`(`src/buycycle/jobs/cli.py`)로도 쓴다. API와 명령 둘 다 `services`만 부르므로 같은 DB를 쓰면 한쪽에서 낸 주문이 다른 쪽에 보인다.
 
-모든 조작은 `.claude/skills/verify-buycycle/scripts/verify.py` 한 스크립트로 한다. 저장소 최상단에서 `uv run python`으로 실행한다(가상환경의 uvicorn과 buycycle을 쓴다). 화면 빌드에 npm이 필요하다(`npm --prefix frontend ci`를 한 번 해 둔다). 기능별 절차는 [features/README.md](features/README.md)에 있다.
+모든 조작은 `.claude/skills/verify-buycycle/scripts/verify.py` 한 스크립트로 한다. 저장소 최상단에서 `uv run python`으로 실행한다(가상환경의 uvicorn과 buycycle을 쓴다). 화면 빌드에 pnpm이 필요하다(`pnpm --dir frontend install`을 한 번 해 둔다). 기능별 절차는 [features/README.md](features/README.md)에 있다.
 
 ## 안전 규칙
 - 항상 모의투자다. 스크립트가 `TRADING_MODE=paper`를 강제한다. 실전(`TRADING_MODE=live`, D-085)은 이 스킬로 띄우지 않는다. 실전 조회·주문 확인은 사용자가 [실전 전환 체크리스트](../../../docs/live-checklist.md)대로 한다.
@@ -22,7 +22,7 @@ description: Buycycle(KIS ISA ETF 자동매수)의 실제 웹 화면(React)과 `
 uv run python .claude/skills/verify-buycycle/scripts/verify.py launch --broker fake
 uv run python .claude/skills/verify-buycycle/scripts/verify.py launch --broker kis --port 8598
 ```
-- `npm --prefix frontend run build`로 화면을 빌드한 뒤 빈 실행 폴더 `.cache/verify-buycycle/runs/<실행ID>/`에 새 DB와 백업 폴더를 만든다. DB 마이그레이션은 앱이 시작할 때 코드에서 적용한다.
+- `pnpm --dir frontend run build`로 화면을 빌드한 뒤 빈 실행 폴더 `.cache/verify-buycycle/runs/<실행ID>/`에 새 DB와 백업 폴더를 만든다. DB 마이그레이션은 앱이 시작할 때 코드에서 적용한다.
 - `--holdings 069500=1000,360750=20`으로 fake 증권사의 처음 보유 수량을 준다(fake 전용, 앱에는 `FAKE_HOLDINGS`로 넘어가 화면 서버와 `cli`가 같은 보유로 시작한다). 비중이 벗어난 현황이나 매도할 보유가 필요할 때 쓴다.
 - `--targets 경로`로 새 DB가 처음 가져올 목표 비중 CSV를 고른다. 기본은 `config/targets.csv`다. 그 뒤로는 DB가 원본이라 화면 `목표 비중`이나 `cli -- set-targets`로 바꾼다.
 - 포트(기본 8599)에 이미 무언가 떠 있으면 거부한다.
@@ -44,7 +44,7 @@ uv run python .claude/skills/verify-buycycle/scripts/verify.py doctor [--run 실
   - DB 파일이 있는가
   - 실행할 때와 같은 커밋인가
 - 하나라도 `NO`면 exit 1이다. 화면이 이상하면 먼저 이것을 돌린다.
-- 커밋하지 않은 코드 수정은 이 검사로 알 수 없다. `src/`를 고쳤으면 stop한 뒤 다시 launch한다(서버는 코드를 다시 읽지 않고 서비스를 프로세스에 캐시한다). `frontend/`만 고쳤으면 `npm --prefix frontend run build` 뒤 페이지를 새로 고치면 된다.
+- 커밋하지 않은 코드 수정은 이 검사로 알 수 없다. `src/`를 고쳤으면 stop한 뒤 다시 launch한다(서버는 코드를 다시 읽지 않고 서비스를 프로세스에 캐시한다). `frontend/`만 고쳤으면 `pnpm --dir frontend run build` 뒤 페이지를 새로 고치면 된다.
 
 ## Drive
 **화면**은 Claude Code 내장 브라우저 도구(`mcp__Claude_Browser__*`)로 조작한다.

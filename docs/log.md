@@ -113,3 +113,5 @@
 - 실전 미체결 취소: 실전 일별 체결 조회는 취소를 원주문 줄의 취소 수량이 아니라 별도 줄(`orgn_odno`)로 알려, 취소한 주문이 `접수`로 남았다. 원주문 줄에서 주문 수량 − 체결 − 잔량 − 거부를 취소 수량으로 본다(실전 하한가 지정가 1주 매수→취소로 확인)
 - 예약 실행기 스위치(D-087): 화면 `예약 거래`의 `예약 실행기`와 `buycycle runner [on|off]`, `GET`/`PUT /api/runner`. 모드별 DB에 저장(마이그레이션 0009)하고 처음 값은 모의 켜짐, 실전 꺼짐. 꺼지면 텔레그램 명령만 처리하고, 직전 알림 뒤 대기 중에 끄면 주문하지 않는다
 - 실전 전환 체크리스트(D-088): 실제 12월 사이클과 압축 6달 시험으로 1단계를 채우고, 실전 조회·1주 매수·매도·취소 결과를 2·3단계에 적음
+- 구현 요청 확인 훅(`implementation_gate`) 제거: 훅과 테스트, 규칙 표 줄, `memory/working-rules.md`를 지우고 mypy 대상에서 `.claude/hooks`를 뺌
+- 화면 패키지 관리자 pnpm 전환(D-089): `pnpm-lock.yaml`(버전 그대로 가져옴), `packageManager`, `pnpm-workspace.yaml`(esbuild만 설치 스크립트 허용), poe·검증 스크립트·CI·문서의 명령을 pnpm으로. npm·npx·`package-lock.json`이 다시 생기면 `test_frontend_uses_only_pnpm`이 실패

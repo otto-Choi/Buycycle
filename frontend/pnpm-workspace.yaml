@@ -1,0 +1,5 @@
+# Astryx postinstall은 astryx init 안내만 출력한다. esbuild는 실행 파일을 확인한다.
+allowBuilds:
+  esbuild: true
+  "@astryxdesign/cli": false
+  "@astryxdesign/core": false

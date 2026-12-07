@@ -3,13 +3,12 @@
 # Buycycle
 
 한국투자증권(KIS) Open API로 ISA 계좌의 ETF를 매달 초 목표 비중에 맞춰 자동 매수하는 시스템.
-Python, SQLite + SQLAlchemy, FastAPI, React(Vite + TypeScript, Astryx), OS 스케줄러. uv, pytest, ruff, pydantic-settings, npm. 핵심 로직(core), 서비스(services), API(api)와 화면(`frontend/`), 작업 명령(jobs)을 분리한다. 월 기본 150만원, 여윳돈 추가 납입 가능. 매수 계획/직전/체결을 텔레그램으로 알림.
+Python, SQLite + SQLAlchemy, FastAPI, React(Vite + TypeScript, Astryx), OS 스케줄러. uv, pytest, ruff, pydantic-settings, pnpm. 핵심 로직(core), 서비스(services), API(api)와 화면(`frontend/`), 작업 명령(jobs)을 분리한다. 월 기본 150만원, 여윳돈 추가 납입 가능. 매수 계획/직전/체결을 텔레그램으로 알림.
 
 - 계획과 단계: [docs/plan.md](docs/plan.md)
 - 작업 로그: [docs/log.md](docs/log.md), 의사결정: [docs/decisions.md](docs/decisions.md)
 - 주문 관련 코드는 기본값을 항상 모의투자/dry-run으로 둔다. 실전은 명시적 전환만 허용.
 - 가장 작은 단위부터 구현하고 단계별로 확장한다.
-- 구현은 사용자가 명시적으로 요청할 때만 한다. 그 외에는 의사결정과 문서화만 한다.
 
 ## 규칙과 강제 수단
 
@@ -28,7 +27,8 @@ Python, SQLite + SQLAlchemy, FastAPI, React(Vite + TypeScript, Astryx), OS 스�
 | 화면·명령의 출력 문구나 동작을 바꾸면 같은 변경에서 `.claude/skills/verify-buycycle/features/`의 해당 기능 파일도 고친다 | 화면 페이지의 표 머리글·라벨·제목이 그 페이지의 기능 파일에 있어야 한다: `tests/test_repo_rules.py::test_screen_labels_are_in_feature_map`(페이지 → 기능 파일은 `PAGE_FEATURES`, 새 페이지는 거기 없으면 실패). 바뀐 동작·지운 문구는 판단 사항(인용 문구 검사는 f-string 조합 때문에 66건 오탐)이라 주기 점검 `/pstack:maintain-verification-skill` |
 | 화면·명령·알림 문구의 시각과 대기 시간은 동작을 정하는 상수에서 만든다 (`services/trading_hours.py`의 `clock_text`·`ORDER_WINDOW_TEXT`, `services/reservations.py`의 `PLAN_ALERT_TEXT`·`ORDER_STEP_TEXT`). 화면(`frontend/`)은 `GET /api/info`로 받는다 | `tests/test_repo_rules.py::test_texts_take_times_from_constants`(`src/` 문자열과 `frontend/src/` 줄의 `N시`·`N분`·`N초` 금지) |
 | 화면의 API 요청·응답 타입은 손으로 쓰지 않고 API 명세에서 만든다 (D-072) | 구조: `frontend/src/schema.d.ts`를 `frontend/openapi.json`에서 생성하고 `openapi-fetch`가 경로·본문·응답을 `tsc`로 검사. `tests/test_api.py::test_frontend_schema_is_current`(API를 바꾸고 `uv run poe api-schema`를 안 하면 실패) |
-| 화면은 Astryx 컴포넌트와 토큰으로만 만든다(원시 `<div>`·`<span>`, 인라인 스타일, 직접 쓴 색·px 금지, `frontend/AGENTS.md`) | `frontend/scripts/astryx-purity.mjs`(`astryx doctor --built .`의 경고를 실패로), `npm --prefix frontend run check` |
+| 화면은 Astryx 컴포넌트와 토큰으로만 만든다(원시 `<div>`·`<span>`, 인라인 스타일, 직접 쓴 색·px 금지, `frontend/AGENTS.md`) | `frontend/scripts/astryx-purity.mjs`(`astryx doctor --built .`의 경고를 실패로), `pnpm --dir frontend run check` |
+| 화면 패키지는 pnpm으로 설치·실행한다(`pnpm --dir frontend …`, `pnpm exec`). 다른 패키지 관리자의 명령과 잠금 파일을 쓰지 않는다 (D-089) | `tests/test_repo_rules.py::test_frontend_uses_only_pnpm`(추적 파일에 다른 패키지 관리자의 명령·잠금 파일이 나오면 실패, 기록 문서 제외). 구조: `frontend/package.json`의 `packageManager`, CI는 `pnpm install --frozen-lockfile` |
 | 화면의 표는 `frontend/src/table.tsx`의 `FitTable`로 만든다. 열 최소 너비를 머리글·셀 글자의 실제 폭으로 잡아 한두 글자가 다음 줄로 넘어가지 않게 하고, 좁으면 표가 옆으로 스크롤된다 | 구조 + 린트: `frontend/.oxlintrc.json`의 `no-restricted-imports`(`@astryxdesign/core/Table`의 `Table`·`pixel`·`proportional`은 `table.tsx`에서만) |
 | 주문 API는 이 PC에서만 받는다: 127.0.0.1에 붙이고, 다른 `Host`와 JSON 아닌 본문은 거부 (D-072) | `tests/test_api.py::test_only_local_hosts_are_served`, `test_form_posts_are_not_read_as_json` |
 | `FakeBroker`는 `Broker`의 모든 인자를 KIS처럼 쓴다(날짜, 매수·매도, 지점). 날짜를 쓰려면 `today`를 넘긴다(앱은 넘기고, 없으면 하루짜리 가짜) | `tests/test_repo_rules.py::test_fake_broker_uses_every_broker_argument` |
@@ -42,6 +42,5 @@ Python, SQLite + SQLAlchemy, FastAPI, React(Vite + TypeScript, Astryx), OS 스�
 | 이월 장부(`carry_entries`)는 예약 상태를 옮긴 쪽만 쓴다. 상태 변경에 실패한 실행(끊긴 실행 정리와 겹친 원래 실행 등)은 이월을 남기지 않는다 | 구조: `ReservationRepository.move(carry=Carry(...))`가 상태 변경과 같은 트랜잭션에서만 쓰고, `CarryRepository`에는 읽기(`balance`)만 있다. 직접 쓰면 mypy 실패 |
 | PR은 CI(`check.yml`)가 통과한 뒤 main에 병합한다. 병합은 `gh pr merge N --merge --auto`로 건다 | GitHub main 브랜치 보호: 필수 검사 `check`, 관리자 포함. 통과 전 병합과 main 직접 푸시는 GitHub가 거부 |
 | 모든 주문 경로는 직전 알림에 예상 주문 금액을 넘긴다. 1회 상한 경고가 거기서 붙는다 (D-070) | mypy: `Alerts.before_order`의 `amount`가 필수 인자 |
-| 구현은 명시적 요청 시에만. 질문이나 목표만 말한 턴에 찾은 문제는 보고하고 물어본다 | `.claude/hooks/implementation_gate.py` 훅이 구현 요청(구현, 수정, 추가, 삭제 등, `/pstack:correct`)이 없는 턴의 `src/`, `tests/` 편집을 막는다. `tests/test_implementation_gate.py` |
 | `docs/log.md`는 기능 단위로 기록 | 규칙만. 판단 사항 |
 | 파일은 정해진 자리에 하나만. 기존 파일과 충돌하면 다른 이름의 사본(예: 새 DB 파일)을 만들지 않고 같은 경로의 파일을 어떻게 할지 묻는다. 최상단과 `.claude/` 바로 아래에 흩어진 파일을 남기지 않는다(예: `.claude/launch.json`) | `tests/test_repo_rules.py::test_data_and_config_hold_only_known_files`(허용 이름은 `src/buycycle/config.py`에서 가져온다), `test_root_has_no_untracked_files`. 코드가 모르는 버전의 DB는 `services/factory.py`가 같은 경로에서 처리하라는 오류로 멈춘다 (`tests/test_factory.py`) |

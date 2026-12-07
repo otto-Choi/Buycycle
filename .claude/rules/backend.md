@@ -15,7 +15,7 @@ paths:
 - API 요청·응답을 바꾸면 `uv run poe api-schema`로 `frontend/openapi.json`을 다시 쓴다(`tests/test_api.py`가 확인한다).
 
 ## 검사
-- 작업을 마치기 전에 저장소 최상단에서 `uv run poe check`를 실행해 통과시킨다. 화면 검사(`npm --prefix frontend run check`)도 포함하므로 `npm --prefix frontend ci`를 한 번 해 둔다.
+- 작업을 마치기 전에 저장소 최상단에서 `uv run poe check`를 실행해 통과시킨다. 화면 검사(`pnpm --dir frontend run check`)도 포함하므로 `pnpm --dir frontend install`을 한 번 해 둔다.
 - 포맷 오류는 `uv run poe format`, 자동 수정 가능한 린트 오류는 `uv run poe fix`로 고친다.
 - mypy는 strict 모드다. `# type: ignore`와 `Any`는 외부 라이브러리 타입이 없을 때만 쓰고 이유를 주석으로 남긴다.
 
