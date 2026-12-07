@@ -244,6 +244,9 @@ def test_reserve_then_cancel(client: TestClient, notifications_to_file: Path) ->
     reservation = reserved["reservation"]
     assert isinstance(reservation, dict)
     assert (reservation["id"], reservation["status_label"]) == (1, "예약됨")
+    edited = ok(client, "PUT", "/api/reservations/1", {"mode": "buy", "amount": 200_000})
+    assert isinstance(edited["reservation"], dict)
+    assert (edited["reservation"]["id"], edited["reservation"]["amount"]) == (1, 200_000)
 
     cancelled = ok(client, "POST", "/api/reservations/1/cancel")
 
@@ -253,6 +256,8 @@ def test_reserve_then_cancel(client: TestClient, notifications_to_file: Path) ->
     refused = client.post("/api/reservations/1/resolve", json={"resolution": "carry"})
     assert refused.status_code == 400
     assert "확인할 것이 없습니다" in refused.json()["detail"]
+    late = client.put("/api/reservations/1", json={"mode": "buy", "amount": 200_000})
+    assert late.status_code == 400
 
 
 def test_plan_alert_sends_the_plan(client: TestClient, notifications_to_file: Path) -> None:

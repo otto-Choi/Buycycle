@@ -6,8 +6,9 @@
 - `plan-alert-screen`: `리밸런싱` 메뉴의 `계획 알림 보내기` 버튼. `계획 알림을 보냈습니다.`가 뜬다.
 - `plan-alert-cli`: `buycycle plan --amount N`이 매수만 계획을 출력하고 알림을 보낸다.
 - `reserve`: `예약 거래` 메뉴의 `예약` 버튼(거래일 칸을 비우면 다음 영업일), `buycycle reserve --mode M [--amount N] [--date YYYY-MM-DD]`. 거래일 기본값은 다음 영업일이고, 오늘과 그 이전(`거래일은 내일 이후 영업일이어야 합니다`)이나 휴장일(`<날짜>는 영업일이 아닙니다`)은 거부한다.
-- `reservations-list`: `예약 거래` 표(번호, 구분, 거래일, 방식, 금액, 상태, 메모, 취소·확인 버튼), `buycycle reservations`.
+- `reservations-list`: `예약 거래` 표(번호, 구분, 거래일, 방식, 금액, 상태, 메모, 수정·취소·확인 버튼), `buycycle reservations`.
 - `reservation-cancel`: 대기 중 예약마다 `예약 취소` 버튼(접근성 이름은 `예약 N번 취소`), `buycycle cancel-reservation N`. 끝난 예약은 `상태라 취소할 수 없습니다`.
+- `reservation-edit`: 거래 전(`예약됨`, `계획 알림 보냄`) 예약마다 `수정` 버튼(접근성 이름 `예약 N번 수정`)이 `예약 N번 수정` 창(방식, 금액, `거래일`, `닫기`·`저장`)을 연다. `buycycle edit-reservation N --mode M [--amount N] [--date YYYY-MM-DD]`도 같다(D-091). 저장하면 같은 번호가 `예약됨`으로 돌아가 메모가 `수정 전: <거래일> <방식> <금액>원`이 되고, 화면은 `예약 N번: …, 예약됨` 알림 토스트, 명령은 예상 계획과 같은 줄을 출력한다. 거래일 규칙은 `reserve`와 같고, 정기 예약은 매수만에 금액이 있어야 하며(`정기 예약은 매수만 방식에 금액이 있어야 합니다`) 그 달 안에서만 옮긴다(`정기 예약의 거래일은 YYYY-MM 안이어야 합니다`). 끝난 예약은 `상태라 수정할 수 없습니다`. 직전 알림 뒤 대기 중에 고치면 그 실행은 `취소되었거나 다른 실행이 맡아 주문하지 않음`으로 주문하지 않는다.
 - `telegram-cancel`: 봇에게 `/cancel N`을 보내면 `run-reservations`가 시작할 때나 직전 알림 뒤 대기 중(15초마다) 읽어 예약을 취소하고 `텔레그램 /cancel: 예약 N번: …, 취소됨`을 답한다(출력 줄과 알림). 번호가 없으면 `멈출 예약 번호를 붙여 보내 주세요 (예: /cancel 1)`, 끝난 예약은 `상태라 취소할 수 없습니다`. 다른 `/`로 시작하는 글(오타 `/cancle`, `/start` 등)에는 `텔레그램 /cancle: 모르는 명령입니다. 쓸 수 있는 명령은 /cancel 예약번호 (예약 거래 멈춤), /buy 금액 (다음 영업일 매수만 예약)`으로 답하고, `/`로 시작하지 않는 글은 무시한다. `TELEGRAM_CHAT_ID` 대화의 메시지만 받는다. 직전 알림에 `멈추려면 텔레그램 /cancel N, buycycle cancel-reservation N 또는 화면의 예약 취소`가 있다.
 - `telegram-buy`: 봇에게 `/buy 금액`(`/buy@봇이름 금액`, 쉼표 허용 `/buy 1,000,000`)을 보내면 `run-reservations`가 `telegram-cancel`과 같은 때 읽어 다음 영업일 매수만 예약을 만들고 `텔레그램 /buy: 예약 N번: <거래일> 매수만 <금액>원, 예약됨. 전날 18시 뒤 실행에서 계획 알림, 거래일 오전에 직전 알림 뒤 10분 기다렸다가 주문합니다. 멈추려면 /cancel N`을 답한다(D-084). 금액이 없거나 양의 정수가 아니면(`/buy`, `/buy 0`, `/buy 십만`) `텔레그램 /buy: 매수 금액(원)을 붙여 보내 주세요 (예: /buy 1000000)`. 18시 뒤 실행이 처리하면 같은 실행에서 계획 알림도 나간다.
 - `suggest-both`: 매수만 계획 알림(정기·임의 예약, `plan`, 화면 `계획 알림 보내기`)은 이번 매수 뒤에도 비중이 목표와 5%p 이상 다른 종목이 있으면 `⚖️ 목표 비중과 5.0%p 이상 차이: <종목 ±n.n%p, …>. 매수+매도 리밸런싱을 고려해 주세요 (리밸런싱 화면의 매수+매도 또는 buycycle rebalance --mode both)` 줄을 `⏸ 연속 미매수` 줄 앞에 붙인다(D-082). 이번 매수로 5%p 안에 드는 차이, 주식이 하나도 없던 계좌, 매도만·매수+매도 계획에는 붙지 않는다.
@@ -26,7 +27,7 @@
 
 ## How to get to it (user POV)
 - 화면 왼쪽 메뉴 `리밸런싱`(`#rebalance`)의 `계획 알림 보내기`, `예약 거래`(`#reservations`).
-- 터미널에서 `uv run buycycle plan --amount 1500000`, `uv run buycycle reserve --mode buy --amount 1500000`, `uv run buycycle reservations`, `uv run buycycle cancel-reservation 1`, `uv run buycycle resolve-reservation 1 --carry`, `uv run buycycle runner off`, `uv run buycycle run-reservations`.
+- 터미널에서 `uv run buycycle plan --amount 1500000`, `uv run buycycle reserve --mode buy --amount 1500000`, `uv run buycycle reservations`, `uv run buycycle edit-reservation 1 --mode buy --amount 2000000`, `uv run buycycle cancel-reservation 1`, `uv run buycycle resolve-reservation 1 --carry`, `uv run buycycle runner off`, `uv run buycycle run-reservations`.
 - 실제 운영에서는 OS 스케줄러가 `run-reservations`를 20시와 영업일 9시 20분에 실행한다.
 
 ## Driving it with verify.py and the built-in browser
@@ -38,6 +39,7 @@
 - **화면 계획 알림.** `리밸런싱` 폼에서 `매수만`, 금액 1500000을 넣고 `계획 알림 보내기`를 누른다. `계획 알림을 보냈습니다.`가 뜨고 `notifications.log`에 `계획 (매수만`과 종목 줄이 있다.
 - **명령 계획 알림.** `verify.py cli -- plan --amount 1500000`. exit 0, stdout에 `알림을 보냈습니다.`, 로그에 `매수 계획`이 하나 더 있다.
 - **예약.** `예약 거래` 폼에서 `매수만`, 금액 1500000, 거래일은 비우고 `예약`을 누른다. `예약 1번: <다음 영업일> 매수만 1,500,000원, 예약됨`과 예상 계획이 뜬다. `verify.py cli -- reservations`도 같은 줄을 출력한다. 명령 `reserve`는 예상 계획(`지금 시세로 계산한 예상 (매수만)`) 뒤에 `…, 예약됨. 전날 18시 뒤 실행에서 계획 알림, 거래일 오전 주문`을 출력한다.
+- **수정.** 1번 줄의 `수정`을 눌러 금액을 2000000으로 바꾸고 `저장`. 표의 금액이 `2,000,000원`, 메모가 `수정 전: <거래일> 매수만 1,500,000원`이 된다. `verify.py cli -- edit-reservation 1 --mode buy --amount 1500000`으로 되돌린다.
 - **취소.** 1번 줄의 `예약 취소`(접근성 이름 `예약 1번 취소`)를 누른다. `verify.py cli -- reservations`에 `취소됨`이 나오고, `verify.py cli -- cancel-reservation 1`은 exit 1, stderr에 `상태라 취소할 수 없습니다`.
 - **정기 예약.** `verify.py cli -- run-reservations`를 실행하면 시각과 관계없이 `예약 N번: YYYY-MM 정기 매수 예약 (<거래일>, <금액>원)` 줄이 나온다. 거래일 전날 18시 뒤면 `계획 알림 보냄`도 나온다. 18시 뒤에는 다음 달 정기 예약도 만들 수 있다. `verify.py cli -- reservations`에 `(정기)`가 붙는다. 한 번 더 실행해도 정기 예약은 늘지 않는다. 정기 예약을 `verify.py cli -- cancel-reservation N`으로 취소하고 `#home`을 열면 `이월액`이 그 금액이다. 검증 실행은 `MONTHLY_AMOUNT`를 사용자 설정에서 그대로 받으므로, 0이면 이 줄이 없다.
 - **매수+매도 제안.** `verify.py launch --targets config/targets.example.csv --holdings 069500=1000`으로 띄우고 `verify.py cli -- plan --amount 1500000`을 실행하면 `notifications.log`의 계획 끝에 `⚖️ 목표 비중과 5.0%p 이상 차이: 069500 +26.9%p, 360750 -27.0%p. …`가 있다. 보유 없이 띄우면(`--holdings` 없음) 이 줄이 없다.
