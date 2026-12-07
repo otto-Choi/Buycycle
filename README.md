@@ -75,7 +75,7 @@ Buycycle/
 
 | 명령 | 내용 |
 |---|---|
-| `uv run buycycle balance` | 잔고, 예수금(D+2), 주문가능금액, 매도가능수량 |
+| `uv run buycycle balance` | 잔고, 예수금(D+2), 주문가능금액, 매도가능수량, 종목별·합계 매입금액과 평가손익·수익률 |
 | `uv run buycycle buy 069500 --amount 300000` | 금액으로 시장가 매수 (내림 수량) |
 | `uv run buycycle sell 069500 --quantity 3` | 종목 지정 매도 (`--amount 금액`도 가능) |
 | `uv run buycycle targets` | 목표 비중 (%와 만분율) |

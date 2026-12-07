@@ -316,6 +316,7 @@ def balance_row(code: str, quantity: str, sellable: str) -> dict[str, str]:
         "ord_psbl_qty": sellable,
         "prpr": "89000",
         "evlu_amt": str(int(quantity) * 89_000),
+        "pchs_amt": str(int(quantity) * 80_000),
     }
 
 
@@ -341,9 +342,11 @@ def test_balance_reads_all_pages_and_d2_cash() -> None:
 
     balance = make_client(MemoryTokenStore(valid_token())).get_balance()
 
-    assert [(h.stock_code, h.quantity, h.sellable_quantity) for h in balance.holdings] == [
-        ("069500", 3, 2),
-        ("360750", 5, 5),
+    assert [
+        (h.stock_code, h.quantity, h.sellable_quantity, h.purchase_amount) for h in balance.holdings
+    ] == [
+        ("069500", 3, 2, 240_000),
+        ("360750", 5, 5, 400_000),
     ]
     assert (balance.cash, balance.total_value) == (1_500_000, 9)
     second = responses.calls[1].request

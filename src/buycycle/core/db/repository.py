@@ -468,6 +468,7 @@ class AccountSnapshotRepository:
                     sellable_quantity=holding.sellable_quantity,
                     price=holding.price,
                     value=holding.value,
+                    purchase_amount=holding.purchase_amount,
                 )
                 for holding in snapshot.holdings
             )
@@ -485,7 +486,15 @@ class AccountSnapshotRepository:
             return AccountSnapshot(
                 saved_at=_from_utc_naive(row.saved_at_utc),
                 holdings=tuple(
-                    Holding(h.stock_code, h.name, h.quantity, h.sellable_quantity, h.price, h.value)
+                    Holding(
+                        h.stock_code,
+                        h.name,
+                        h.quantity,
+                        h.sellable_quantity,
+                        h.price,
+                        h.value,
+                        h.purchase_amount,
+                    )
                     for h in holdings
                 ),
                 cash=row.cash,

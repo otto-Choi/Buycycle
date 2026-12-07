@@ -53,6 +53,10 @@ export const newRequestKey = () => crypto.randomUUID()
 
 export const won = (value: number) => `${value.toLocaleString('ko-KR')}원`
 
+export const signedWon = (value: number) => `${value > 0 ? '+' : ''}${won(value)}`
+
+export const signedRate = (profit: number, base: number) => `${profit > 0 ? '+' : ''}${((profit / base) * 100).toFixed(2)}%`
+
 export const shares = (value: number) => `${value.toLocaleString('ko-KR')}주`
 
 export function useOnMount(task: () => unknown) {

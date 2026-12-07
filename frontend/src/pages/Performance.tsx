@@ -6,12 +6,10 @@ import { Skeleton } from '@astryxdesign/core/Skeleton'
 import { Switch } from '@astryxdesign/core/Switch'
 import { Text } from '@astryxdesign/core/Text'
 import { useState } from 'react'
-import { api, call, useAction, useOnMount, won, type Schemas } from '../api'
+import { api, call, signedWon, useAction, useOnMount, won, type Schemas } from '../api'
 import { INTEREST_TAX, performanceRows } from '../chartData'
 import { PerformanceChart } from '../charts'
 import { ErrorBanner, Section, Tile } from '../parts'
-
-const signedWon = (value: number) => `${value > 0 ? '+' : ''}${won(value)}`
 
 export function PerformanceCard() {
   const { error, run } = useAction()
