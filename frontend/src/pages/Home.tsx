@@ -9,21 +9,22 @@ import { Skeleton } from '@astryxdesign/core/Skeleton'
 import { Text } from '@astryxdesign/core/Text'
 import { VStack } from '@astryxdesign/core/VStack'
 import { useState } from 'react'
-import { api, call, shares, useAction, useOnMount, won, type OrderView, type Schemas } from '../api'
+import { api, call, shares, signedRate, signedWon, totalProfit, useAction, useOnMount, won, type OrderView, type Schemas } from '../api'
 import { CompositionDonut, GapChart } from '../charts'
 import { compositionParts, label, percent, weightRows } from '../chartData'
-import { ErrorBanner, Section, Status, Tile } from '../parts'
+import { ErrorBanner, Gain, Section, Status, Tile } from '../parts'
 import { FitTable } from '../table'
 import { PerformanceCard } from './Performance'
 import { isWaiting, orderTone, reservationTone } from '../status'
 
-type WeightLine = Schemas['WeightLine']
+type WeightLine = Schemas['WeightLine'] & { purchase_amount: number | null }
 type Reservation = Schemas['ReservationView']
 
 const gapText = (line: WeightLine) => {
   const gap = line.weight - line.target_weight
   return `${gap > 0 ? '+' : ''}${percent(gap)}p`
 }
+const rateText = (l: WeightLine) => (l.purchase_amount ? signedRate(l.value - l.purchase_amount, l.purchase_amount) : '-')
 
 const WEIGHT_COLUMNS = [
   { key: 'stock_code', header: '종목', renderCell: (l: WeightLine) => label(l) },
@@ -31,6 +32,14 @@ const WEIGHT_COLUMNS = [
   { key: 'weight', header: '지금', align: 'end' as const, renderCell: (l: WeightLine) => percent(l.weight) },
   { key: 'target_weight', header: '목표', align: 'end' as const, renderCell: (l: WeightLine) => percent(l.target_weight) },
   { key: 'gap', header: '차이', align: 'end' as const, renderCell: gapText },
+  {
+    key: 'rate',
+    header: '수익률',
+    align: 'end' as const,
+    fit: rateText,
+    fitAs: 'token' as const,
+    renderCell: (l: WeightLine) => (l.purchase_amount ? <Gain value={l.value - l.purchase_amount} label={rateText(l)} /> : '-'),
+  },
 ]
 
 const ORDER_COLUMNS = [
@@ -105,6 +114,9 @@ export function Home() {
   const account = overview?.account
   const stocks = account ? account.holdings.reduce((sum, h) => sum + h.value, 0) : 0
   const open = orders.filter(o => o.can_cancel || o.can_check_fill)
+  const total = account ? totalProfit(account.holdings) : null
+  const purchases = new Map(account?.holdings.map(h => [h.stock_code, h.purchase_amount ?? null]))
+  const weights = overview ? overview.weights.map(w => ({ ...w, purchase_amount: purchases.get(w.stock_code) ?? null })) : []
 
   return (
     <VStack gap={6}>
@@ -124,9 +136,17 @@ export function Home() {
         !error && <Skeleton height={320} />
       ) : (
         <>
-          <Grid columns={{ minWidth: 200, max: 4, repeat: 'fit' }} gap={4}>
+          <Grid columns={{ minWidth: 200, max: 5, repeat: 'fit' }} gap={4}>
             <Tile label="총평가금액" value={won(account.total_value)} />
             <Tile label="주식 평가" value={won(stocks)} note={`${account.holdings.length}종목 보유`} />
+            {total && (
+              <Tile
+                label="평가손익"
+                value={signedWon(total.profit)}
+                tag={<Gain value={total.profit} label={signedRate(total.profit, total.purchase)} />}
+                note={`매입 ${won(total.purchase)}`}
+              />
+            )}
             <Tile label="예수금(D+2)" value={won(account.cash)} />
             <Tile label="주문가능금액" value={won(account.orderable_cash)} />
           </Grid>
@@ -152,7 +172,7 @@ export function Home() {
           <Divider />
           <Grid columns={{ minWidth: 440, max: 2, repeat: 'fit' }} gap={4}>
             <Section title="종목별 비중" link={['목표 비중 편집', '#targets']}>
-              <FitTable data={overview.weights} columns={WEIGHT_COLUMNS} idKey="stock_code" density="compact" />
+              <FitTable data={weights} columns={WEIGHT_COLUMNS} idKey="stock_code" density="compact" />
             </Section>
             <Section title={open.length ? `최근 주문 (미체결 ${open.length}건)` : '최근 주문'} link={['주문과 체결', '#orders']}>
               {orders.length ? (

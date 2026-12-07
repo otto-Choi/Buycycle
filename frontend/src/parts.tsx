@@ -144,7 +144,7 @@ export function Status({ tone, label }: { tone: 'success' | 'warning' | 'error' 
   )
 }
 
-export function Tile({ label, value, note }: { label: string; value: string; note?: string }) {
+export function Tile({ label, value, note, tag }: { label: string; value: string; note?: string; tag?: ReactNode }) {
   return (
     <Card>
       <VStack gap={2}>
@@ -154,6 +154,7 @@ export function Tile({ label, value, note }: { label: string; value: string; not
         <Heading level={2} accessibilityLevel={4}>
           {value}
         </Heading>
+        {tag && <HStack>{tag}</HStack>}
         {note && (
           <Text type="supporting" color="secondary">
             {note}

@@ -57,6 +57,12 @@ export const signedWon = (value: number) => `${value > 0 ? '+' : ''}${won(value)
 
 export const signedRate = (profit: number, base: number) => `${profit > 0 ? '+' : ''}${((profit / base) * 100).toFixed(2)}%`
 
+export function totalProfit(items: { value: number; purchase_amount?: number | null }[]) {
+  const known = items.filter(i => i.purchase_amount)
+  const purchase = known.reduce((sum, i) => sum + (i.purchase_amount ?? 0), 0)
+  return purchase ? { purchase, profit: known.reduce((sum, i) => sum + i.value, 0) - purchase } : null
+}
+
 export const shares = (value: number) => `${value.toLocaleString('ko-KR')}주`
 
 export function useOnMount(task: () => unknown) {

@@ -2,7 +2,7 @@ import { Button } from '@astryxdesign/core/Button'
 import { HStack } from '@astryxdesign/core/HStack'
 import { Text } from '@astryxdesign/core/Text'
 import { useState, type ReactNode } from 'react'
-import { api, call, newRequestKey, shares, signedRate, signedWon, useAction, useOnMount, useStockNames, won, type OrderView, type Schemas } from '../api'
+import { api, call, newRequestKey, shares, signedRate, signedWon, totalProfit, useAction, useOnMount, useStockNames, won, type OrderView, type Schemas } from '../api'
 import { percent } from '../chartData'
 import { ErrorBanner, Figures, Gain, Note, OrderResults, Page, Section } from '../parts'
 import { FitTable } from '../table'
@@ -43,10 +43,9 @@ function rowsOf(summary: Summary, targets: Schemas['TargetWeight'][], names: Rec
 }
 
 function totals(rows: Row[]): [string, ReactNode][] {
-  const known = rows.filter(r => r.purchase_amount)
-  const purchase = known.reduce((sum, r) => sum + (r.purchase_amount ?? 0), 0)
-  if (!purchase) return []
-  const profit = known.reduce((sum, r) => sum + r.value, 0) - purchase
+  const total = totalProfit(rows)
+  if (!total) return []
+  const { purchase, profit } = total
   return [
     ['매입금액', won(purchase)],
     ['평가손익', <Gain key="profit" value={profit} label={`${signedWon(profit)} (${signedRate(profit, purchase)})`} />],
