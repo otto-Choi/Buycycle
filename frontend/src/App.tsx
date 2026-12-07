@@ -1,5 +1,8 @@
 import { AppShell } from '@astryxdesign/core/AppShell'
 import { Banner } from '@astryxdesign/core/Banner'
+import { HStack } from '@astryxdesign/core/HStack'
+import { StatusDot } from '@astryxdesign/core/StatusDot'
+import { Token } from '@astryxdesign/core/Token'
 import { Layout, LayoutContent } from '@astryxdesign/core/Layout'
 import { SideNav, SideNavHeading, SideNavItem, SideNavSection } from '@astryxdesign/core/SideNav'
 import { Spinner } from '@astryxdesign/core/Spinner'
@@ -39,19 +42,24 @@ export default function App() {
     return () => window.removeEventListener('hashchange', follow)
   }, [])
 
-  const banner = error ? (
-    <Banner status="error" title={error} />
-  ) : (
-    info && (
-      <Banner status={info.mode === 'paper' ? 'info' : 'error'} title={`현재 모드: ${info.mode_label}`} />
-    )
+  const live = info?.mode === 'live'
+  const trading = live && info.orders_enabled
+  const mode = info && (
+    <HStack>
+      <Token
+        label={info.mode_label}
+        description="현재 모드"
+        color={!live ? 'gray' : trading ? 'green' : 'yellow'}
+        icon={<StatusDot variant={!live ? 'neutral' : trading ? 'success' : 'warning'} label="현재 모드" isPulsing={trading} />}
+      />
+    </HStack>
   )
 
   return (
     <AppShell
-      banner={banner}
+      banner={error && <Banner status="error" title={error} />}
       sideNav={
-        <SideNav header={<SideNavHeading heading="Buycycle" />}>
+        <SideNav header={<SideNavHeading heading="Buycycle" />} topContent={mode}>
           <SideNavSection title="메뉴" isHeaderHidden>
             {PAGES.map(p => (
               <SideNavItem key={p.id} label={p.label} href={`#${p.id}`} isSelected={p.id === page.id} />

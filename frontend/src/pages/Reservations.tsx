@@ -201,6 +201,7 @@ export function Reservations({ info }: { info: Info }) {
             />
           )}
           <Section title="진행 중인 예약">
+            <Note>{info.order_time_text}</Note>
             {active.length ? <FitTable data={active} columns={activeColumns} idKey="id" /> : <Text>진행 중인 예약이 없습니다.</Text>}
           </Section>
           {finished.length > 0 && (

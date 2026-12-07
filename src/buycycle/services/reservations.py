@@ -62,6 +62,12 @@ COMMANDS_TEXT = (
 )
 PLAN_ALERT_TEXT = f"전날 {clock_text(EVENING_START)} 뒤 실행에서 계획 알림"
 ORDER_STEP_TEXT = f"거래일 오전에 직전 알림 뒤 {PRE_ORDER_WAIT.seconds // 60}분 기다렸다가 주문"
+ORDER_TIME_TEXT = (
+    f"주문 예정: 거래일 {clock_text(ORDER_WINDOW_START)}. 실행기가 "
+    f"{clock_text((datetime.combine(date.min, ORDER_WINDOW_START) - PRE_ORDER_WAIT).time())}"
+    f"까지 돌면 이 시각에, 늦게 돌면 실행 {PRE_ORDER_WAIT.seconds // 60}분 뒤에 주문하고, "
+    f"그 시각이 {clock_text(ORDER_WINDOW_END)} 뒤면 다음 영업일로 옮깁니다"
+)
 
 
 class ReservationStatus(StrEnum):

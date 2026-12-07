@@ -166,7 +166,11 @@ def test_targets_round_trip_and_the_overview_follows(client: TestClient) -> None
 
 
 def test_buy_order_and_fill_check_flow(client: TestClient) -> None:
-    assert ok(client, "GET", "/api/info")["mode_label"] == "모의투자"
+    info = ok(client, "GET", "/api/info")
+    assert (info["mode_label"], info["orders_enabled"]) == ("모의투자", True)
+    assert str(info["order_time_text"]).startswith(
+        "주문 예정: 거래일 9시 30분. 실행기가 9시 20분까지 돌면 이 시각에, 늦게 돌면 실행 10분 뒤에"
+    )
     quote = ok(client, "POST", "/api/buy/quote", {"stock_code": "069500", "amount": 100_000})
     assert (quote["price"], quote["quantity"], quote["estimated_cost"], quote["leftover"]) == (
         10_000,

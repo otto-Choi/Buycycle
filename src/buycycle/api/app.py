@@ -13,6 +13,7 @@ from buycycle.config import PROJECT_ROOT, Settings
 from buycycle.services import (
     FILL_WAIT_SECONDS,
     ORDER_STEP_TEXT,
+    ORDER_TIME_TEXT,
     PLAN_ALERT_TEXT,
     REBALANCE_MODE_LABELS,
     AccountSummary,
@@ -57,9 +58,11 @@ class Info(BaseModel):
     mode: str
     mode_label: str
     mode_labels: dict[str, str]
+    orders_enabled: bool
     rebalance_modes: list[ModeOption]
     fill_wait_minutes: int
     reservation_text: str
+    order_time_text: str
 
 
 class ErrorReply(BaseModel):
@@ -166,11 +169,13 @@ def create_app() -> FastAPI:
             mode_label=MODE_LABELS.get(services.mode, services.mode)
             + ("" if services.alerts.orders_enabled else QUERY_ONLY_TEXT),
             mode_labels=MODE_LABELS,
+            orders_enabled=services.alerts.orders_enabled,
             rebalance_modes=[
                 ModeOption(value=m, label=REBALANCE_MODE_LABELS[m]) for m in RebalanceMode
             ],
             fill_wait_minutes=FILL_WAIT_SECONDS // 60,
             reservation_text=f"{PLAN_ALERT_TEXT}, {ORDER_STEP_TEXT}하고 결과를 알립니다.",
+            order_time_text=f"{ORDER_TIME_TEXT}.",
         )
 
     @app.get("/api/account")
