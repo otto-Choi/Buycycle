@@ -1,2 +1,3 @@
 # astryx doctor compares this generated file byte for byte
 frontend/src/astryx-themes.ts text eol=lf
+*.bat text eol=crlf

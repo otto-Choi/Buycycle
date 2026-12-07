@@ -115,3 +115,4 @@
 - 실전 전환 체크리스트(D-088): 실제 12월 사이클과 압축 6달 시험으로 1단계를 채우고, 실전 조회·1주 매수·매도·취소 결과를 2·3단계에 적음
 - 구현 요청 확인 훅(`implementation_gate`) 제거: 훅과 테스트, 규칙 표 줄, `memory/working-rules.md`를 지우고 mypy 대상에서 `.claude/hooks`를 뺌
 - 화면 패키지 관리자 pnpm 전환(D-089): `pnpm-lock.yaml`(버전 그대로 가져옴), `packageManager`, `pnpm-workspace.yaml`(esbuild만 설치 스크립트 허용), poe·검증 스크립트·CI·문서의 명령을 pnpm으로. npm·npx·`package-lock.json`이 다시 생기면 `test_frontend_uses_only_pnpm`이 실패
+- 더블클릭 실행 파일을 최상단으로: `scripts/ui.bat`을 `ui.bat`으로 옮기고(`scripts/` 삭제), 예약 실행기를 켜는 `runner-on.bat` 추가. `.bat`은 `.gitattributes`로 CRLF 고정
