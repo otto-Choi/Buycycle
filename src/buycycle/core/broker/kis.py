@@ -31,6 +31,9 @@ EXPIRED_TOKEN_CODE = "EGW00123"
 AUTH_ERROR_CODES = frozenset({INVALID_TOKEN_CODE, EXPIRED_TOKEN_CODE})
 # EGW00201 초당 거래건수 초과: 게이트웨이가 처리 전에 거절하므로 주문도 다시 보내도 된다.
 RATE_LIMIT_CODE = "EGW00201"
+# EGW00215 원장의 초당 거래건수 초과: 같은 계좌를 여러 프로세스가 함께 조회할 때 나온다.
+# 원장까지 간 요청이라 조회만 다시 보낸다.
+LEDGER_RATE_LIMIT_CODE = "EGW00215"
 RATE_LIMIT_ATTEMPTS = 5
 
 PRICE_PATH = "/uapi/domestic-stock/v1/quotations/inquire-price"
@@ -449,7 +452,10 @@ class KisClient:
             response = self._send(method, path, headers, params, json)
             body = _json_body(response)
             msg_cd = str(body.get("msg_cd", ""))
-            if msg_cd != RATE_LIMIT_CODE:
+            retry = (
+                {RATE_LIMIT_CODE, LEDGER_RATE_LIMIT_CODE} if method == "GET" else {RATE_LIMIT_CODE}
+            )
+            if msg_cd not in retry:
                 break
         if msg_cd in AUTH_ERROR_CODES:
             raise _KisAuthError(msg_cd)

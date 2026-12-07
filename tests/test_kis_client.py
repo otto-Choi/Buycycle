@@ -96,6 +96,30 @@ def test_retries_rate_limited_order_without_rejecting_it() -> None:
     assert ack.order_no == "0000117"
 
 
+LEDGER_RATE_LIMITED = {
+    "rt_cd": "1",
+    "msg_cd": "EGW00215",
+    "msg1": "원장에서 허용 가능한 초당 거래건수를 초과하였습니다.",
+}
+
+
+@responses.activate
+def test_retries_ledger_rate_limited_query() -> None:
+    responses.get(PAPER.base_url + PRICE_PATH, status=500, json=LEDGER_RATE_LIMITED)
+    add_price()
+
+    assert make_client(MemoryTokenStore(valid_token())).get_price("069500") == 35_000
+
+
+@responses.activate
+def test_does_not_resend_ledger_rate_limited_order() -> None:
+    responses.post(PAPER.base_url + ORDER_PATH, status=500, json=LEDGER_RATE_LIMITED)
+
+    with pytest.raises(OrderRejectedError, match="EGW00215"):
+        make_client(MemoryTokenStore(valid_token())).buy_market("069500", 3)
+    assert len(responses.calls) == 1
+
+
 @responses.activate
 def test_gives_up_after_repeated_rate_limit() -> None:
     responses.get(PAPER.base_url + PRICE_PATH, status=500, json=RATE_LIMITED)
