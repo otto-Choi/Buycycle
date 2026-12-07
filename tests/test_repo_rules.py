@@ -372,8 +372,7 @@ PAGE_FEATURES = {
     "Orders.tsx": ["orders-fill.md"],
     "Performance.tsx": ["home.md"],
     "Rebalance.tsx": ["sell-plan.md", "reservations.md"],
-    "Reservations.tsx": ["reservations.md"],
-    "Runner.tsx": ["runner.md", "home.md"],
+    "Reservations.tsx": ["reservations.md", "runner.md", "home.md"],
     "Targets.tsx": ["targets.md"],
     "Trade.tsx": ["buy.md", "sell-one.md"],
 }

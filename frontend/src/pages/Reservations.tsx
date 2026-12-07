@@ -1,23 +1,43 @@
 import { Banner } from '@astryxdesign/core/Banner'
 import { Button } from '@astryxdesign/core/Button'
-import { HStack } from '@astryxdesign/core/HStack'
+import { Collapsible } from '@astryxdesign/core/Collapsible'
 import { DateInput } from '@astryxdesign/core/DateInput'
+import { Grid } from '@astryxdesign/core/Grid'
+import { Heading } from '@astryxdesign/core/Heading'
+import { HStack } from '@astryxdesign/core/HStack'
+import { MetadataList, MetadataListItem } from '@astryxdesign/core/MetadataList'
+import { Skeleton } from '@astryxdesign/core/Skeleton'
+import { Switch } from '@astryxdesign/core/Switch'
 import { Text } from '@astryxdesign/core/Text'
 import { useToast } from '@astryxdesign/core/Toast'
 import { VStack } from '@astryxdesign/core/VStack'
 import type { ISODateString } from '@astryxdesign/core/Calendar'
 import { useState } from 'react'
 import { DEFAULT_MODE_AMOUNT, api, call, requestAmount, useAction, useOnMount, won, type Info, type Schemas } from '../api'
-import { FormCard, ErrorBanner, Lines, ModeAmountFields, Note, Page, Status } from '../parts'
-import { FitTable } from '../table'
-import { reservationTone } from '../status'
 import { EDIT_TEXT, EditReservation } from '../editReservation'
+import { ErrorBanner, Lines, ModeAmountFields, Note, Section, Status } from '../parts'
+import { isWaiting, reservationTone } from '../status'
+import { FitTable } from '../table'
+import { Monthly } from './Home'
 
 type Reservation = Schemas['ReservationView']
 type Resolution = Schemas['Resolution']
+type RunnerStatus = Schemas['RunnerStatus']
 
 const CANCEL_TEXT = '예약 취소'
 const actionLabels = (r: Reservation) => [...(r.can_cancel ? [CANCEL_TEXT, EDIT_TEXT] : []), ...r.resolutions.map(option => option.label)]
+const isActive = (r: Reservation) => isWaiting(r.status) || r.resolutions.length > 0
+const byTradeDate = (a: Reservation, b: Reservation) => a.trade_date.localeCompare(b.trade_date)
+
+const COLUMNS = [
+  { key: 'id', header: '번호' },
+  { key: 'monthly', header: '구분', renderCell: (r: Reservation) => (r.monthly ? '정기' : '임의') },
+  { key: 'trade_date', header: '거래일' },
+  { key: 'mode_label', header: '방식' },
+  { key: 'amount', header: '금액', align: 'end' as const, renderCell: (r: Reservation) => (r.amount === null ? '' : won(r.amount)) },
+  { key: 'status_label', header: '상태', fit: (r: Reservation) => r.status_label, fitAs: 'status' as const, renderCell: (r: Reservation) => <Status tone={reservationTone(r.status)} label={r.status_label} /> },
+  { key: 'message', header: '메모', renderCell: (r: Reservation) => r.message ?? '' },
+]
 
 export function Reservations({ info }: { info: Info }) {
   const { error, running, run } = useAction()
@@ -25,15 +45,26 @@ export function Reservations({ info }: { info: Info }) {
   const [input, setInput] = useState(DEFAULT_MODE_AMOUNT)
   const [tradeDate, setTradeDate] = useState<ISODateString | undefined>(undefined)
   const [reserved, setReserved] = useState<Schemas['Reserved'] | null>(null)
-  const [reservations, setReservations] = useState<Reservation[] | null>(null)
+  const [runner, setRunner] = useState<RunnerStatus | null>(null)
+  const [reservations, setReservations] = useState<Reservation[]>([])
+  const [month, setMonth] = useState('')
   const [editing, setEditing] = useState<Reservation | null>(null)
 
   async function load() {
-    const reply = await run('list', () => call(api.GET('/api/reservations')))
-    if (reply) setReservations(reply)
+    const reply = await run('load', () => Promise.all([call(api.GET('/api/runner')), call(api.GET('/api/reservations'))]))
+    if (reply) {
+      setRunner(reply[0])
+      setReservations(reply[1])
+      setMonth(new Date().toLocaleDateString('sv-SE').slice(0, 7))
+    }
   }
 
   useOnMount(load)
+
+  async function switchRunner(enabled: boolean) {
+    const reply = await run('runner', () => call(api.PUT('/api/runner', { body: { enabled } })))
+    if (reply) setRunner(reply)
+  }
 
   async function reserve() {
     setReserved(null)
@@ -66,14 +97,8 @@ export function Reservations({ info }: { info: Info }) {
     }
   }
 
-  const columns = [
-    { key: 'id', header: '번호' },
-    { key: 'monthly', header: '구분', renderCell: (r: Reservation) => (r.monthly ? '정기' : '임의') },
-    { key: 'trade_date', header: '거래일' },
-    { key: 'mode_label', header: '방식' },
-    { key: 'amount', header: '금액', align: 'end' as const, renderCell: (r: Reservation) => (r.amount === null ? '' : won(r.amount)) },
-    { key: 'status_label', header: '상태', fit: (r: Reservation) => r.status_label, fitAs: 'status' as const, renderCell: (r: Reservation) => <Status tone={reservationTone(r.status)} label={r.status_label} /> },
-    { key: 'message', header: '메모', renderCell: (r: Reservation) => r.message ?? '' },
+  const activeColumns = [
+    ...COLUMNS,
     {
       key: 'actions',
       header: '',
@@ -112,37 +137,79 @@ export function Reservations({ info }: { info: Info }) {
       ),
     },
   ]
-  const unconfirmed = reservations?.filter(r => r.resolutions.length).map(r => `${r.id}번`) ?? []
+  const active = reservations.filter(isActive).sort(byTradeDate)
+  const finished = reservations.filter(r => !isActive(r))
+  const unconfirmed = reservations.filter(r => r.resolutions.length).map(r => `${r.id}번`)
 
   return (
-    <Page title="예약 거래">
-      <Note>{info.reservation_text} OS 스케줄러가 buycycle run-reservations를 실행해야 하고, 예약 실행기 탭에서 실행기를 켜 두어야 합니다.</Note>
-      <FormCard>
-        <ModeAmountFields info={info} value={input} onChange={setInput} />
-        <DateInput label="거래일" placeholder="비우면 다음 영업일" format="system_date" value={tradeDate} onChange={setTradeDate} hasClear />
-        <HStack>
-          <Button label="예약" variant="primary" isLoading={running === 'reserve'} onClick={reserve} />
-        </HStack>
-      </FormCard>
+    <VStack gap={6}>
+      <HStack hAlign="between" vAlign="center">
+        <Heading level={2}>예약 거래</Heading>
+        <Button label="새로 고침" isLoading={running === 'load'} onClick={load} />
+      </HStack>
+      <Note>{info.reservation_text} OS 스케줄러가 buycycle run-reservations를 실행하고, 아래 예약 실행기가 켜져 있어야 진행합니다.</Note>
       <ErrorBanner message={error} />
-      {unconfirmed.length > 0 && (
-        <Banner
-          status="warning"
-          title="주문이 나간 뒤 실패한 예약이 있습니다"
-          description={`예약 ${unconfirmed.join(', ')}: 주문과 체결에서 결과를 본 뒤 표의 버튼으로 남은 금액을 어떻게 할지 골라 주세요.`}
-        />
+      {!runner ? (
+        !error && <Skeleton height={320} />
+      ) : (
+        <>
+          <Grid columns={{ minWidth: 360, max: 2, repeat: 'fit' }} gap={4}>
+            <Section title="실행기">
+              <VStack gap={4}>
+                <Switch
+                  label="예약 실행기"
+                  description="끄면 run-reservations가 계획 알림과 주문을 하지 않고, 주문 직전 대기 중이던 예약도 주문하지 않습니다."
+                  value={runner.enabled}
+                  isLoading={running === 'runner'}
+                  onChange={switchRunner}
+                />
+                <MetadataList>
+                  <MetadataListItem label="모드">{info.mode_label}</MetadataListItem>
+                  <MetadataListItem label="상태">
+                    <Status tone={runner.enabled ? 'success' : 'neutral'} label={runner.enabled ? '켜짐' : '꺼짐'} />
+                  </MetadataListItem>
+                  <MetadataListItem label="마지막 실행">
+                    {runner.last_run_at ? (
+                      <Text>{runner.last_run_at.slice(0, 16).replace('T', ' ')}</Text>
+                    ) : (
+                      <Text color="secondary">기록 없음</Text>
+                    )}
+                  </MetadataListItem>
+                </MetadataList>
+                {runner.last_run_at && <Lines text={runner.last_run.join('\n') || '할 일이 없습니다.'} />}
+              </VStack>
+            </Section>
+            <Monthly monthlyAmount={runner.monthly_amount} carryBalance={runner.carry_balance} reservations={reservations} month={month} />
+          </Grid>
+          <Section title="새 예약">
+            <ModeAmountFields info={info} value={input} onChange={setInput} />
+            <DateInput label="거래일" placeholder="비우면 다음 영업일" format="system_date" value={tradeDate} onChange={setTradeDate} hasClear />
+            <HStack>
+              <Button label="예약" variant="primary" isLoading={running === 'reserve'} onClick={reserve} />
+            </HStack>
+            {reserved && (
+              <Banner status="success" title={reserved.description}>
+                <Lines text={reserved.plan_text} />
+              </Banner>
+            )}
+          </Section>
+          {unconfirmed.length > 0 && (
+            <Banner
+              status="warning"
+              title="주문이 나간 뒤 실패한 예약이 있습니다"
+              description={`예약 ${unconfirmed.join(', ')}: 주문과 체결에서 결과를 본 뒤 표의 버튼으로 남은 금액을 어떻게 할지 골라 주세요.`}
+            />
+          )}
+          <Section title="진행 중인 예약">
+            {active.length ? <FitTable data={active} columns={activeColumns} idKey="id" /> : <Text>진행 중인 예약이 없습니다.</Text>}
+          </Section>
+          {finished.length > 0 && (
+            <Collapsible trigger={`끝난 예약 (${finished.length}건)`} defaultIsOpen={false}>
+              <FitTable data={finished} columns={COLUMNS} idKey="id" />
+            </Collapsible>
+          )}
+        </>
       )}
-      {reserved && (
-        <Banner status="success" title={reserved.description}>
-          <Lines text={reserved.plan_text} />
-        </Banner>
-      )}
-      {reservations &&
-        (reservations.length ? (
-          <FitTable data={reservations} columns={columns} idKey="id" />
-        ) : (
-          <Text>예약이 없습니다.</Text>
-        ))}
       {editing && (
         <EditReservation
           info={info}
@@ -153,6 +220,6 @@ export function Reservations({ info }: { info: Info }) {
           }}
         />
       )}
-    </Page>
+    </VStack>
   )
 }
