@@ -3,7 +3,7 @@
 # Buycycle
 
 한국투자증권(KIS) Open API로 ISA 계좌의 ETF를 매달 초 목표 비중에 맞춰 자동 매수하는 시스템.
-Python, SQLite + SQLAlchemy, FastAPI, React(Vite + TypeScript, Astryx), OS 스케줄러. uv, pytest, ruff, pydantic-settings, npm. 핵심 로직(core), 서비스(services), API(api)와 화면(`frontend/`), 작업 명령(jobs)을 분리한다. 월 기본 150만원, 여윳돈 추가 납입 가능. 매수 계획/직전/체결을 텔레그램으로 알림.
+Python, SQLite + SQLAlchemy, FastAPI, React(Vite + TypeScript, Astryx), OS 스케줄러. uv, pytest, ruff, pydantic-settings, pnpm. 핵심 로직(core), 서비스(services), API(api)와 화면(`frontend/`), 작업 명령(jobs)을 분리한다. 월 기본 150만원, 여윳돈 추가 납입 가능. 매수 계획/직전/체결을 텔레그램으로 알림.
 
 - 계획과 단계: [docs/plan.md](docs/plan.md)
 - 작업 로그: [docs/log.md](docs/log.md), 의사결정: [docs/decisions.md](docs/decisions.md)
@@ -27,7 +27,8 @@ Python, SQLite + SQLAlchemy, FastAPI, React(Vite + TypeScript, Astryx), OS 스�
 | 화면·명령의 출력 문구나 동작을 바꾸면 같은 변경에서 `.claude/skills/verify-buycycle/features/`의 해당 기능 파일도 고친다 | 화면 페이지의 표 머리글·라벨·제목이 그 페이지의 기능 파일에 있어야 한다: `tests/test_repo_rules.py::test_screen_labels_are_in_feature_map`(페이지 → 기능 파일은 `PAGE_FEATURES`, 새 페이지는 거기 없으면 실패). 바뀐 동작·지운 문구는 판단 사항(인용 문구 검사는 f-string 조합 때문에 66건 오탐)이라 주기 점검 `/pstack:maintain-verification-skill` |
 | 화면·명령·알림 문구의 시각과 대기 시간은 동작을 정하는 상수에서 만든다 (`services/trading_hours.py`의 `clock_text`·`ORDER_WINDOW_TEXT`, `services/reservations.py`의 `PLAN_ALERT_TEXT`·`ORDER_STEP_TEXT`). 화면(`frontend/`)은 `GET /api/info`로 받는다 | `tests/test_repo_rules.py::test_texts_take_times_from_constants`(`src/` 문자열과 `frontend/src/` 줄의 `N시`·`N분`·`N초` 금지) |
 | 화면의 API 요청·응답 타입은 손으로 쓰지 않고 API 명세에서 만든다 (D-072) | 구조: `frontend/src/schema.d.ts`를 `frontend/openapi.json`에서 생성하고 `openapi-fetch`가 경로·본문·응답을 `tsc`로 검사. `tests/test_api.py::test_frontend_schema_is_current`(API를 바꾸고 `uv run poe api-schema`를 안 하면 실패) |
-| 화면은 Astryx 컴포넌트와 토큰으로만 만든다(원시 `<div>`·`<span>`, 인라인 스타일, 직접 쓴 색·px 금지, `frontend/AGENTS.md`) | `frontend/scripts/astryx-purity.mjs`(`astryx doctor --built .`의 경고를 실패로), `npm --prefix frontend run check` |
+| 화면은 Astryx 컴포넌트와 토큰으로만 만든다(원시 `<div>`·`<span>`, 인라인 스타일, 직접 쓴 색·px 금지, `frontend/AGENTS.md`) | `frontend/scripts/astryx-purity.mjs`(`astryx doctor --built .`의 경고를 실패로), `pnpm --dir frontend run check` |
+| 화면 패키지는 pnpm으로 설치·실행한다(`pnpm --dir frontend …`, `pnpm exec`). 다른 패키지 관리자의 명령과 잠금 파일을 쓰지 않는다 (D-089) | `tests/test_repo_rules.py::test_frontend_uses_only_pnpm`(추적 파일에 다른 패키지 관리자의 명령·잠금 파일이 나오면 실패, 기록 문서 제외). 구조: `frontend/package.json`의 `packageManager`, CI는 `pnpm install --frozen-lockfile` |
 | 화면의 표는 `frontend/src/table.tsx`의 `FitTable`로 만든다. 열 최소 너비를 머리글·셀 글자의 실제 폭으로 잡아 한두 글자가 다음 줄로 넘어가지 않게 하고, 좁으면 표가 옆으로 스크롤된다 | 구조 + 린트: `frontend/.oxlintrc.json`의 `no-restricted-imports`(`@astryxdesign/core/Table`의 `Table`·`pixel`·`proportional`은 `table.tsx`에서만) |
 | 주문 API는 이 PC에서만 받는다: 127.0.0.1에 붙이고, 다른 `Host`와 JSON 아닌 본문은 거부 (D-072) | `tests/test_api.py::test_only_local_hosts_are_served`, `test_form_posts_are_not_read_as_json` |
 | `FakeBroker`는 `Broker`의 모든 인자를 KIS처럼 쓴다(날짜, 매수·매도, 지점). 날짜를 쓰려면 `today`를 넘긴다(앱은 넘기고, 없으면 하루짜리 가짜) | `tests/test_repo_rules.py::test_fake_broker_uses_every_broker_argument` |

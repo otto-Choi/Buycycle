@@ -42,8 +42,8 @@ test = "pytest"
 format = "ruff format"
 fix = "ruff check --fix"
 api-schema = { script = "buycycle.api.app:write_schema", help = "API 명세를 frontend/openapi.json에 쓴다" }
-frontend = { shell = "npm --prefix frontend run check", help = "화면 타입 생성, 타입 검사, 린트, Astryx 규칙" }
-ui = { shell = "npm --prefix frontend run build && uvicorn --factory buycycle.api.app:create_app --host 127.0.0.1 --port 8501", help = "화면을 빌드하고 http://127.0.0.1:8501 에서 실행" }
+frontend = { shell = "pnpm --dir frontend run check", help = "화면 타입 생성, 타입 검사, 린트, Astryx 규칙" }
+ui = { shell = "pnpm --dir frontend run build && uvicorn --factory buycycle.api.app:create_app --host 127.0.0.1 --port 8501", help = "화면을 빌드하고 http://127.0.0.1:8501 에서 실행" }
 
 [tool.poe.tasks.check]
 help = "린트, 포맷 확인, 타입 검사, import 방향 검사, 테스트, 화면 검사를 순서대로 실행"

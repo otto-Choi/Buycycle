@@ -3,11 +3,12 @@
   "private": true,
   "version": "0.0.0",
   "type": "module",
+  "packageManager": "pnpm@12.26.0",
   "scripts": {
     "types": "openapi-typescript openapi.json -o src/schema.d.ts",
-    "dev": "npm run types && vite",
-    "build": "npm run types && tsc -b && vite build",
-    "check": "npm run types && tsc -b && oxlint --deny-warnings && node scripts/astryx-purity.mjs"
+    "dev": "pnpm run types && vite",
+    "build": "pnpm run types && tsc -b && vite build",
+    "check": "pnpm run types && tsc -b && oxlint --deny-warnings && node scripts/astryx-purity.mjs"
   },
   "dependencies": {
     "@astryxdesign/core": "0.7.19",

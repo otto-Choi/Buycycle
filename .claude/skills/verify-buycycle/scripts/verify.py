@@ -17,7 +17,7 @@ ROOT = REPO / ".cache" / "verify-buycycle"
 RUNS = ROOT / "runs"
 EVIDENCE = ROOT / "evidence"
 APP_FACTORY = "buycycle.api.app:create_app"
-NPM = shutil.which("npm") or "npm"
+PNPM = shutil.which("pnpm") or "pnpm"
 DEFAULT_PORT = 8599
 READY_TIMEOUT_SECONDS = 90
 CLI_ENTRY = "import sys; from buycycle.jobs.cli import main; sys.exit(main(sys.argv[1:]))"
@@ -96,7 +96,7 @@ def do_launch(broker: str, port: int, targets: Path | None, holdings: dict[str, 
     }
     log = (run_dir / "server.log").open("wb")
     built = subprocess.run(
-        [NPM, "--prefix", "frontend", "run", "build"],
+        [PNPM, "--dir", "frontend", "run", "build"],
         cwd=REPO,
         stdout=log,
         stderr=subprocess.STDOUT,

@@ -630,3 +630,14 @@
 - 남는 것: 대기 중 텔레그램 `/cancel N`으로 멈추는 일은 단위 테스트로만 확인했다. 실제 텔레그램에서는 `/cancel 999`의 답장만 확인했다. 모의 잔고와 MTS(모의투자)의 대조도 하지 않았다.
 - 검토한 대안
   - 2027-01 실제 사이클을 기다림: 한 달이 늦어진다. 그 사이클이 더 확인하는 것은 달력에 묶인 두 가지뿐인데, 이 둘은 12월에 이미 봤다.
+
+## D-089. 화면 패키지 관리자를 npm에서 pnpm으로 옮긴다 (2026-12-07)
+- 결정: `frontend/`의 의존성 설치와 실행을 pnpm으로 한다.
+  - `pnpm import`로 `package-lock.json`의 버전을 그대로 `pnpm-lock.yaml`에 옮기고 `package-lock.json`을 지운다.
+  - `package.json`의 `packageManager`(`pnpm@12.26.0`)로 버전을 정한다. CI는 `pnpm/action-setup`이 이 값을 읽고 `pnpm install --frozen-lockfile`로 설치한다.
+  - 명령은 `pnpm --dir frontend …`(poe `frontend`·`ui`, 검증 스크립트)와 `pnpm exec astryx`(Astryx 규칙 검사)로 부른다. `frontend/AGENTS.md`의 Astryx 블록은 `astryx init --features agents`로 다시 썼다.
+  - pnpm은 패키지 설치 스크립트를 기본으로 막는다. `frontend/pnpm-workspace.yaml`의 `allowBuilds`로 esbuild(실행 파일 확인)만 허용한다. Astryx 두 패키지는 `astryx init` 안내만 출력하므로 막아 둔다.
+- 근거: 사용자가 pnpm 환경을 원했다(2026-12-07). 바꾸기 전에 임시 복사본에서 확인했다. 설치, 화면 검사(`tsc`, `oxlint`, Astryx 규칙), 빌드, `astryx doctor --built`가 모두 통과했고, 엄격한 `node_modules` 배치에서도 Astryx·StyleX가 동작했다.
+- 검토한 대안
+  - `node-linker=hoisted`로 npm과 같은 배치 유지: 엄격 배치에서 문제가 없어 필요 없다.
+  - npm 유지: 사용자 요청과 다르다.
