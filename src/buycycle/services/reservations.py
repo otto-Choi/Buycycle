@@ -54,6 +54,7 @@ MAX_REORDERS = 2
 ORDERING_TIMEOUT = timedelta(hours=2)
 COMMAND_POLL_SECONDS = 15
 RUNNER_OFF_TEXT = "예약 실행기가 꺼져 있어 예약을 실행하지 않음"
+RUN_FAILED_TEXT = "예약 실행(run-reservations)이 멈췄습니다"
 CANCEL_COMMAND = re.compile(r"/cancel(?:@\w+)?(?:\s+(\d+))?")
 BUY_COMMAND = re.compile(r"/buy(?:@\w+)?(?:\s+(.*))?")
 COMMANDS_TEXT = (
@@ -94,6 +95,15 @@ class Resolution(StrEnum):
 class ResolutionOption:
     value: Resolution
     label: str
+
+
+@dataclass(frozen=True)
+class RunnerStatus:
+    enabled: bool
+    last_run_at: datetime | None
+    last_run: list[str]
+    monthly_amount: int
+    carry_balance: int
 
 
 @dataclass(frozen=True)
@@ -319,11 +329,29 @@ class ReservationService:
     def runner_enabled(self) -> bool:
         return self._runner.enabled()
 
-    def set_runner(self, enabled: bool) -> bool:
+    def set_runner(self, enabled: bool) -> None:
         self._runner.set(enabled, self._now())
-        return enabled
+
+    def runner_status(self) -> RunnerStatus:
+        record = self._runner.get()
+        return RunnerStatus(
+            enabled=record.enabled,
+            last_run_at=None if record.last_run_at is None else record.last_run_at.astimezone(KST),
+            last_run=record.last_run_lines,
+            monthly_amount=self._monthly_amount,
+            carry_balance=self._carry.balance(),
+        )
 
     def run(self) -> list[str]:
+        try:
+            lines = self._run()
+        except Exception as error:
+            self._runner.record_run([f"{RUN_FAILED_TEXT}: {describe_error(error)}"], self._now())
+            raise
+        self._runner.record_run(lines, self._now())
+        return lines
+
+    def _run(self) -> list[str]:
         now = self._now().astimezone(KST)
         today = now.date()
         lines = self.handle_commands()

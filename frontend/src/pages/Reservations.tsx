@@ -2,7 +2,6 @@ import { Banner } from '@astryxdesign/core/Banner'
 import { Button } from '@astryxdesign/core/Button'
 import { HStack } from '@astryxdesign/core/HStack'
 import { DateInput } from '@astryxdesign/core/DateInput'
-import { Switch } from '@astryxdesign/core/Switch'
 import { Text } from '@astryxdesign/core/Text'
 import { useToast } from '@astryxdesign/core/Toast'
 import { VStack } from '@astryxdesign/core/VStack'
@@ -26,19 +25,10 @@ export function Reservations({ info }: { info: Info }) {
   const [tradeDate, setTradeDate] = useState<ISODateString | undefined>(undefined)
   const [reserved, setReserved] = useState<Schemas['Reserved'] | null>(null)
   const [reservations, setReservations] = useState<Reservation[] | null>(null)
-  const [runner, setRunner] = useState<boolean | null>(null)
 
   async function load() {
-    const reply = await run('list', () => Promise.all([call(api.GET('/api/reservations')), call(api.GET('/api/runner'))]))
-    if (reply) {
-      setReservations(reply[0])
-      setRunner(reply[1].enabled)
-    }
-  }
-
-  async function switchRunner(enabled: boolean) {
-    const reply = await run('runner', () => call(api.PUT('/api/runner', { body: { enabled } })))
-    if (reply) setRunner(reply.enabled)
+    const reply = await run('list', () => call(api.GET('/api/reservations')))
+    if (reply) setReservations(reply)
   }
 
   useOnMount(load)
@@ -119,16 +109,7 @@ export function Reservations({ info }: { info: Info }) {
 
   return (
     <Page title="예약 거래">
-      <Note>{info.reservation_text} OS 스케줄러가 buycycle run-reservations를 실행해야 합니다.</Note>
-      {runner !== null && (
-        <Switch
-          label="예약 실행기"
-          description="끄면 run-reservations가 계획 알림과 주문을 하지 않고, 주문 직전 대기 중이던 예약도 주문하지 않습니다."
-          value={runner}
-          isLoading={running === 'runner'}
-          onChange={switchRunner}
-        />
-      )}
+      <Note>{info.reservation_text} OS 스케줄러가 buycycle run-reservations를 실행해야 하고, 예약 실행기 탭에서 실행기를 켜 두어야 합니다.</Note>
       <FormCard>
         <ModeAmountFields info={info} value={input} onChange={setInput} />
         <DateInput label="거래일" placeholder="비우면 다음 영업일" format="system_date" value={tradeDate} onChange={setTradeDate} hasClear />

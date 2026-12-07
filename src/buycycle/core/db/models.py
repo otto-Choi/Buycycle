@@ -66,6 +66,8 @@ class RunnerSwitchRow(Base):
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
     enabled: Mapped[bool] = mapped_column(Boolean)
     changed_at_utc: Mapped[datetime] = mapped_column(DateTime)
+    last_run_at_utc: Mapped[datetime | None] = mapped_column(DateTime)
+    last_run_text: Mapped[str | None] = mapped_column(String)
 
 
 class TargetSetRow(Base):
