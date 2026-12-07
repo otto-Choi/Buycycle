@@ -321,19 +321,50 @@ class CarryRepository:
             return int(session.scalar(select(func.sum(CarryEntryRow.amount))) or 0)
 
 
+@dataclass(frozen=True)
+class RunnerRecord:
+    enabled: bool
+    last_run_at: datetime | None
+    last_run_lines: list[str]
+
+
 class RunnerSwitchRepository:
     def __init__(self, sessions: sessionmaker[Session], default: bool) -> None:
         self._sessions = sessions
         self._default = default
 
-    def enabled(self) -> bool:
+    def get(self) -> RunnerRecord:
         with self._sessions() as session:
             row = session.get(RunnerSwitchRow, 1)
-            return self._default if row is None else row.enabled
+            if row is None:
+                return RunnerRecord(self._default, None, [])
+            return RunnerRecord(
+                row.enabled,
+                None if row.last_run_at_utc is None else _from_utc_naive(row.last_run_at_utc),
+                row.last_run_text.split("\n") if row.last_run_text else [],
+            )
+
+    def enabled(self) -> bool:
+        return self.get().enabled
 
     def set(self, enabled: bool, now: datetime) -> None:
         with self._sessions.begin() as session:
-            session.merge(RunnerSwitchRow(id=1, enabled=enabled, changed_at_utc=_to_utc_naive(now)))
+            row = self._row(session, now)
+            row.enabled = enabled
+            row.changed_at_utc = _to_utc_naive(now)
+
+    def record_run(self, lines: list[str], now: datetime) -> None:
+        with self._sessions.begin() as session:
+            row = self._row(session, now)
+            row.last_run_at_utc = _to_utc_naive(now)
+            row.last_run_text = "\n".join(lines)
+
+    def _row(self, session: Session, now: datetime) -> RunnerSwitchRow:
+        row = session.get(RunnerSwitchRow, 1)
+        if row is None:
+            row = RunnerSwitchRow(id=1, enabled=self._default, changed_at_utc=_to_utc_naive(now))
+            session.add(row)
+        return row
 
 
 class TargetRepository:

@@ -24,6 +24,7 @@ from buycycle.services import (
     RebalanceResult,
     ReservationView,
     Resolution,
+    RunnerStatus,
     SellPlan,
     SellQuote,
     Services,
@@ -251,12 +252,13 @@ def create_app() -> FastAPI:
         return services.rebalance.place(body.mode, body.amount, body.confirmation, body.request_key)
 
     @app.get("/api/runner")
-    def runner(services: Svc) -> Runner:
-        return Runner(enabled=services.reservations.runner_enabled())
+    def runner(services: Svc) -> RunnerStatus:
+        return services.reservations.runner_status()
 
     @app.put("/api/runner")
-    def set_runner(body: Runner, services: Svc) -> Runner:
-        return Runner(enabled=services.reservations.set_runner(body.enabled))
+    def set_runner(body: Runner, services: Svc) -> RunnerStatus:
+        services.reservations.set_runner(body.enabled)
+        return services.reservations.runner_status()
 
     @app.get("/api/reservations")
     def reservations(services: Svc) -> list[ReservationView]:

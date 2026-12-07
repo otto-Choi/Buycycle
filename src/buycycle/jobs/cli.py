@@ -10,6 +10,7 @@ from buycycle.config import Settings
 from buycycle.services import (
     EVENING_START,
     PLAN_ALERT_TEXT,
+    RUN_FAILED_TEXT,
     OrderView,
     RebalanceMode,
     Resolution,
@@ -146,7 +147,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         reason = f"{describe_error(error)}. 자세한 내용: {settings.log_path}"
     print(f"오류: {reason}", file=sys.stderr)
     if args.command == "run-reservations" and services is not None:
-        services.alerts.after(f"예약 실행(run-reservations)이 멈췄습니다: {reason}")
+        services.alerts.after(f"{RUN_FAILED_TEXT}: {reason}")
     return 1
 
 
@@ -273,7 +274,12 @@ def run_reservations(services: Services, args: argparse.Namespace) -> int:
     if args.command == "runner":
         if args.switch is not None:
             reservations.set_runner(args.switch == "on")
-        print(f"예약 실행기: {'켜짐' if reservations.runner_enabled() else '꺼짐'}")
+        status = reservations.runner_status()
+        print(f"예약 실행기: {'켜짐' if status.enabled else '꺼짐'}")
+        if args.switch is None and status.last_run_at is not None:
+            print(f"마지막 실행: {status.last_run_at:%Y-%m-%d %H:%M}")
+            for line in status.last_run or ["할 일이 없습니다."]:
+                print(f"  {line}")
         return 0
     if args.command == "cancel-reservation":
         print(describe_reservation(reservations.cancel(args.reservation_id)))

@@ -41,14 +41,24 @@ const ORDER_COLUMNS = [
   { key: 'status', header: '상태', fit: (o: OrderView) => o.status_label, fitAs: 'status' as const, renderCell: (o: OrderView) => <Status tone={orderTone(o.status)} label={o.status_label} /> },
 ]
 
-function Monthly({ overview, reservations, month }: { overview: Schemas['Overview']; reservations: Reservation[]; month: string }) {
+export function Monthly({
+  monthlyAmount,
+  carryBalance,
+  reservations,
+  month,
+}: {
+  monthlyAmount: number
+  carryBalance: number
+  reservations: Reservation[]
+  month: string
+}) {
   const thisMonth = reservations.find(r => r.monthly && r.trade_date.startsWith(month))
   const next = reservations.filter(r => isWaiting(r.status)).sort((a, b) => a.trade_date.localeCompare(b.trade_date))[0]
   return (
     <Section title="정기 매수와 예약" link={['예약 거래', '#reservations']}>
       <MetadataList>
-        <MetadataListItem label="월 금액">{overview.monthly_amount ? won(overview.monthly_amount) : '끔'}</MetadataListItem>
-        <MetadataListItem label="이월액">{won(overview.carry_balance)}</MetadataListItem>
+        <MetadataListItem label="월 금액">{monthlyAmount ? won(monthlyAmount) : '끔'}</MetadataListItem>
+        <MetadataListItem label="이월액">{won(carryBalance)}</MetadataListItem>
         <MetadataListItem label="이번 달 정기 매수">
           {thisMonth ? (
             <Status tone={reservationTone(thisMonth.status)} label={`${thisMonth.trade_date} ${thisMonth.status_label}`} />
@@ -135,7 +145,7 @@ export function Home() {
               <Section title="자산 구성">
                 <CompositionDonut parts={compositionParts(overview.weights, account.cash, account.rp_value)} />
               </Section>
-              <Monthly overview={overview} reservations={reservations} month={month} />
+              <Monthly monthlyAmount={overview.monthly_amount} carryBalance={overview.carry_balance} reservations={reservations} month={month} />
             </VStack>
           </Grid>
           <PerformanceCard key={refreshCount} />

@@ -116,3 +116,4 @@
 - 구현 요청 확인 훅(`implementation_gate`) 제거: 훅과 테스트, 규칙 표 줄, `memory/working-rules.md`를 지우고 mypy 대상에서 `.claude/hooks`를 뺌
 - 화면 패키지 관리자 pnpm 전환(D-089): `pnpm-lock.yaml`(버전 그대로 가져옴), `packageManager`, `pnpm-workspace.yaml`(esbuild만 설치 스크립트 허용), poe·검증 스크립트·CI·문서의 명령을 pnpm으로. npm·npx·`package-lock.json`이 다시 생기면 `test_frontend_uses_only_pnpm`이 실패
 - 더블클릭 실행 파일을 최상단으로: `scripts/ui.bat`을 `ui.bat`으로 옮기고(`scripts/` 삭제), 예약 실행기를 켜는 `runner-on.bat` 추가. `.bat`은 `.gitattributes`로 CRLF 고정
+- 예약 실행기 탭(D-090): 화면 `예약 실행기`(`#runner`)에 스위치(예약 거래 화면에서 옮김), 모드·상태, 마지막 실행 시각과 출력, 정기 매수 요약, 진행 중인 예약 표. `run-reservations`가 끝날 때 마지막 실행을 DB에 남기고(마이그레이션 0010) `buycycle runner`도 보여 줌

@@ -881,7 +881,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Runner"
+                  "$ref": "#/components/schemas/RunnerStatus"
                 }
               }
             }
@@ -927,7 +927,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Runner"
+                  "$ref": "#/components/schemas/RunnerStatus"
                 }
               }
             }
@@ -2311,6 +2311,50 @@
           "enabled"
         ],
         "title": "Runner"
+      },
+      "RunnerStatus": {
+        "properties": {
+          "enabled": {
+            "type": "boolean",
+            "title": "Enabled"
+          },
+          "last_run_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Run At"
+          },
+          "last_run": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Last Run"
+          },
+          "monthly_amount": {
+            "type": "integer",
+            "title": "Monthly Amount"
+          },
+          "carry_balance": {
+            "type": "integer",
+            "title": "Carry Balance"
+          }
+        },
+        "type": "object",
+        "required": [
+          "enabled",
+          "last_run_at",
+          "last_run",
+          "monthly_amount",
+          "carry_balance"
+        ],
+        "title": "RunnerStatus"
       },
       "SellLine": {
         "properties": {

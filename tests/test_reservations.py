@@ -24,6 +24,7 @@ from buycycle.services.rebalance import RebalanceService
 from buycycle.services.reservations import (
     ORDER_STEP_TEXT,
     PLAN_ALERT_TEXT,
+    RUN_FAILED_TEXT,
     RUNNER_OFF_TEXT,
     ReservationService,
     Resolution,
@@ -80,6 +81,11 @@ class ListInbox:
     def read(self) -> list[str]:
         texts, self.messages = self.messages, []
         return texts
+
+
+class BrokenInbox(ListInbox):
+    def read(self) -> list[str]:
+        raise RuntimeError("끊김")
 
 
 def make(
@@ -174,6 +180,26 @@ def test_runner_off_sends_no_plan_and_orders_nothing(sessions: sessionmaker[Sess
     service.set_runner(True)
     assert service.runner_enabled()
     assert service.run()[-1] == "예약 1번: 완료 주문 1번 체결 완료, 주문 2번 체결 완료"
+
+
+def test_runner_keeps_the_last_run_for_the_dashboard(sessions: sessionmaker[Session]) -> None:
+    broker = FakeBroker(holdings={"069500": 80})
+    clock = Clock(FRIDAY_EVENING)
+    service, _ = make(sessions, broker, clock, monthly_amount=1_500_000)
+    assert service.runner_status().last_run_at is None
+
+    lines = service.run()
+
+    status = service.runner_status()
+    assert (status.last_run_at, status.last_run) == (FRIDAY_EVENING, lines)
+    assert (status.monthly_amount, status.carry_balance) == (1_500_000, 0)
+
+    broken, _ = make(sessions, broker, clock, inbox=BrokenInbox())
+    with pytest.raises(RuntimeError):
+        broken.run()
+    assert service.runner_status().last_run == [
+        f"{RUN_FAILED_TEXT}: 예상하지 못한 오류 RuntimeError: 끊김"
+    ]
 
 
 def test_runner_turned_off_during_the_wait_orders_nothing(
