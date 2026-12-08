@@ -9,6 +9,13 @@ from buycycle.services.trading_hours import KST
 
 
 @dataclass(frozen=True)
+class Gain:
+    purchase: int
+    profit: int
+    rate: float
+
+
+@dataclass(frozen=True)
 class AccountSummary:
     holdings: tuple[Holding, ...]
     cash: int
@@ -16,29 +23,35 @@ class AccountSummary:
     total_value: int
     rp_value: int
     fetched_at: datetime
+    gains: dict[str, Gain]
+    total_gain: Gain | None
+
+
+def gain_of(value: int, purchase: int | None) -> Gain | None:
+    if not purchase:
+        return None
+    profit = value - purchase
+    return Gain(purchase, profit, round(profit / purchase * 100, 2) + 0.0)
 
 
 def _plus(text: str, value: float) -> str:
     return f"+{text}" if value > 0 else text
 
 
-def profit_text(value: int, purchase: int | None) -> str:
-    if not purchase:
+def profit_text(gain: Gain | None) -> str:
+    if gain is None:
         return ""
-    profit = value - purchase
-    rate = round(profit / purchase * 100, 2) + 0.0
-    profit_part = _plus(f"{profit:,}원", profit)
-    return f"매입 {purchase:,}원, 손익 {profit_part} ({_plus(f'{rate:.2f}%', rate)})"
+    profit_part = _plus(f"{gain.profit:,}원", gain.profit)
+    return f"매입 {gain.purchase:,}원, 손익 {profit_part} ({_plus(f'{gain.rate:.2f}%', gain.rate)})"
 
 
-def total_profit_text(holdings: tuple[Holding, ...]) -> str:
-    known = [h for h in holdings if h.purchase_amount]
-    purchase = sum(h.purchase_amount or 0 for h in known)
-    if not purchase:
+def total_profit_text(summary: AccountSummary) -> str:
+    total = summary.total_gain
+    if total is None:
         return ""
-    value = sum(h.value for h in known)
-    label = "합계" if len(known) == len(holdings) else f"매입금액이 있는 {len(known)}종목 합계"
-    return f"{label} 평가 {value:,}원, {profit_text(value, purchase)}"
+    known = len(summary.gains)
+    label = "합계" if known == len(summary.holdings) else f"매입금액이 있는 {known}종목 합계"
+    return f"{label} 평가 {total.purchase + total.profit:,}원, {profit_text(total)}"
 
 
 class AccountService:
@@ -75,6 +88,12 @@ class AccountService:
 
 
 def _summary(snapshot: AccountSnapshot) -> AccountSummary:
+    gains = {
+        h.stock_code: gain
+        for h in snapshot.holdings
+        if (gain := gain_of(h.value, h.purchase_amount))
+    }
+    priced = [h for h in snapshot.holdings if h.stock_code in gains]
     return AccountSummary(
         snapshot.holdings,
         snapshot.cash,
@@ -82,4 +101,6 @@ def _summary(snapshot: AccountSnapshot) -> AccountSummary:
         snapshot.total_value,
         snapshot.rp_value,
         snapshot.saved_at.astimezone(KST),
+        gains,
+        gain_of(sum(h.value for h in priced), sum(g.purchase for g in gains.values())),
     )

@@ -10,7 +10,7 @@ import { Switch } from '@astryxdesign/core/Switch'
 import { Text } from '@astryxdesign/core/Text'
 import { VStack } from '@astryxdesign/core/VStack'
 import { useState } from 'react'
-import { api, call, rateOf, shares, signedRate, signedWon, totalProfit, useAction, useOnMount, won, type OrderView, type Schemas } from '../api'
+import { api, call, shares, signedPercent, signedWon, useAction, useOnMount, won, type OrderView, type Schemas } from '../api'
 import { CompositionDonut, GapChart } from '../charts'
 import { compositionParts, label, percent, weightRows } from '../chartData'
 import { ErrorBanner, Gain, Section, Status, Tile } from '../parts'
@@ -18,7 +18,7 @@ import { FitTable } from '../table'
 import { PerformanceCard } from './Performance'
 import { isWaiting, orderTone, reservationTone } from '../status'
 
-type WeightLine = Schemas['WeightLine'] & { purchase_amount: number | null }
+type WeightLine = Schemas['WeightLine'] & { gain: Schemas['Gain'] | null }
 type Reservation = Schemas['ReservationView']
 
 const PRIVATE_KEY = 'buycycle.privateMode'
@@ -36,7 +36,7 @@ const gapText = (line: WeightLine) => {
   const gap = line.weight - line.target_weight
   return `${gap > 0 ? '+' : ''}${percent(gap)}p`
 }
-const rateText = (l: WeightLine) => (l.purchase_amount ? signedRate(l.value - l.purchase_amount, l.purchase_amount) : '-')
+const rateText = (l: WeightLine) => (l.gain ? signedPercent(l.gain.rate) : '-')
 
 const WEIGHT_COLUMNS = [
   { key: 'stock_code', header: '종목', renderCell: (l: WeightLine) => label(l) },
@@ -50,7 +50,7 @@ const WEIGHT_COLUMNS = [
     align: 'end' as const,
     fit: rateText,
     fitAs: 'token' as const,
-    renderCell: (l: WeightLine) => (l.purchase_amount ? <Gain value={rateOf(l.value - l.purchase_amount, l.purchase_amount)} label={rateText(l)} /> : '-'),
+    renderCell: (l: WeightLine) => (l.gain ? <Gain value={l.gain.rate} label={rateText(l)} /> : '-'),
   },
 ]
 
@@ -139,10 +139,9 @@ export function Home() {
   const account = overview?.account
   const stocks = account ? account.holdings.reduce((sum, h) => sum + h.value, 0) : 0
   const open = orders.filter(o => o.can_cancel || o.can_check_fill)
-  const total = account ? totalProfit(account.holdings) : null
-  const totalRate = total ? rateOf(total.profit, total.purchase) : 0
-  const purchases = new Map(account?.holdings.map(h => [h.stock_code, h.purchase_amount ?? null]))
-  const weights = overview ? overview.weights.map(w => ({ ...w, purchase_amount: purchases.get(w.stock_code) ?? null })) : []
+  const total = account?.total_gain ?? null
+  const totalRate = total ? total.rate : 0
+  const weights = overview ? overview.weights.map(w => ({ ...w, gain: overview.account.gains[w.stock_code] ?? null })) : []
   const gapRows = overview ? weightRows(overview.weights) : []
 
   return (
@@ -170,7 +169,7 @@ export function Home() {
             <Grid columns={{ minWidth: 200, max: 5, repeat: 'fit' }} gap={4}>
               <Tile
                 label="평가 수익률"
-                value={total ? signedRate(total.profit, total.purchase) : '-'}
+                value={total ? signedPercent(total.rate) : '-'}
                 tag={total && <Gain value={totalRate} label={totalRate > 0 ? '이익' : totalRate < 0 ? '손실' : '변동 없음'} />}
                 note={`${account.holdings.length}종목 보유`}
               />
@@ -183,7 +182,7 @@ export function Home() {
                 <Tile
                   label="평가손익"
                   value={signedWon(total.profit)}
-                  tag={<Gain value={totalRate} label={signedRate(total.profit, total.purchase)} />}
+                  tag={<Gain value={totalRate} label={signedPercent(total.rate)} />}
                   note={`매입 ${won(total.purchase)}`}
                 />
               )}

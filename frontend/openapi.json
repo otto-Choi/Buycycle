@@ -1511,6 +1511,23 @@
             "type": "string",
             "format": "date-time",
             "title": "Fetched At"
+          },
+          "gains": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/Gain"
+            },
+            "type": "object",
+            "title": "Gains"
+          },
+          "total_gain": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Gain"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "type": "object",
@@ -1520,7 +1537,9 @@
           "orderable_cash",
           "total_value",
           "rp_value",
-          "fetched_at"
+          "fetched_at",
+          "gains",
+          "total_gain"
         ],
         "title": "AccountSummary"
       },
@@ -1614,6 +1633,29 @@
           "amount"
         ],
         "title": "Flow"
+      },
+      "Gain": {
+        "properties": {
+          "purchase": {
+            "type": "integer",
+            "title": "Purchase"
+          },
+          "profit": {
+            "type": "integer",
+            "title": "Profit"
+          },
+          "rate": {
+            "type": "number",
+            "title": "Rate"
+          }
+        },
+        "type": "object",
+        "required": [
+          "purchase",
+          "profit",
+          "rate"
+        ],
+        "title": "Gain"
       },
       "HTTPValidationError": {
         "properties": {

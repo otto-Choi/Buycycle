@@ -171,12 +171,12 @@ def run(services: Services, args: argparse.Namespace) -> int:
             f"총평가금액 {summary.total_value:,}원, RP 평가금액 {summary.rp_value:,}원"
         )
         for h in summary.holdings:
-            profit = profit_text(h.value, h.purchase_amount)
+            profit = profit_text(summary.gains.get(h.stock_code))
             print(
                 f"{h.stock_code} {h.name}: 보유 {h.quantity}주, 매도가능 {h.sellable_quantity}주, "
                 f"현재가 {h.price:,}원, 평가 {h.value:,}원{profit and ', ' + profit}"
             )
-        if total := total_profit_text(summary.holdings):
+        if total := total_profit_text(summary):
             print(total)
         return 0
     if command == "buy":

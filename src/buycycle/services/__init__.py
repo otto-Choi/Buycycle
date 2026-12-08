@@ -3,6 +3,8 @@ from buycycle.core.rebalance.quantity import RebalanceMode
 from buycycle.services.account import (
     AccountService,
     AccountSummary,
+    Gain,
+    gain_of,
     profit_text,
     total_profit_text,
 )
@@ -57,6 +59,7 @@ __all__ = [
     "AccountSummary",
     "BuyService",
     "Flow",
+    "Gain",
     "Holding",
     "OrderService",
     "OrderView",
@@ -88,6 +91,7 @@ __all__ = [
     "describe_error",
     "describe_order",
     "describe_reservation",
+    "gain_of",
     "log",
     "plan_text",
     "profit_text",

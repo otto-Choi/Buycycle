@@ -6,7 +6,7 @@ import { Skeleton } from '@astryxdesign/core/Skeleton'
 import { Switch } from '@astryxdesign/core/Switch'
 import { Text } from '@astryxdesign/core/Text'
 import { useState } from 'react'
-import { api, call, signedRate, signedWon, useAction, useOnMount, won, type Schemas } from '../api'
+import { api, call, signedPercent, signedWon, useAction, useOnMount, won, type Schemas } from '../api'
 import { INTEREST_TAX, performanceRows } from '../chartData'
 import { PerformanceChart } from '../charts'
 import { ErrorBanner, Section, Tile } from '../parts'
@@ -25,7 +25,7 @@ export function PerformanceCard({ isPrivate = false }: { isPrivate?: boolean }) 
   const rateLabel = `연 ${rate}% 예금${isAfterTax ? '(세후)' : ''}이었다면`
   const rows = performance ? performanceRows(performance, rate, isAfterTax) : []
   const last = rows.at(-1)
-  const returnText = (gain: number) => (last && last.invested > 0 ? signedRate(gain, last.invested) : '-')
+  const returnText = (gain: number) => (last && last.invested > 0 ? signedPercent((gain / last.invested) * 100) : '-')
 
   return (
     <Section title="투자 성과와 예금 비교">

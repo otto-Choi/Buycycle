@@ -2,7 +2,7 @@ import { Card } from '@astryxdesign/core/Card'
 import { Text } from '@astryxdesign/core/Text'
 import { VStack } from '@astryxdesign/core/VStack'
 import { Bar, BarChart, CartesianGrid, Cell, ComposedChart, Label, Legend, Line, LineChart, Pie, PieChart, ReferenceLine, ResponsiveContainer, Scatter, Tooltip, XAxis, YAxis } from 'recharts'
-import { won } from './api'
+import { signedPercent, won } from './api'
 import { CATEGORICAL, NEUTRAL, OVER, UNDER, percent, type Part, type PerformanceRow, type WeightRow } from './chartData'
 
 const AXIS_TICK = { fontSize: 'var(--font-size-sm)', fill: 'var(--color-text-secondary)' }
@@ -148,7 +148,7 @@ export function CompositionDonut({
 const manwon = (value: number) => `${Math.round(value / 10_000).toLocaleString('ko-KR')}만`
 
 const returnOf = (amount: number, invested: number) => (invested > 0 ? (amount / invested - 1) * 100 : null)
-const signedPercent = (value: number | null) => (value === null ? '-' : `${value > 0 ? '+' : ''}${value.toFixed(2)}%`)
+const percentOrDash = (value: number | null) => (value === null ? '-' : signedPercent(value))
 
 export function PerformanceChart({ rows, rateLabel, isPrivate = false }: { rows: PerformanceRow[]; rateLabel: string; isPrivate?: boolean }) {
   const data = rows.map(row =>
@@ -160,7 +160,7 @@ export function PerformanceChart({ rows, rateLabel, isPrivate = false }: { rows:
     if (!active || !row) return null
     const { value, deposit, invested } = row.source
     const lines = isPrivate
-      ? [`실제 수익률 ${signedPercent(returnOf(value, invested))}`, `${rateLabel} ${signedPercent(returnOf(deposit, invested))}`]
+      ? [`실제 수익률 ${percentOrDash(returnOf(value, invested))}`, `${rateLabel} ${percentOrDash(returnOf(deposit, invested))}`]
       : [`실제 평가 ${won(value)}`, `${rateLabel} ${won(deposit)}`, `투입 원금 ${won(invested)}`, `차이 ${won(value - deposit)}`]
     return <TooltipCard title={row.day} rows={lines} />
   }

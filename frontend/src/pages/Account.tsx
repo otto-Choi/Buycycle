@@ -2,7 +2,7 @@ import { Button } from '@astryxdesign/core/Button'
 import { HStack } from '@astryxdesign/core/HStack'
 import { Text } from '@astryxdesign/core/Text'
 import { useState, type ReactNode } from 'react'
-import { api, call, newRequestKey, rateOf, shares, signedRate, signedWon, totalProfit, useAction, useOnMount, useStockNames, won, type OrderView, type Schemas } from '../api'
+import { api, call, newRequestKey, gainText, shares, signedPercent, signedWon, useAction, useOnMount, useStockNames, won, type OrderView, type Schemas } from '../api'
 import { percent } from '../chartData'
 import { ErrorBanner, Figures, Gain, Note, OrderResults, Page, Section } from '../parts'
 import { FitTable } from '../table'
@@ -17,14 +17,14 @@ type Row = {
   sellable_quantity: number
   price: number | null
   value: number
-  purchase_amount: number | null
+  gain: Schemas['Gain'] | null
 }
 type SellLine = Schemas['SellLine']
 
 const NOT_HELD = '-'
 const fetchedText = (summary: Summary) => new Date(summary.fetched_at).toLocaleString('ko-KR', { dateStyle: 'short', timeStyle: 'short' })
-const profitLabel = (r: Row) => (r.purchase_amount ? signedWon(r.value - r.purchase_amount) : NOT_HELD)
-const rateLabel = (r: Row) => (r.purchase_amount ? signedRate(r.value - r.purchase_amount, r.purchase_amount) : NOT_HELD)
+const profitLabel = (r: Row) => (r.gain ? signedWon(r.gain.profit) : NOT_HELD)
+const rateLabel = (r: Row) => (r.gain ? signedPercent(r.gain.rate) : NOT_HELD)
 
 function rowsOf(summary: Summary, targets: Schemas['TargetWeight'][], names: Record<string, string>): Row[] {
   const weights = new Map(targets.map(t => [t.stock_code, t.weight]))
@@ -32,27 +32,25 @@ function rowsOf(summary: Summary, targets: Schemas['TargetWeight'][], names: Rec
     ...h,
     name: names[h.stock_code] ?? h.name,
     target: weights.get(h.stock_code) ?? null,
-    purchase_amount: h.purchase_amount ?? null,
+    gain: summary.gains[h.stock_code] ?? null,
   }))
   const heldCodes = new Set(held.map(r => r.stock_code))
   const missing: Row[] = targets
     .filter(t => !heldCodes.has(t.stock_code))
-    .map(t => ({ stock_code: t.stock_code, name: names[t.stock_code] ?? t.stock_code, target: t.weight, quantity: 0, sellable_quantity: 0, price: null, value: 0, purchase_amount: null }))
+    .map(t => ({ stock_code: t.stock_code, name: names[t.stock_code] ?? t.stock_code, target: t.weight, quantity: 0, sellable_quantity: 0, price: null, value: 0, gain: null }))
   return [...held, ...missing]
 }
 
-function totals(rows: Row[]): [string, ReactNode][] {
-  const total = totalProfit(rows)
+function totals(total: Schemas['Gain'] | null | undefined): [string, ReactNode][] {
   if (!total) return []
-  const { purchase, profit } = total
   return [
-    ['매입금액', won(purchase)],
-    ['평가손익', <Gain key="profit" value={profit} label={`${signedWon(profit)} (${signedRate(profit, purchase)})`} />],
+    ['매입금액', won(total.purchase)],
+    ['평가손익', <Gain key="profit" value={total.profit} label={gainText(total)} />],
   ]
 }
 
-function GainCell({ row, label, tone }: { row: Row; label: (r: Row) => string; tone: (profit: number, purchase: number) => number }) {
-  return row.purchase_amount ? <Gain value={tone(row.value - row.purchase_amount, row.purchase_amount)} label={label(row)} /> : NOT_HELD
+function GainCell({ row, label, tone }: { row: Row; label: (r: Row) => string; tone: (gain: Schemas['Gain']) => number }) {
+  return row.gain ? <Gain value={tone(row.gain)} label={label(row)} /> : NOT_HELD
 }
 
 export function Account() {
@@ -85,9 +83,9 @@ export function Account() {
     { key: 'sellable_quantity', header: '매도가능수량', align: 'end' as const, renderCell: (r: Row) => shares(r.sellable_quantity) },
     { key: 'price', header: '현재가', align: 'end' as const, renderCell: (r: Row) => (r.price === null ? NOT_HELD : won(r.price)) },
     { key: 'value', header: '평가금액', align: 'end' as const, renderCell: (r: Row) => won(r.value) },
-    { key: 'purchase_amount', header: '매입금액', align: 'end' as const, renderCell: (r: Row) => (r.purchase_amount ? won(r.purchase_amount) : NOT_HELD) },
-    { key: 'profit', header: '평가손익', align: 'end' as const, fit: profitLabel, fitAs: 'token' as const, renderCell: (r: Row) => <GainCell row={r} label={profitLabel} tone={profit => profit} /> },
-    { key: 'rate', header: '수익률', align: 'end' as const, fit: rateLabel, fitAs: 'token' as const, renderCell: (r: Row) => <GainCell row={r} label={rateLabel} tone={rateOf} /> },
+    { key: 'purchase', header: '매입금액', align: 'end' as const, renderCell: (r: Row) => (r.gain ? won(r.gain.purchase) : NOT_HELD) },
+    { key: 'profit', header: '평가손익', align: 'end' as const, fit: profitLabel, fitAs: 'token' as const, renderCell: (r: Row) => <GainCell row={r} label={profitLabel} tone={gain => gain.profit} /> },
+    { key: 'rate', header: '수익률', align: 'end' as const, fit: rateLabel, fitAs: 'token' as const, renderCell: (r: Row) => <GainCell row={r} label={rateLabel} tone={gain => gain.rate} /> },
     {
       key: 'actions',
       header: '',
@@ -121,7 +119,7 @@ export function Account() {
               ['주문가능금액', won(summary.orderable_cash)],
               ['총평가금액', won(summary.total_value)],
               ['RP 평가금액', won(summary.rp_value)],
-              ...totals(rows),
+              ...totals(summary.total_gain),
             ]}
           />
           {rows.length ? <FitTable data={rows} columns={columns} idKey="stock_code" /> : <Text>보유 종목도 목표 종목도 없습니다.</Text>}
