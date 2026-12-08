@@ -32,10 +32,7 @@ function storedPrivate() {
   }
 }
 
-const gapText = (line: WeightLine) => {
-  const gap = line.weight - line.target_weight
-  return `${gap > 0 ? '+' : ''}${percent(gap)}p`
-}
+const gapText = (line: WeightLine) => `${signedPercent((line.weight - line.target_weight) / 100, 1)}p`
 const rateText = (l: WeightLine) => (l.gain ? signedPercent(l.gain.rate) : '-')
 
 const WEIGHT_COLUMNS = [

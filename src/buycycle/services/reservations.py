@@ -7,6 +7,7 @@ from dataclasses import dataclass, replace
 from datetime import date, datetime, timedelta
 from datetime import time as clock
 from enum import StrEnum
+from typing import assert_never
 
 from buycycle.core.db.repository import (
     Carry,
@@ -89,7 +90,34 @@ STATUS_LABELS = {
     ReservationStatus.FAILED: "실패",
     ReservationStatus.CANCELLED: "취소됨",
 }
-PENDING = (ReservationStatus.SCHEDULED, ReservationStatus.PLAN_SENT)
+
+
+class Stage(StrEnum):
+    WAITING = "waiting"
+    RUNNING = "running"
+    FINISHED = "finished"
+    CANCELLED = "cancelled"
+
+
+def stage_of(status: ReservationStatus) -> Stage:
+    match status:
+        case ReservationStatus.SCHEDULED | ReservationStatus.PLAN_SENT:
+            return Stage.WAITING
+        case ReservationStatus.ORDERING:
+            return Stage.RUNNING
+        case ReservationStatus.DONE | ReservationStatus.PARTIAL | ReservationStatus.FAILED:
+            return Stage.FINISHED
+        case ReservationStatus.CANCELLED:
+            return Stage.CANCELLED
+        case _:
+            assert_never(status)
+
+
+def statuses_in(stage: Stage) -> tuple[ReservationStatus, ...]:
+    return tuple(status for status in ReservationStatus if stage_of(status) is stage)
+
+
+PENDING = statuses_in(Stage.WAITING)
 
 
 class Resolution(StrEnum):
@@ -119,7 +147,7 @@ class ReservationView:
     mode: RebalanceMode
     mode_label: str
     amount: int | None
-    status: str
+    status: ReservationStatus
     status_label: str
     message: str | None
     monthly: bool
@@ -144,7 +172,7 @@ def reservation_view(record: ReservationRecord, placed: bool = False) -> Reserva
         mode=mode,
         mode_label=REBALANCE_MODE_LABELS[mode],
         amount=record.amount,
-        status=status.value,
+        status=status,
         status_label=STATUS_LABELS[status],
         message=record.message,
         monthly=record.monthly_key is not None,
@@ -601,9 +629,7 @@ class ReservationService:
         return f"예약 {record.id}번: 계획 알림 보냄"
 
     def _past_monthly_buys(self) -> list[PastBuy]:
-        finished = self._reservations.list_with_status(
-            [ReservationStatus.DONE, ReservationStatus.PARTIAL, ReservationStatus.FAILED]
-        )
+        finished = self._reservations.list_with_status(statuses_in(Stage.FINISHED))
         monthly = sorted(
             (record for record in finished if record.monthly_key),
             key=lambda record: record.trade_date,

@@ -332,6 +332,32 @@ def test_screen_takes_gains_from_the_api() -> None:
     )
 
 
+SIGN_CHOICE = re.compile(r"""[<>]=?\s*0\s*\?\s*['"`]\+""")
+SIGN_OWNER = "frontend/src/api.ts"
+
+
+def screen_sign_choices(source: str) -> list[str]:
+    lines = enumerate(source.splitlines(), start=1)
+    return [f"{number}: {line.strip()}" for number, line in lines if SIGN_CHOICE.search(line)]
+
+
+def test_screen_signs_numbers_only_in_api() -> None:
+    before_fix = "  return `${gap > 0 ? '+' : ''}${percent(gap)}p`"
+    assert screen_sign_choices(before_fix) == [f"1: {before_fix.strip()}"]
+    assert screen_sign_choices("over: gapPct > 0 ? gapPct : null") == []
+
+    found = {
+        path: hits
+        for path in git("ls-files", "frontend/src").split()
+        if path != SIGN_OWNER
+        and (hits := screen_sign_choices((REPO / path).read_text(encoding="utf-8")))
+    }
+    assert found == {}, (
+        "반올림 전 값으로 '+'를 붙이면 -0.0%p·+0.0%p가 나온다(수익률 -0.00% 사례와 같음). "
+        f"{SIGN_OWNER}의 signedPercent·signedWon을 쓴다: {found}"
+    )
+
+
 def ignored_protocol_args(implementation: type, protocol: type) -> list[str]:
     ignored = []
     methods = sorted(name for name in vars(protocol) if not name.startswith("_"))
