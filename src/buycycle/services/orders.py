@@ -141,7 +141,7 @@ class OrderView:
     quoted_price: int
     quantity: int
     order_no: str | None
-    status: str
+    status: OrderStatus
     status_label: str
     filled_quantity: int
     filled_amount: int
@@ -170,7 +170,7 @@ def view(record: OrderRecord) -> OrderView:
         quoted_price=record.quoted_price,
         quantity=record.quantity,
         order_no=record.order_no,
-        status=status.value,
+        status=status,
         status_label=STATUS_LABELS[status],
         filled_quantity=record.filled_quantity,
         filled_amount=record.filled_amount,

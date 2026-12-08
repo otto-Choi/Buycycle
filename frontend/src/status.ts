@@ -1,6 +1,8 @@
+import type { Schemas } from './api'
+
 type Tone = 'success' | 'warning' | 'error' | 'accent' | 'neutral'
 
-const ORDER_TONES: Record<string, Tone> = {
+const ORDER_TONES: Record<Schemas['OrderStatus'], Tone> = {
   ordering: 'accent',
   submitted: 'accent',
   partial: 'accent',
@@ -11,18 +13,18 @@ const ORDER_TONES: Record<string, Tone> = {
   not_placed: 'neutral',
 }
 
-const RESERVATION_TONES: Record<string, Tone> = {
-  scheduled: 'accent',
-  plan_sent: 'accent',
-  ordering: 'accent',
-  done: 'success',
-  partial: 'warning',
-  failed: 'error',
-  cancelled: 'neutral',
+const RESERVATIONS: Record<Schemas['ReservationStatus'], { tone: Tone; isWaiting: boolean }> = {
+  scheduled: { tone: 'accent', isWaiting: true },
+  plan_sent: { tone: 'accent', isWaiting: true },
+  ordering: { tone: 'accent', isWaiting: true },
+  done: { tone: 'success', isWaiting: false },
+  partial: { tone: 'warning', isWaiting: false },
+  failed: { tone: 'error', isWaiting: false },
+  cancelled: { tone: 'neutral', isWaiting: false },
 }
 
-export const orderTone = (status: string): Tone => ORDER_TONES[status] ?? 'neutral'
+export const orderTone = (status: Schemas['OrderStatus']): Tone => ORDER_TONES[status]
 
-export const reservationTone = (status: string): Tone => RESERVATION_TONES[status] ?? 'neutral'
+export const reservationTone = (status: Schemas['ReservationStatus']): Tone => RESERVATIONS[status].tone
 
-export const isWaiting = (status: string) => ['scheduled', 'plan_sent', 'ordering'].includes(status)
+export const isWaiting = (status: Schemas['ReservationStatus']) => RESERVATIONS[status].isWaiting

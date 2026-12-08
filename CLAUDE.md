@@ -41,6 +41,7 @@ Python, SQLite + SQLAlchemy, FastAPI, React(Vite + TypeScript, Astryx), OS 스�
 | 구현의 한계나 이후 작업을 말하는 주석(추후, 나중에, 단순화, 현재는, 임시로, 아직) 금지 | `tests/test_repo_rules.py::test_comments_do_not_describe_limits_or_future_work` |
 | 코드가 하는 일을 반복하는 주석 금지, `type: ignore`의 이유 주석 (`.claude/rules/coding-style.md`, `backend.md`) | 규칙만. 판단 사항 |
 | KIS HTTP 요청(토큰 발급 포함)은 `KisClient._send`로만 보낸다. 쉬던 연결이 끊기는 처리가 거기에만 있다 (D-063, D-064) | `tests/test_kis_client.py::test_only_send_touches_the_http_session` |
+| 예약 상태마다 대기·실행 중·끝남·취소를 `services/reservations.py`의 `stage_of` 한 곳에서 정하고, 상태 목록(`PENDING`, 끝난 정기 매수 등)은 `statuses_in`으로 만든다. 화면은 API의 `ReservationStatus`·`OrderStatus` 타입으로 상태별 표시를 정한다 | mypy: `stage_of`의 `assert_never`(새 상태를 분류하지 않으면 실패, 모듈을 불러올 때도 실패). `tsc`: `frontend/src/status.ts`의 `Record<Schemas['ReservationStatus'], …>`·`Record<Schemas['OrderStatus'], Tone>`(화면이 새 상태를 빠뜨리면 실패) |
 | 이월 장부(`carry_entries`)는 예약 상태를 옮긴 쪽만 쓴다. 상태 변경에 실패한 실행(끊긴 실행 정리와 겹친 원래 실행 등)은 이월을 남기지 않는다 | 구조: `ReservationRepository.move(carry=Carry(...))`가 상태 변경과 같은 트랜잭션에서만 쓰고, `CarryRepository`에는 읽기(`balance`)만 있다. 직접 쓰면 mypy 실패 |
 | PR은 CI(`check.yml`)가 통과한 뒤 main에 병합한다. 병합은 `gh pr merge N --merge --auto`로 건다 | GitHub main 브랜치 보호: 필수 검사 `check`, 관리자 포함. 통과 전 병합과 main 직접 푸시는 GitHub가 거부 |
 | 모든 주문 경로는 직전 알림에 예상 주문 금액을 넘긴다. 1회 상한 경고가 거기서 붙는다 (D-070) | mypy: `Alerts.before_order`의 `amount`가 필수 인자 |

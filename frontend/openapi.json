@@ -1790,6 +1790,20 @@
         ],
         "title": "ModeOption"
       },
+      "OrderStatus": {
+        "type": "string",
+        "enum": [
+          "ordering",
+          "submitted",
+          "partial",
+          "filled",
+          "rejected",
+          "unknown",
+          "cancelled",
+          "not_placed"
+        ],
+        "title": "OrderStatus"
+      },
       "OrderView": {
         "properties": {
           "id": {
@@ -1848,8 +1862,7 @@
             "title": "Order No"
           },
           "status": {
-            "type": "string",
-            "title": "Status"
+            "$ref": "#/components/schemas/OrderStatus"
           },
           "status_label": {
             "type": "string",
@@ -2265,6 +2278,19 @@
         ],
         "title": "RebalanceResult"
       },
+      "ReservationStatus": {
+        "type": "string",
+        "enum": [
+          "scheduled",
+          "plan_sent",
+          "ordering",
+          "done",
+          "partial",
+          "failed",
+          "cancelled"
+        ],
+        "title": "ReservationStatus"
+      },
       "ReservationView": {
         "properties": {
           "id": {
@@ -2295,8 +2321,7 @@
             "title": "Amount"
           },
           "status": {
-            "type": "string",
-            "title": "Status"
+            "$ref": "#/components/schemas/ReservationStatus"
           },
           "status_label": {
             "type": "string",
