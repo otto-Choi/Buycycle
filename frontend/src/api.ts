@@ -55,18 +55,12 @@ export const won = (value: number) => `${value.toLocaleString('ko-KR')}원`
 
 export const signedWon = (value: number) => `${value > 0 ? '+' : ''}${won(value)}`
 
-export const rateOf = (profit: number, base: number) => Math.round((profit / base) * 10_000) / 100 + 0
-
-export function signedRate(profit: number, base: number) {
-  const rate = rateOf(profit, base)
-  return `${rate > 0 ? '+' : ''}${rate.toFixed(2)}%`
+export function signedPercent(rate: number) {
+  const rounded = Number(rate.toFixed(2)) + 0
+  return `${rounded > 0 ? '+' : ''}${rounded.toFixed(2)}%`
 }
 
-export function totalProfit(items: { value: number; purchase_amount?: number | null }[]) {
-  const known = items.filter(i => i.purchase_amount)
-  const purchase = known.reduce((sum, i) => sum + (i.purchase_amount ?? 0), 0)
-  return purchase ? { purchase, profit: known.reduce((sum, i) => sum + i.value, 0) - purchase } : null
-}
+export const gainText = (gain: Schemas['Gain']) => `${signedWon(gain.profit)} (${signedPercent(gain.rate)})`
 
 export const shares = (value: number) => `${value.toLocaleString('ko-KR')}주`
 

@@ -310,6 +310,28 @@ def test_texts_take_times_from_constants() -> None:
     )
 
 
+def screen_purchase_reads(source: str) -> list[str]:
+    lines = enumerate(source.splitlines(), start=1)
+    return [f"{number}: {line.strip()}" for number, line in lines if "purchase_amount" in line]
+
+
+def test_screen_takes_gains_from_the_api() -> None:
+    before_fix = "const rateText = (l: WeightLine) => signedRate(l.value - l.purchase_amount, 1)"
+    assert screen_purchase_reads(before_fix) == [f"1: {before_fix}"]
+    assert screen_purchase_reads("const gain = summary.gains[r.stock_code]") == []
+
+    found = {
+        path: hits
+        for path in git("ls-files", "frontend/src").split()
+        if (hits := screen_purchase_reads((REPO / path).read_text(encoding="utf-8")))
+    }
+    assert found == {}, (
+        "손익·수익률을 화면에서 매입금액으로 다시 계산하면 CLI와 반올림·부호가 어긋난다"
+        "(-0.00%, +0원 사례). 서버 services/account.py의 gain_of가 계산한 "
+        f"AccountSummary.gains·total_gain을 쓴다: {found}"
+    )
+
+
 def ignored_protocol_args(implementation: type, protocol: type) -> list[str]:
     ignored = []
     methods = sorted(name for name in vars(protocol) if not name.startswith("_"))

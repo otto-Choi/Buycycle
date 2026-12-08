@@ -91,6 +91,13 @@ def test_balance_shows_rp_kept_in_the_saved_snapshot(
     assert saved["rp_value"] == 6_325_724
     assert isinstance(saved["holdings"], list)
     assert saved["holdings"][0]["purchase_amount"] == 80_000
+    value = saved["holdings"][0]["value"]
+    assert isinstance(saved["gains"], dict)
+    assert saved["gains"]["069500"] == {
+        "purchase": 80_000,
+        "profit": value - 80_000,
+        "rate": round((value - 80_000) / 800, 2),
+    }
 
 
 def test_stock_names_cover_codes_not_held(client: TestClient, broker: FakeBroker) -> None:

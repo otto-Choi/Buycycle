@@ -4,7 +4,7 @@ import pytest
 
 from buycycle.core.broker.fake import FakeBroker
 from buycycle.jobs.cli import main
-from buycycle.services import profit_text
+from buycycle.services import gain_of, profit_text
 
 
 @pytest.fixture
@@ -45,7 +45,7 @@ def test_balance_total_names_holdings_without_purchase_and_signs_only_nonzero(
     out = capsys.readouterr().out
     assert "평가 40,000원, 매입 40,000원, 손익 0원 (0.00%)" in out
     assert "매입금액이 있는 1종목 합계 평가 40,000원, 매입 40,000원, 손익 0원 (0.00%)" in out
-    assert profit_text(79_999, 80_000) == "매입 80,000원, 손익 -1원 (0.00%)"
+    assert profit_text(gain_of(79_999, 80_000)) == "매입 80,000원, 손익 -1원 (0.00%)"
 
 
 def test_sell_all_needs_confirmation_string(
