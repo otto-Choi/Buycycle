@@ -4,6 +4,7 @@ import pytest
 
 from buycycle.core.broker.fake import FakeBroker
 from buycycle.jobs.cli import main
+from buycycle.services import profit_text
 
 
 @pytest.fixture
@@ -33,6 +34,18 @@ def test_balance_lists_sellable_quantity(
     assert "360750 360750: 보유 1주, 매도가능 1주, 현재가 10,000원, 평가 10,000원, " in out
     assert "매입 12,500원, 손익 -2,500원 (-20.00%)" in out
     assert "합계 평가 50,000원, 매입 44,500원, 손익 +5,500원 (+12.36%)" in out
+
+
+def test_balance_total_names_holdings_without_purchase_and_signs_only_nonzero(
+    broker: FakeBroker, capsys: pytest.CaptureFixture[str]
+) -> None:
+    broker.purchase_prices = {"069500": 10_000, "360750": 0}
+    assert main(["balance"]) == 0
+
+    out = capsys.readouterr().out
+    assert "평가 40,000원, 매입 40,000원, 손익 0원 (0.00%)" in out
+    assert "매입금액이 있는 1종목 합계 평가 40,000원, 매입 40,000원, 손익 0원 (0.00%)" in out
+    assert profit_text(79_999, 80_000) == "매입 80,000원, 손익 -1원 (0.00%)"
 
 
 def test_sell_all_needs_confirmation_string(

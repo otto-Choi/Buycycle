@@ -27,6 +27,7 @@ class Performance:
     flows: tuple[Flow, ...]
     points: tuple[ValuePoint, ...]
     mismatch: str | None
+    mismatch_codes: tuple[str, ...] = ()
 
 
 def _fill_day(record: OrderRecord) -> date:
@@ -83,10 +84,17 @@ class PerformanceService:
             points[-1] = ValuePoint(today, live, invested)
         else:
             points.append(ValuePoint(today, live, invested))
+        on_hand = {h.stock_code: h.quantity for h in balance.holdings}
+        differ = tuple(
+            code
+            for code in sorted(set(held) | set(on_hand))
+            if held.get(code, 0) != on_hand.get(code, 0)
+        )
         return Performance(
             tuple(Flow(day, amount) for day, amount in sorted(flows.items())),
             tuple(points),
-            _mismatch(held, {h.stock_code: h.quantity for h in balance.holdings}),
+            _mismatch(differ, held, on_hand),
+            differ,
         )
 
     def _daily_closes(self, code: str, start: date, end: date) -> dict[date, int]:
@@ -96,11 +104,11 @@ class PerformanceService:
         return self._closes[key]
 
 
-def _mismatch(recorded: dict[str, int], balance: dict[str, int]) -> str | None:
+def _mismatch(
+    codes: tuple[str, ...], recorded: dict[str, int], balance: dict[str, int]
+) -> str | None:
     differences = [
-        f"{code}(기록 {recorded.get(code, 0)}주, 잔고 {balance.get(code, 0)}주)"
-        for code in sorted(set(recorded) | set(balance))
-        if recorded.get(code, 0) != balance.get(code, 0)
+        f"{code}(기록 {recorded.get(code, 0)}주, 잔고 {balance.get(code, 0)}주)" for code in codes
     ]
     if not differences:
         return None

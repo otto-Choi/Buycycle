@@ -2,7 +2,7 @@ import { Button } from '@astryxdesign/core/Button'
 import { HStack } from '@astryxdesign/core/HStack'
 import { Text } from '@astryxdesign/core/Text'
 import { useState, type ReactNode } from 'react'
-import { api, call, newRequestKey, shares, signedRate, signedWon, totalProfit, useAction, useOnMount, useStockNames, won, type OrderView, type Schemas } from '../api'
+import { api, call, newRequestKey, rateOf, shares, signedRate, signedWon, totalProfit, useAction, useOnMount, useStockNames, won, type OrderView, type Schemas } from '../api'
 import { percent } from '../chartData'
 import { ErrorBanner, Figures, Gain, Note, OrderResults, Page, Section } from '../parts'
 import { FitTable } from '../table'
@@ -23,7 +23,6 @@ type SellLine = Schemas['SellLine']
 
 const NOT_HELD = '-'
 const fetchedText = (summary: Summary) => new Date(summary.fetched_at).toLocaleString('ko-KR', { dateStyle: 'short', timeStyle: 'short' })
-const profitOf = (r: Row) => (r.purchase_amount ? r.value - r.purchase_amount : null)
 const profitLabel = (r: Row) => (r.purchase_amount ? signedWon(r.value - r.purchase_amount) : NOT_HELD)
 const rateLabel = (r: Row) => (r.purchase_amount ? signedRate(r.value - r.purchase_amount, r.purchase_amount) : NOT_HELD)
 
@@ -52,9 +51,8 @@ function totals(rows: Row[]): [string, ReactNode][] {
   ]
 }
 
-function GainCell({ row, label }: { row: Row; label: (r: Row) => string }) {
-  const profit = profitOf(row)
-  return profit === null ? NOT_HELD : <Gain value={profit} label={label(row)} />
+function GainCell({ row, label, tone }: { row: Row; label: (r: Row) => string; tone: (profit: number, purchase: number) => number }) {
+  return row.purchase_amount ? <Gain value={tone(row.value - row.purchase_amount, row.purchase_amount)} label={label(row)} /> : NOT_HELD
 }
 
 export function Account() {
@@ -88,8 +86,8 @@ export function Account() {
     { key: 'price', header: '현재가', align: 'end' as const, renderCell: (r: Row) => (r.price === null ? NOT_HELD : won(r.price)) },
     { key: 'value', header: '평가금액', align: 'end' as const, renderCell: (r: Row) => won(r.value) },
     { key: 'purchase_amount', header: '매입금액', align: 'end' as const, renderCell: (r: Row) => (r.purchase_amount ? won(r.purchase_amount) : NOT_HELD) },
-    { key: 'profit', header: '평가손익', align: 'end' as const, fit: profitLabel, fitAs: 'token' as const, renderCell: (r: Row) => <GainCell row={r} label={profitLabel} /> },
-    { key: 'rate', header: '수익률', align: 'end' as const, fit: rateLabel, fitAs: 'token' as const, renderCell: (r: Row) => <GainCell row={r} label={rateLabel} /> },
+    { key: 'profit', header: '평가손익', align: 'end' as const, fit: profitLabel, fitAs: 'token' as const, renderCell: (r: Row) => <GainCell row={r} label={profitLabel} tone={profit => profit} /> },
+    { key: 'rate', header: '수익률', align: 'end' as const, fit: rateLabel, fitAs: 'token' as const, renderCell: (r: Row) => <GainCell row={r} label={rateLabel} tone={rateOf} /> },
     {
       key: 'actions',
       header: '',

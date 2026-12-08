@@ -1948,6 +1948,14 @@
               }
             ],
             "title": "Mismatch"
+          },
+          "mismatch_codes": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Mismatch Codes",
+            "default": []
           }
         },
         "type": "object",

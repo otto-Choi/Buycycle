@@ -68,6 +68,7 @@ def test_history_warns_when_balance_has_trades_made_outside(
     assert history.points[-1] == ValuePoint(TODAY, 10 * 10_000, 100_000)
     assert history.mismatch is not None
     assert "069500(기록 0주, 잔고 3주)" in history.mismatch
+    assert history.mismatch_codes == ("069500",)
 
 
 def test_history_is_empty_without_fills(sessions: sessionmaker[Session]) -> None:
