@@ -18,11 +18,17 @@ class AccountSummary:
     fetched_at: datetime
 
 
+def _plus(text: str, value: float) -> str:
+    return f"+{text}" if value > 0 else text
+
+
 def profit_text(value: int, purchase: int | None) -> str:
     if not purchase:
         return ""
     profit = value - purchase
-    return f"매입 {purchase:,}원, 손익 {profit:+,}원 ({profit / purchase:+.2%})"
+    rate = round(profit / purchase * 100, 2) + 0.0
+    profit_part = _plus(f"{profit:,}원", profit)
+    return f"매입 {purchase:,}원, 손익 {profit_part} ({_plus(f'{rate:.2f}%', rate)})"
 
 
 def total_profit_text(holdings: tuple[Holding, ...]) -> str:
@@ -31,7 +37,8 @@ def total_profit_text(holdings: tuple[Holding, ...]) -> str:
     if not purchase:
         return ""
     value = sum(h.value for h in known)
-    return f"합계 평가 {value:,}원, {profit_text(value, purchase)}"
+    label = "합계" if len(known) == len(holdings) else f"매입금액이 있는 {len(known)}종목 합계"
+    return f"{label} 평가 {value:,}원, {profit_text(value, purchase)}"
 
 
 class AccountService:

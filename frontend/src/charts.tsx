@@ -170,7 +170,7 @@ export function PerformanceChart({ rows, rateLabel, isPrivate = false }: { rows:
       <LineChart data={data} margin={{ top: 8, right: 16, bottom: 0, left: 0 }}>
         <CartesianGrid vertical={false} stroke="var(--color-border)" />
         <XAxis dataKey="day" tickFormatter={(day: string) => day.slice(2).replaceAll('-', '.')} tick={AXIS_TICK} axisLine={false} tickLine={false} minTickGap={32} />
-        <YAxis tickFormatter={isPrivate ? (value: number) => `${value}%` : manwon} tick={AXIS_TICK} axisLine={false} tickLine={false} width={64} domain={['auto', 'auto']} />
+        <YAxis tickFormatter={isPrivate ? (value: number) => `${Number(value.toFixed(2))}%` : manwon} tick={AXIS_TICK} axisLine={false} tickLine={false} width={64} domain={['auto', 'auto']} />
         <Tooltip content={tooltip} cursor={{ stroke: 'var(--color-border)' }} />
         <Legend verticalAlign="top" align="left" height={32} wrapperStyle={LEGEND_TEXT} formatter={legendText} itemSorter={null} />
         <Line name={isPrivate ? '실제 수익률' : '실제 평가금액'} dataKey="value" stroke={CATEGORICAL[0]} strokeWidth={2} dot={false} activeDot={{ r: 4 }} isAnimationActive={false} />

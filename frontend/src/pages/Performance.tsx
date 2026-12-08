@@ -40,7 +40,12 @@ export function PerformanceCard({ isPrivate = false }: { isPrivate?: boolean }) 
         <Text color="secondary">체결된 주문이 아직 없어 비교할 수 없습니다.</Text>
       ) : (
         <>
-          {performance.mismatch && <Banner status="warning" title={performance.mismatch} />}
+          {performance.mismatch && (
+            <Banner
+              status="warning"
+              title={isPrivate ? `Buycycle 주문 기록과 잔고가 다른 종목: ${(performance.mismatch_codes ?? []).join(', ')}` : performance.mismatch}
+            />
+          )}
           {isPrivate ? (
             <Grid columns={{ minWidth: 180, max: 4, repeat: 'fit' }} gap={4}>
               <Tile label="투자 수익률" value={returnText(last.value - last.invested)} note={`${rows[0].day}부터, 투입 원금 대비`} />
