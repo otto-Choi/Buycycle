@@ -55,9 +55,9 @@ export const won = (value: number) => `${value.toLocaleString('ko-KR')}원`
 
 export const signedWon = (value: number) => `${value > 0 ? '+' : ''}${won(value)}`
 
-export function signedPercent(rate: number) {
-  const rounded = Number(rate.toFixed(2)) + 0
-  return `${rounded > 0 ? '+' : ''}${rounded.toFixed(2)}%`
+export function signedPercent(rate: number, digits = 2) {
+  const rounded = Number(rate.toFixed(digits)) + 0
+  return `${rounded > 0 ? '+' : ''}${rounded.toFixed(digits)}%`
 }
 
 export const gainText = (gain: Schemas['Gain']) => `${signedWon(gain.profit)} (${signedPercent(gain.rate)})`

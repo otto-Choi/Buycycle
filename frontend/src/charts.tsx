@@ -35,7 +35,7 @@ function TargetTick(props: { cx?: number; cy?: number }) {
   return <rect x={cx - 1.5} y={cy - 11} width={3} height={22} rx={1.5} fill={NEUTRAL} />
 }
 
-const signed = (weight: number) => `${weight > 0 ? '+' : ''}${percent(weight)}p`
+const signed = (weight: number) => `${signedPercent(weight / 100, 1)}p`
 
 export function GapChart({ rows }: { rows: WeightRow[] }) {
   const data = rows.map(row => {
@@ -54,7 +54,7 @@ export function GapChart({ rows }: { rows: WeightRow[] }) {
   return (
     <ResponsiveContainer width="100%" height={rows.length * 44 + 72}>
       <BarChart data={data} layout="vertical" margin={{ top: 0, right: 8, bottom: 0, left: 0 }}>
-        <XAxis type="number" domain={[-reach, reach]} ticks={[-reach, -reach / 2, 0, reach / 2, reach]} tickFormatter={(gap: number) => `${gap > 0 ? '+' : ''}${gap}%p`} tick={AXIS_TICK} axisLine={false} tickLine={false} />
+        <XAxis type="number" domain={[-reach, reach]} ticks={[-reach, -reach / 2, 0, reach / 2, reach]} tickFormatter={(gap: number) => `${signedPercent(gap, Number.isInteger(gap) ? 0 : 1)}p`} tick={AXIS_TICK} axisLine={false} tickLine={false} />
         <YAxis yAxisId="name" type="category" dataKey="label" width={160} tick={AXIS_TICK} axisLine={false} tickLine={false} />
         <YAxis yAxisId="detail" type="category" dataKey="detail" orientation="right" width={170} tick={AXIS_TICK} axisLine={false} tickLine={false} />
         <Tooltip content={tooltip} cursor={{ fill: 'var(--color-background-muted)' }} />
