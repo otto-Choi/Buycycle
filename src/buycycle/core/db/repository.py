@@ -3,6 +3,7 @@ from dataclasses import dataclass
 from datetime import UTC, date, datetime
 
 from sqlalchemy import func, select, update
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, sessionmaker
 
 from buycycle.core.broker.models import CachedToken, Holding
@@ -231,6 +232,7 @@ class ReservationRepository:
         status: str,
         now: datetime,
         monthly_key: str | None = None,
+        message: str | None = None,
     ) -> ReservationRecord:
         with self._sessions.begin() as session:
             row = ReservationRow(
@@ -238,7 +240,7 @@ class ReservationRepository:
                 mode=mode,
                 amount=amount,
                 status=status,
-                message=None,
+                message=message,
                 monthly_key=monthly_key,
                 created_at_utc=_to_utc_naive(now),
                 updated_at_utc=_to_utc_naive(now),
@@ -246,6 +248,30 @@ class ReservationRepository:
             session.add(row)
             session.flush()
             return _reservation(row)
+
+    def create_monthly(
+        self,
+        monthly_key: str,
+        *,
+        trade_date: date,
+        mode: str,
+        amount: int,
+        status: str,
+        now: datetime,
+        message: str | None = None,
+    ) -> ReservationRecord | None:
+        try:
+            return self.create(
+                trade_date=trade_date,
+                mode=mode,
+                amount=amount,
+                status=status,
+                now=now,
+                monthly_key=monthly_key,
+                message=message,
+            )
+        except IntegrityError:
+            return None
 
     def get(self, reservation_id: int) -> ReservationRecord | None:
         with self._sessions() as session:
@@ -259,12 +285,9 @@ class ReservationRepository:
             )
             return [_reservation(row) for row in rows]
 
-    def has_monthly(self, monthly_key: str) -> bool:
+    def latest_monthly_key(self) -> str | None:
         with self._sessions() as session:
-            found = session.scalar(
-                select(ReservationRow.id).where(ReservationRow.monthly_key == monthly_key)
-            )
-            return found is not None
+            return session.scalar(select(func.max(ReservationRow.monthly_key)))
 
     def list_with_status(self, statuses: Collection[str]) -> list[ReservationRecord]:
         with self._sessions() as session:
@@ -285,6 +308,7 @@ class ReservationRepository:
         message: str | None = None,
         trade_date: date | None = None,
         carry: Carry | None = None,
+        unchanged_since: datetime | None = None,
     ) -> bool:
         with self._sessions.begin() as session:
             result = session.connection().execute(
@@ -292,6 +316,11 @@ class ReservationRepository:
                 .where(
                     ReservationRow.id == reservation_id,
                     ReservationRow.status.in_(from_statuses),
+                    *(
+                        ()
+                        if unchanged_since is None
+                        else (ReservationRow.updated_at_utc == _to_utc_naive(unchanged_since),)
+                    ),
                 )
                 .values(
                     status=to_status,

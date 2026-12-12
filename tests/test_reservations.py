@@ -1,6 +1,7 @@
 from collections.abc import Callable
 from dataclasses import dataclass, field, replace
 from datetime import date, datetime, timedelta
+from typing import Any
 
 import pytest
 from sqlalchemy.orm import Session, sessionmaker
@@ -871,3 +872,95 @@ def test_failed_month_counts_in_the_missed_streak(sessions: sessionmaker[Session
     plan = notifier.sent[-1]
     assert "거래일 2027-02-01" in plan
     assert plan.splitlines()[-1] == "⏸ 연속 미매수: 069500 3번째"
+
+
+def test_edit_without_a_date_keeps_the_trade_date(sessions: sessionmaker[Session]) -> None:
+    clock = Clock(FRIDAY_EVENING)
+    service, _ = make(sessions, FakeBroker(holdings={"069500": 80}), clock)
+    later = date(2026, 12, 16)
+    service.reserve(RebalanceMode.BUY, 1_000_000, later)
+
+    edited, _ = service.edit(1, RebalanceMode.BUY, 500_000)
+    assert (edited.trade_date, edited.amount) == (later, 500_000)
+
+    clock.moment = datetime(2026, 12, 16, 9, 20, tzinfo=KST)
+    edited, _ = service.edit(1, RebalanceMode.BUY, 600_000)
+    assert edited.trade_date == date(2026, 12, 17)
+
+
+@pytest.mark.parametrize("change", ["cancel", "edit"])
+def test_reservation_changed_while_its_plan_is_sent_is_not_announced_or_ordered(
+    sessions: sessionmaker[Session], monkeypatch: pytest.MonkeyPatch, change: str
+) -> None:
+    broker = FakeBroker(holdings={"069500": 80})
+    clock = Clock(FRIDAY_EVENING)
+    service, notifier = make(sessions, broker, clock)
+    service.reserve(RebalanceMode.BUY, 1_000_000)
+    clock.moment = MONDAY_MORNING
+    send_plan = RebalanceService.notify_plan
+
+    def change_after_sending(self: RebalanceService, *args: Any) -> None:
+        send_plan(self, *args)
+        clock.moment += timedelta(seconds=1)
+        if change == "cancel":
+            service.cancel(1)
+        else:
+            service.edit(1, RebalanceMode.BUY, 500_000, date(2026, 12, 9))
+
+    monkeypatch.setattr(RebalanceService, "notify_plan", change_after_sending)
+
+    assert service.run() == ["예약 1번: 계획 알림을 보내는 사이 취소되거나 바뀌어 주문하지 않음"]
+    assert broker.orders == {}
+    assert len(notifier.sent) == 1
+
+
+def test_failure_closed_by_another_run_is_not_alerted_twice(
+    sessions: sessionmaker[Session], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    clock = Clock(MONDAY_MORNING)
+    service, notifier = make(sessions, FakeBroker(holdings={"069500": 80}), clock, 1_500_000)
+
+    def fail_after_another_run(self: RebalanceService, *args: object) -> None:
+        clock.moment += timedelta(hours=3)
+        service.run()
+        raise TradeError("늦은 실패")
+
+    monkeypatch.setattr(RebalanceService, "place", fail_after_another_run)
+
+    assert "다른 실행이 먼저 끝내 실패로 기록하지 않음. 늦은 실패" in service.run()[-1]
+    assert len([text for text in notifier.sent if "주문 전 실패" in text]) == 1
+    assert "늦은 실패" not in "".join(notifier.sent)
+
+
+def test_months_the_runner_never_ran_are_alerted_once_without_carry(
+    sessions: sessionmaker[Session],
+) -> None:
+    clock = Clock(MONDAY_MORNING)
+    service, notifier = make(sessions, FakeBroker(holdings={"069500": 80}), clock, 1_500_000)
+    service.run()
+    carry = service.carry_balance()
+    clock.moment = datetime(2027, 3, 2, 20, 0, tzinfo=KST)
+
+    service.run()
+    service.run()
+
+    missed = [text for text in notifier.sent if "정기 매수를 하지 못했습니다" in text]
+    assert ["2027-01" in missed[0], "2027-02" in missed[1], len(missed)] == [True, True, 2]
+    assert service.carry_balance() == carry
+    assert [(r.trade_date, r.status_label) for r in service.list_reservations()[:3]] == [
+        (date(2027, 3, 3), "계획 알림 보냄"),
+        (date(2027, 2, 1), "실패"),
+        (date(2027, 1, 1), "실패"),
+    ]
+
+
+def test_monthly_reservation_made_by_another_run_first_does_not_stop_this_run(
+    sessions: sessionmaker[Session], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    clock = Clock(FRIDAY_EVENING)
+    service, _ = make(sessions, FakeBroker(holdings={"069500": 80}), clock, 1_500_000)
+    service.run()
+    monkeypatch.setattr(ReservationRepository, "latest_monthly_key", lambda self: None)
+
+    assert service.run() == []
+    assert len(service.list_reservations()) == 1

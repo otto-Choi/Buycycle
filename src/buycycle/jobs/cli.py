@@ -92,7 +92,7 @@ def build_parser() -> argparse.ArgumentParser:
     edit_reservation.add_argument("reservation_id", type=int)
     add_mode_and_amount(edit_reservation)
     edit_reservation.add_argument(
-        "--date", type=date.fromisoformat, help="거래일 YYYY-MM-DD (기본: 다음 영업일)"
+        "--date", type=date.fromisoformat, help="거래일 YYYY-MM-DD (기본: 그대로)"
     )
     commands.add_parser("reservations", help="예약 거래 목록")
     cancel_reservation = commands.add_parser("cancel-reservation", help="예약 거래 취소")
