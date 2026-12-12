@@ -396,10 +396,7 @@ class OrderService:
         if isinstance(rule, Closed):
             return view(record)
         if rule.recovery is Recovery.RECONCILE:
-            if (
-                record.status == OrderStatus.ORDERING
-                and self._now() - record.created_at < STALE_ORDERING
-            ):
+            if self._is_sending(record):
                 return view(record)
             return self._reconcile(record)
         if record.order_no is None:
@@ -477,27 +474,55 @@ class OrderService:
         self._alerts.after(orders_text("재주문 결과", [placed]))
         return placed
 
+    def _is_sending(self, record: OrderRecord) -> bool:
+        return (
+            record.status == OrderStatus.ORDERING
+            and self._now() - record.created_at < STALE_ORDERING
+        )
+
     def _reconcile(self, record: OrderRecord) -> OrderView:
+        day = record.created_at.astimezone(KST).replace(hour=0, minute=0, second=0, microsecond=0)
         try:
             found = self._broker.find_orders(
-                record.created_at.astimezone(KST).date(),
+                day.date(),
                 record.stock_code,
                 buy=record.side == Side.BUY,
             )
         except BrokerError as error:
             raise TradeError(f"주문 내역 조회 실패: {error}") from error
-        known = {r.order_no.lstrip("0") for r in self._orders.list_recent(500) if r.order_no}
-        match = next(
-            (no for no, qty in found if qty == record.quantity and no.lstrip("0") not in known),
-            None,
-        )
-        if match is not None:
+        same_day = self._orders.list_created_between(day, day + timedelta(days=1))
+        known = {r.order_no.lstrip("0") for r in same_day if r.order_no}
+        matches = [
+            no for no, qty in found if qty == record.quantity and no.lstrip("0") not in known
+        ]
+        waiting = [
+            r
+            for r in same_day
+            if r.order_no is None
+            and (r.stock_code, r.side, r.quantity)
+            == (record.stock_code, record.side, record.quantity)
+            and isinstance(status_rule(OrderStatus(r.status)), Open)
+        ]
+        if matches and any(self._is_sending(r) for r in waiting):
+            return view(record)
+        if len(matches) > len(waiting):
+            return view(
+                set_status(
+                    self._orders,
+                    record,
+                    OrderStatus.UNKNOWN,
+                    self._now(),
+                    message=f"종목과 수량이 같은 주문이 여럿이라({', '.join(matches)}) "
+                    "어느 것인지 알 수 없습니다. 증권사 앱에서 확인해 주세요",
+                )
+            )
+        if matches:
             set_status(
                 self._orders,
                 record,
                 OrderStatus.SUBMITTED,
                 self._now(),
-                order_no=match,
+                order_no=matches[0],
                 message="응답이 끊겼지만 주문 내역에서 찾았습니다",
             )
             return self.refresh_fill(record.id)

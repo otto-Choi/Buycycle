@@ -281,3 +281,66 @@ def test_listing_orders_still_shows_them_when_fills_cannot_be_read(
     order = make_service(sessions).place_buy("069500", 100_000, "key-1")
 
     assert [o.status for o in order_service(sessions, DownBroker()).list_orders()] == [order.status]
+
+
+def test_order_number_reused_from_an_earlier_day_still_matches(
+    sessions: sessionmaker[Session],
+) -> None:
+    make_service(sessions, FakeBroker(prices={"069500": 35_000})).place_buy("069500", 100_000, "a")
+    next_day = MARKET_OPEN + timedelta(days=1)
+    broker = LostReplyBroker(prices={"069500": 35_000}, today=next_day.date)
+    order = make_service(sessions, broker, now=next_day).place_buy("069500", 100_000, "b")
+
+    later = order_service(sessions, broker, next_day + timedelta(seconds=30))
+    found = later.refresh_fill(order.id)
+
+    assert (found.status, found.order_no) == ("filled", "0000000001")
+
+
+def test_unknown_order_with_several_candidates_is_left_for_the_user(
+    sessions: sessionmaker[Session],
+) -> None:
+    broker = LostReplyBroker(prices={"069500": 35_000}, today=MARKET_OPEN.date)
+    FakeBroker.buy_market(broker, "069500", 2)
+    order = make_service(sessions, broker).place_buy("069500", 100_000, "key")
+
+    later = order_service(sessions, broker, MARKET_OPEN + timedelta(seconds=30))
+    unsure = later.refresh_fill(order.id)
+
+    assert (unsure.status, unsure.order_no, unsure.can_reorder) == ("unknown", None, False)
+    assert "0000000001, 0000000002" in (unsure.message or "")
+
+
+def test_two_lost_orders_alike_each_get_their_own_number(
+    sessions: sessionmaker[Session],
+) -> None:
+    broker = LostReplyBroker(prices={"069500": 35_000}, today=MARKET_OPEN.date)
+    buy = make_service(sessions, broker)
+    ids = [buy.place_buy("069500", 100_000, key).id for key in ("a", "b")]
+
+    orders = order_service(sessions, broker)
+
+    assert [orders.refresh_fill(i).order_no for i in ids] == ["0000000001", "0000000002"]
+
+
+def test_unknown_order_waits_while_a_like_order_is_still_being_sent(
+    sessions: sessionmaker[Session],
+) -> None:
+    broker = LostReplyBroker(prices={"069500": 35_000}, today=MARKET_OPEN.date)
+    order = make_service(sessions, broker).place_buy("069500", 100_000, "a")
+    OrderRepository(sessions).create(
+        request_key="b",
+        mode="paper",
+        side="buy",
+        stock_code="069500",
+        requested_amount=100_000,
+        quoted_price=35_000,
+        quantity=2,
+        status="ordering",
+        now=MARKET_OPEN,
+    )
+
+    soon = order_service(sessions, broker, MARKET_OPEN + timedelta(minutes=1))
+    assert soon.refresh_fill(order.id).order_no is None
+    later = order_service(sessions, broker, MARKET_OPEN + timedelta(minutes=3))
+    assert later.refresh_fill(order.id).order_no == "0000000001"
