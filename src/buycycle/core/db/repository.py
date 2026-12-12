@@ -178,6 +178,18 @@ class OrderRepository:
             rows = session.scalars(select(OrderRow).order_by(OrderRow.id.desc()).limit(limit))
             return [_record(row) for row in rows]
 
+    def list_created_between(self, start: datetime, end: datetime) -> list[OrderRecord]:
+        with self._sessions() as session:
+            rows = session.scalars(
+                select(OrderRow)
+                .where(
+                    OrderRow.created_at_utc >= _to_utc_naive(start),
+                    OrderRow.created_at_utc < _to_utc_naive(end),
+                )
+                .order_by(OrderRow.id)
+            )
+            return [_record(row) for row in rows]
+
     def list_filled(self) -> list[OrderRecord]:
         with self._sessions() as session:
             rows = session.scalars(
