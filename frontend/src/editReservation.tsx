@@ -35,7 +35,7 @@ export function EditReservation({ info, reservation, onDone }: { info: Info; res
       <VStack gap={4}>
         <Note>수정하면 상태가 예약됨으로 돌아가 계획 알림을 다시 보낸 뒤 주문합니다.{reservation.monthly && ' 정기 예약은 매수만 방식으로 그 달 안에서만 옮길 수 있습니다.'}</Note>
         <ModeAmountFields info={info} value={input} onChange={setInput} />
-        <DateInput label="거래일" placeholder="비우면 다음 영업일" format="system_date" value={tradeDate} onChange={setTradeDate} hasClear />
+        <DateInput label="거래일" placeholder="비우면 그대로" format="system_date" value={tradeDate} onChange={setTradeDate} hasClear />
         <ErrorBanner message={error} />
         <HStack gap={2} hAlign="end">
           <Button label="닫기" onClick={() => onDone(false)} />
