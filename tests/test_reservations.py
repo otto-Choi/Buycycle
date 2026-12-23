@@ -312,7 +312,8 @@ def test_telegram_cancel_sent_before_the_morning_run_stops_it(
         "텔레그램 /cancel: 예약 1번: 2026-12-07 매수만 1,000,000원, 취소됨",
         "텔레그램 /cancel: 예약 1번은 취소됨 상태라 취소할 수 없습니다",
         "텔레그램 /cancle: 모르는 명령입니다. 쓸 수 있는 명령은 /cancel 예약번호 (예약 거래 멈춤), "
-        "/buy 금액 (다음 영업일 매수만 예약)",
+        "/buy 금액 (다음 영업일 매수만 예약), "
+        "/retry 예약번호 (주문 전에 실패한 임의 예약을 오늘 다시)",
     ]
     assert broker.orders == {}
     assert clock.slept == []
@@ -964,3 +965,66 @@ def test_monthly_reservation_made_by_another_run_first_does_not_stop_this_run(
 
     assert service.run() == []
     assert len(service.list_reservations()) == 1
+
+
+def test_telegram_retry_orders_a_cash_failure_again_in_the_same_run(
+    sessions: sessionmaker[Session],
+) -> None:
+    broker = FakeBroker(holdings={"069500": 80}, cash=0)
+    clock = Clock(FRIDAY_EVENING)
+    inbox = ListInbox()
+    service, notifier = make(sessions, broker, clock, inbox=inbox)
+    service.reserve(RebalanceMode.BUY, 1_000_000)
+    clock.moment = MONDAY_MORNING
+    assert "이체 확인" in service.run()[-1]
+
+    broker.cash = 10_000_000
+    clock.moment = datetime(2026, 12, 7, 11, 0, tzinfo=KST)
+    inbox.messages = ["/retry 1", "/retry"]
+    log = service.run()
+
+    assert log[0] == (
+        "텔레그램 /retry: 예약 1번: 2026-12-07 매수만 1,000,000원, 예약됨 다시 함: 2026-12-07. "
+        "실패 때: 주문 단계에서 멈춤: 이체 확인: 예상 매수 금액 1,000,000원이 주문가능금액 0원보다 "
+        "큽니다. 2026-12-07 실행에서 계획 알림과 직전 알림을 보내고 10분 뒤 주문합니다. "
+        "멈추려면 /cancel 1"
+    )
+    assert log[1] == "텔레그램 /retry: 다시 할 예약 번호를 붙여 보내 주세요 (예: /retry 2)"
+    assert log[-1].startswith("예약 1번: 완료")
+    assert broker.orders
+    assert "오늘 예약 거래 계획 (예약 1번" in "\n".join(notifier.sent)
+
+
+def test_telegram_retry_refuses_what_it_cannot_safely_redo(
+    sessions: sessionmaker[Session],
+) -> None:
+    clock = Clock(MONDAY_MORNING)
+    inbox = ListInbox()
+    service, _ = make(sessions, FakeBroker(holdings={"069500": 80}), clock, 1_500_000, inbox)
+    service.run()
+    clock.moment = datetime(2026, 12, 7, 16, 0, tzinfo=KST)
+    service.reserve(RebalanceMode.BUY, 1_000_000)
+    inbox.messages = ["/retry 1", "/retry 2", "/retry 9"]
+
+    log = service.run()
+
+    refused = "주문 전에 실패한 임의 예약이 아니라 다시 할 수 없습니다"
+    assert log[:3] == [
+        f"텔레그램 /retry: 예약 1번은 {refused}",
+        f"텔레그램 /retry: 예약 2번은 {refused}",
+        "텔레그램 /retry: 예약 9번을 찾을 수 없습니다",
+    ]
+
+
+def test_retry_after_the_order_window_moves_to_the_next_trading_day(
+    sessions: sessionmaker[Session],
+) -> None:
+    broker = FakeBroker(holdings={"069500": 80}, cash=0)
+    clock = Clock(FRIDAY_EVENING)
+    service, _ = make(sessions, broker, clock)
+    service.reserve(RebalanceMode.BUY, 1_000_000)
+    clock.moment = MONDAY_MORNING
+    service.run()
+    clock.moment = datetime(2026, 12, 7, 16, 0, tzinfo=KST)
+
+    assert service.retry(1).trade_date == date(2026, 12, 8)
