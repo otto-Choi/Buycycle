@@ -236,6 +236,13 @@ class KisClient:
         return _to_int(rows[RP_ROW].get("evlu_amt")) if len(rows) > RP_ROW else 0
 
     def get_orderable_cash(self) -> int:
+        return _to_int(self._buyable("").get("ord_psbl_cash"))
+
+    def get_max_buy_quantity(self, stock_code: str) -> int:
+        return _to_int(self._buyable(stock_code).get("nrcvb_buy_qty"))
+
+    def _buyable(self, stock_code: str) -> JsonObject:
+        # 시장가(01)로 물어야 종목증거금율이 반영된 수량이 온다 (KIS 매수가능조회 v1_국내주식-007)
         body = self._call(
             "GET",
             ORDERABLE_PATH,
@@ -243,7 +250,7 @@ class KisClient:
             params={
                 "CANO": self._account.account_no,
                 "ACNT_PRDT_CD": self._account.account_product_code,
-                "PDNO": "",
+                "PDNO": stock_code,
                 "ORD_UNPR": "",
                 "ORD_DVSN": MARKET_ORDER,
                 "CMA_EVLU_AMT_ICLD_YN": "N",
@@ -251,7 +258,7 @@ class KisClient:
             },
         )
         output: JsonObject = body.get("output") or {}
-        return _to_int(output.get("ord_psbl_cash"))
+        return output
 
     def _market_order(self, tr_id: str, stock_code: str, quantity: int, sell_type: str) -> OrderAck:
         if not self._orders_enabled:

@@ -148,7 +148,7 @@ def test_evening_plan_then_morning_order_with_ten_minute_wait(
     assert "09:30에 주문합니다" in notifier.sent[1]
     assert log == ["예약 1번: 완료 주문 1번 체결 완료, 주문 2번 체결 완료"]
     assert "예약 1번 체결 결과 (매수만)" in notifier.sent[-1]
-    assert [code for code, _, _ in broker.orders.values()] == ["069500", "360750"]
+    assert [code for code, _, _ in broker.orders.values()] == ["360750", "069500"]
     assert service.list_reservations()[0].status_label == "완료"
 
 

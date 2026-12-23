@@ -344,3 +344,14 @@ def test_unknown_order_waits_while_a_like_order_is_still_being_sent(
     assert soon.refresh_fill(order.id).order_no is None
     later = order_service(sessions, broker, MARKET_OPEN + timedelta(minutes=3))
     assert later.refresh_fill(order.id).order_no == "0000000001"
+
+
+def test_place_buy_cuts_to_the_brokers_buyable_quantity(sessions: sessionmaker[Session]) -> None:
+    broker = FakeBroker(prices={"069500": 35_000}, cash=80_000, buy_margin_percent=110)
+    service = make_service(sessions, broker)
+
+    assert service.place_buy("069500", 80_000, "key-1").quantity == 2
+
+    broker.cash = 30_000
+    with pytest.raises(TradeError, match="주문가능 수량이 0주"):
+        service.place_buy("069500", 40_000, "key-2")

@@ -676,3 +676,15 @@ def test_paper_balance_has_no_rp() -> None:
 
     assert make_client(MemoryTokenStore(valid_token())).get_balance().rp_value == 0
     assert len(responses.calls) == 1
+
+
+@responses.activate
+def test_max_buy_quantity_asks_at_market_price_for_the_stock() -> None:
+    responses.get(
+        PAPER.base_url + ORDERABLE_PATH,
+        json={"rt_cd": "0", "output": {"nrcvb_buy_qty": "29", "max_buy_qty": "40"}},
+    )
+
+    assert make_client(MemoryTokenStore(valid_token())).get_max_buy_quantity("453850") == 29
+    query = str(responses.calls[0].request.url)
+    assert "PDNO=453850" in query and "ORD_DVSN=01" in query

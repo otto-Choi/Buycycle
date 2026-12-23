@@ -28,6 +28,7 @@ from buycycle.services.orders import (
     OrderView,
     Side,
     TradeError,
+    buyable_quantity,
     ensure_order_window,
     now_kst,
     orders_text,
@@ -250,7 +251,8 @@ class RebalanceService:
             return self._finish(sells, "")
         if mode is RebalanceMode.BUY:
             buys = {line.stock_code: (line.price, line.buy_quantity) for line in plan.lines}
-            return self._finish(sells + self._buy(request_key, buys), "")
+            bought, cut = self._buy(request_key, buys, plan)
+            return self._finish(sells + bought, cut)
         retry = "체결을 확인한 뒤 '매수만'으로 판 돈만큼 다시 실행해 주세요"
         try:
             sells = self._wait_for_fills(sells)
@@ -277,7 +279,8 @@ class RebalanceService:
                 )
             except TradeError as error:
                 return self._finish(sells, f"{error}. 판 돈은 현금으로 남습니다")
-        return self._finish(sells + self._buy(request_key, buys), "")
+        bought, cut = self._buy(request_key, buys, plan)
+        return self._finish(sells + bought, cut)
 
     def _buys_after_sells(
         self,
@@ -300,12 +303,22 @@ class RebalanceService:
         self._alerts.after(orders_text("리밸런싱 결과", orders) + (f"\n{note}" if note else ""))
         return RebalanceResult(tuple(orders), note)
 
-    def _buy(self, request_key: str, buys: Mapping[str, tuple[int, int]]) -> list[OrderView]:
-        return [
-            self._submit(request_key, Side.BUY, code, price, quantity)
-            for code, (price, quantity) in sorted(buys.items())
-            if quantity
-        ]
+    def _buy(
+        self, request_key: str, buys: Mapping[str, tuple[int, int]], plan: RebalancePlan
+    ) -> tuple[list[OrderView], str]:
+        gaps = {line.stock_code: line.weight_before - line.target_weight for line in plan.lines}
+        orders: list[OrderView] = []
+        cuts: list[str] = []
+        for code in sorted(buys, key=lambda c: (gaps.get(c, 0), c)):
+            price, planned = buys[code]
+            quantity = buyable_quantity(self._broker, code, planned)
+            if quantity < planned:
+                cuts.append(f"{code} {planned}주 → {quantity}주")
+            if quantity:
+                orders.append(self._submit(request_key, Side.BUY, code, price, quantity))
+        if not cuts:
+            return orders, ""
+        return orders, f"주문가능 수량에 맞춰 줄임: {', '.join(cuts)}. 남은 돈은 현금으로 남습니다"
 
     def _submit(
         self, request_key: str, side: Side, code: str, price: int, quantity: int

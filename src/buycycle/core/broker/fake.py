@@ -20,6 +20,7 @@ class FakeBroker:
     default_price: int = 10_000
     fill_ratio_percent: int = 100
     slippage: int = 0
+    buy_margin_percent: int = 100
     holdings: dict[str, int] = field(default_factory=dict)
     cash: int = 10_000_000
     rp: int = 0
@@ -39,7 +40,11 @@ class FakeBroker:
         return price
 
     def buy_market(self, stock_code: str, quantity: int) -> OrderAck:
-        return self._order(stock_code, quantity, self.get_price(stock_code) + self.slippage)
+        if quantity > self.get_max_buy_quantity(stock_code):
+            raise OrderRejectedError("주문가능금액을 초과 했습니다")
+        price = self.get_price(stock_code) + self.slippage
+        self.cash -= quantity * price
+        return self._order(stock_code, quantity, price)
 
     def sell_market(self, stock_code: str, quantity: int) -> OrderAck:
         ack = self._order(stock_code, quantity, self.get_price(stock_code) - self.slippage)
@@ -68,6 +73,10 @@ class FakeBroker:
 
     def get_orderable_cash(self) -> int:
         return self.cash
+
+    def get_max_buy_quantity(self, stock_code: str) -> int:
+        margin = -(-(self.get_price(stock_code) + self.slippage) * self.buy_margin_percent // 100)
+        return max(self.cash, 0) // margin
 
     def get_fill(
         self,
