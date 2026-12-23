@@ -63,6 +63,7 @@ Buycycle/
    - 고치기: 거래 전(`예약됨`, `계획 알림 보냄`) 예약은 화면 `예약 거래`의 `진행 중인 예약` 표의 `수정`이나 `buycycle edit-reservation 예약번호 --mode buy --amount N [--date YYYY-MM-DD]`로 방식·금액·거래일을 바꾼다. `--date`를 빼면 거래일은 그대로다. 같은 번호로 `예약됨`으로 돌아가 계획 알림을 다시 보낸 뒤 주문하고, 직전 알림 뒤 대기 중에 고치면 그 실행은 주문하지 않는다. 정기 예약은 매수만으로 그 달 안에서만 옮긴다(D-091).
    - 멈추기: 화면의 예약 취소, `buycycle cancel-reservation 예약번호`, 또는 봇에게 텔레그램 `/cancel 예약번호`. 텔레그램 명령은 `TELEGRAM_CHAT_ID` 대화에서 온 것만 받고, 실행기가 돌 때(시작할 때와 직전 알림 뒤 대기 중 15초마다) 읽어 처리한 뒤 결과를 답한다. 전날 밤에 보낸 `/cancel`은 거래일 아침 실행이 시작할 때 처리된다. 모르는 `/` 명령(오타 등)에는 쓸 수 있는 명령을 답한다(D-078).
    - 추가매수: 봇에게 텔레그램 `/buy 금액`(예: `/buy 1000000`)을 보내면 실행기가 처리할 때 다음 영업일 매수만 예약을 만들고 예약 번호와 `멈추려면 /cancel N`을 답한다. 확인 버튼 대신 예약의 계획 알림과 직전 알림, 10분 기다림이 확인 단계다. 거래일은 실행기가 처리한 날의 다음 영업일이다(예: 평일 20시 실행 뒤에 보내면 다음 날 아침 실행이 처리해 그다음 영업일에 산다)(D-084).
+   - 다시 하기: 현금 부족 등으로 주문 전에 실패한 임의 예약은 이체한 뒤 봇에게 텔레그램 `/retry 예약번호`를 보내면 같은 번호가 `예약됨`으로 돌아간다. 장중이면 그 실행에서 계획·직전 알림 뒤 주문하고, 장이 끝났으면 다음 영업일에 한다. 주문이 나간 뒤 실패한 예약과 정기 예약은 받지 않는다(정기 예약은 주문 전 실패를 스스로 다시 한다)(D-099).
 7. 정기 매수: `run-reservations`가 매달 첫 영업일에 매수만 리밸런싱 예약을 스스로 만든다. 금액은 `config/.env`의 `MONTHLY_AMOUNT`(기본 1500000, 0이면 끔)다. 정기 예약을 취소하면 그 달은 건너뛰고 그 달 금액을 이월한다. 주문이 나가기 전에 실패하면 같은 달 안에서 다음 영업일에 다시 한다. 거래일에 주문하지 못한 예약은 다음 실행이 그날 더 주문할 수 없는 시각이면 다음 영업일로 옮기고 알리며, 아직 주문할 수 있으면 바로 늦게 실행한다. 정기 예약을 말일까지 못 하면 실패로 끝내고 그 달 금액을 이월한다(D-077). 현금이 모자라면 알림이 "이체 확인"으로 시작한다.
    - 계획 알림 끝의 `⏸ 연속 미매수: 종목 N번째`는 이번까지 N번의 정기 매수에서 이어서 사지 않은 종목이다(목표보다 많이 들고 있는 종목). 실패한 달도 세고, 목표에 나중에 넣은 종목은 넣은 날 뒤부터 센다. 같은 날 임의 예약은 정기 매수 뒤에 주문한다(D-079).
    - 이월: 정기 매수가 끝나면 "월 금액 − 매수 체결 금액"을 이월 장부(DB `carry_entries`)에 남기고, 다음 정기 매수는 월 금액에 이월액을 더해 산다. 알림에 둘을 나눠 적는다(D-071).
@@ -95,13 +96,15 @@ Buycycle/
 | `uv run buycycle runner [on\|off]` | 예약 실행기 상태 보기, 켜고 끄기 (처음 값: 모의 켜짐, 실전 꺼짐) |
 | `uv run buycycle run-reservations` | 예약 실행 (스케줄러용) |
 
-예약 거래 스케줄러 등록 (Windows, 매일 20시와 평일 9시 20분, 로그온 2분 뒤, 놓친 실행은 켜진 뒤 실행, D-076):
+예약 거래 스케줄러 등록 (Windows, 매일 20시, 평일 9시부터 15시까지 5분마다, 로그온 2분 뒤, 놓친 실행은 켜진 뒤 실행, D-076·D-099). 장중 5분 간격은 텔레그램 명령(`/retry` 등)을 5분 안에 읽기 위해서다. 이미 등록했으면 아래를 다시 실행하면 바뀐다:
 
 ```powershell
 $action = New-ScheduledTaskAction -Execute (Get-Command uv).Source -Argument "run buycycle run-reservations" -WorkingDirectory "C:\_wb\Buycycle"
 $logon = New-ScheduledTaskTrigger -AtLogOn -User $env:USERNAME
 $logon.Delay = "PT2M"
-$triggers = @(New-ScheduledTaskTrigger -Daily -At 20:00; New-ScheduledTaskTrigger -Weekly -DaysOfWeek Monday,Tuesday,Wednesday,Thursday,Friday -At 09:20; $logon)
+$market = New-ScheduledTaskTrigger -Weekly -DaysOfWeek Monday,Tuesday,Wednesday,Thursday,Friday -At 09:00
+$market.Repetition = (New-ScheduledTaskTrigger -Once -At 09:00 -RepetitionInterval (New-TimeSpan -Minutes 5) -RepetitionDuration (New-TimeSpan -Hours 6)).Repetition
+$triggers = @(New-ScheduledTaskTrigger -Daily -At 20:00; $market; $logon)
 $settings = New-ScheduledTaskSettingsSet -StartWhenAvailable -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -ExecutionTimeLimit (New-TimeSpan -Hours 1)
 Register-ScheduledTask -TaskName "Buycycle run-reservations" -Action $action -Trigger $triggers -Settings $settings -Force
 ```

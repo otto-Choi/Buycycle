@@ -58,8 +58,10 @@ RUNNER_OFF_TEXT = "예약 실행기가 꺼져 있어 예약을 실행하지 않�
 RUN_FAILED_TEXT = "예약 실행(run-reservations)이 멈췄습니다"
 CANCEL_COMMAND = re.compile(r"/cancel(?:@\w+)?(?:\s+(\d+))?")
 BUY_COMMAND = re.compile(r"/buy(?:@\w+)?(?:\s+(.*))?")
+RETRY_COMMAND = re.compile(r"/retry(?:@\w+)?(?:\s+(\d+))?")
 COMMANDS_TEXT = (
-    "쓸 수 있는 명령은 /cancel 예약번호 (예약 거래 멈춤), /buy 금액 (다음 영업일 매수만 예약)"
+    "쓸 수 있는 명령은 /cancel 예약번호 (예약 거래 멈춤), /buy 금액 (다음 영업일 매수만 예약), "
+    "/retry 예약번호 (주문 전에 실패한 임의 예약을 오늘 다시)"
 )
 PLAN_ALERT_TEXT = f"전날 {clock_text(EVENING_START)} 뒤 실행에서 계획 알림"
 ORDER_STEP_TEXT = f"거래일 오전에 직전 알림 뒤 {PRE_ORDER_WAIT.seconds // 60}분 기다렸다가 주문"
@@ -397,6 +399,32 @@ class ReservationService:
             )
         return reservation_view(record)
 
+    def retry(self, reservation_id: int) -> ReservationView:
+        record = self._reservations.get(reservation_id)
+        if record is None:
+            raise TradeError(f"예약 {reservation_id}번을 찾을 수 없습니다")
+        if record.status != ReservationStatus.FAILED or record.monthly_key or self._placed(record):
+            raise TradeError(
+                f"예약 {reservation_id}번은 주문 전에 실패한 임의 예약이 아니라 다시 할 수 없습니다"
+            )
+        day = self._next_chance(self._now().astimezone(KST))
+        message = f"다시 함: {day}. 실패 때: {record.message}"
+        if not self._reservations.move(
+            reservation_id,
+            from_statuses=[ReservationStatus.FAILED],
+            to_status=ReservationStatus.SCHEDULED,
+            now=self._now(),
+            message=message,
+            trade_date=day,
+            unchanged_since=record.updated_at,
+        ):
+            raise TradeError(f"예약 {reservation_id}번이 그사이 바뀌어 다시 하지 않았습니다")
+        return reservation_view(
+            replace(
+                record, status=ReservationStatus.SCHEDULED.value, trade_date=day, message=message
+            )
+        )
+
     def carry_balance(self) -> int:
         return self._carry.balance()
 
@@ -533,6 +561,18 @@ class ReservationService:
             return (
                 f"텔레그램 /buy: {describe_reservation(reservation)}. {PLAN_ALERT_TEXT}, "
                 f"{ORDER_STEP_TEXT}합니다. 멈추려면 /cancel {reservation.id}"
+            )
+        if retry := RETRY_COMMAND.fullmatch(text):
+            if retry.group(1) is None:
+                return "텔레그램 /retry: 다시 할 예약 번호를 붙여 보내 주세요 (예: /retry 2)"
+            try:
+                reservation = self.retry(int(retry.group(1)))
+            except TradeError as error:
+                return f"텔레그램 /retry: {error}"
+            return (
+                f"텔레그램 /retry: {describe_reservation(reservation)}. "
+                f"{reservation.trade_date} 실행에서 계획 알림과 직전 알림을 보내고 "
+                f"{PRE_ORDER_WAIT.seconds // 60}분 뒤 주문합니다. 멈추려면 /cancel {reservation.id}"
             )
         return f"텔레그램 {text.split()[0]}: 모르는 명령입니다. {COMMANDS_TEXT}"
 
