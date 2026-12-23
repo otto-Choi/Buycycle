@@ -316,6 +316,13 @@ def set_status(
     )
 
 
+def buyable_quantity(broker: Broker, stock_code: str, quantity: int) -> int:
+    try:
+        return min(quantity, broker.get_max_buy_quantity(stock_code))
+    except BrokerError:
+        return quantity
+
+
 def submit_order(
     orders: OrderRepository,
     mode: str,

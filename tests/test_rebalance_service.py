@@ -57,7 +57,7 @@ def test_buy_only_lists_weights_then_buys_confirmed_quantities(
     assert plan.confirmation == "b069500=28,b360750=72"
     line = next(line for line in plan.lines if line.stock_code == "360750")
     assert (line.held_quantity, line.weight_before, line.weight_after) == (0, 0, 4000)
-    assert orders_of(fake) == [("069500", 28), ("360750", 72)]
+    assert orders_of(fake) == [("360750", 72), ("069500", 28)]
     assert [o.side for o in result.orders] == ["buy", "buy"]
     assert service.place(RebalanceMode.BUY, 1_000_000, plan.confirmation, "k").orders == (
         result.orders
@@ -242,3 +242,19 @@ def test_missed_streak_counts_only_months_since_the_stock_became_a_target(
     assert missed_text(plan, past, {}) == "\n⏸ 연속 미매수: 069500 3번째"
     assert missed_text(plan, past, since_november) == "\n⏸ 연속 미매수: 069500 2번째"
     assert missed_text(plan, past, {"069500": date(2026, 12, 1)}) == ""
+
+
+def test_buy_cuts_the_least_needed_stock_to_what_the_broker_allows(
+    sessions: sessionmaker[Session],
+) -> None:
+    fake = FakeBroker(holdings={"069500": 80}, cash=1_000_000, slippage=50, buy_margin_percent=110)
+    service = make_service(sessions, fake)
+    plan = service.plan(RebalanceMode.BUY, 1_000_000)
+
+    result = service.place(RebalanceMode.BUY, 1_000_000, plan.confirmation, "k")
+
+    assert plan.confirmation == "b069500=28,b360750=72"
+    assert orders_of(fake) == [("360750", 72), ("069500", 25)]
+    assert result.note == (
+        "주문가능 수량에 맞춰 줄임: 069500 28주 → 25주. 남은 돈은 현금으로 남습니다"
+    )

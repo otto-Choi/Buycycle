@@ -60,6 +60,7 @@ def test_sell_all_needs_confirmation_string(
 
 
 def test_buy_then_orders_lists_it(broker: FakeBroker, capsys: pytest.CaptureFixture[str]) -> None:
+    broker.cash = 100_000
     assert main(["buy", "069500", "--amount", "35000"]) == 0
     assert main(["orders"]) == 0
 
@@ -125,6 +126,7 @@ def test_targets_then_set_targets(
 
 def test_cancel_then_reorder(broker: FakeBroker, capsys: pytest.CaptureFixture[str]) -> None:
     broker.fill_ratio_percent = 50
+    broker.cash = 100_000
     assert main(["buy", "069500", "--amount", "40000"]) == 0
     assert main(["cancel", "1"]) == 0
     assert main(["reorder", "1"]) == 0
