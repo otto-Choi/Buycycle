@@ -32,7 +32,7 @@
 ## How to get to it (user POV)
 - 화면 왼쪽 메뉴 `리밸런싱`(`#rebalance`)의 `계획 알림 보내기`, `예약 거래`(`#reservations`).
 - 터미널에서 `uv run buycycle plan --amount 1500000`, `uv run buycycle reserve --mode buy --amount 1500000`, `uv run buycycle reservations`, `uv run buycycle edit-reservation 1 --mode buy --amount 2000000`, `uv run buycycle cancel-reservation 1`, `uv run buycycle resolve-reservation 1 --carry`, `uv run buycycle runner off`, `uv run buycycle run-reservations`.
-- 실제 운영에서는 OS 스케줄러가 `run-reservations`를 20시, 영업일 9시부터 15시까지 5분마다, 로그온 때 실행한다(D-099).
+- 실제 운영에서는 OS 스케줄러가 `run-reservations`를 20시, 영업일 9시부터 15시까지 20분마다, 로그온 때 콘솔 창 없이(`uvw`) 실행한다(D-099, D-105).
 
 ## Driving it with verify.py and the built-in browser
 전제:
