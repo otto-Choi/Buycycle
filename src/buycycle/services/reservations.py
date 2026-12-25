@@ -38,15 +38,17 @@ from buycycle.services.rebalance import (
 )
 from buycycle.services.trading_hours import (
     KST,
+    NEW_YEAR_ORDER_WINDOW_START,
     ORDER_WINDOW_END,
     ORDER_WINDOW_START,
     clock_text,
+    market_open,
+    order_window_start,
 )
 
 log = logging.getLogger(__name__)
 
 EVENING_START = clock(18, 0)
-MORNING_START = clock(9, 0)
 PRE_ORDER_WAIT = timedelta(minutes=10)
 FILL_CHECK_SECONDS = 30
 FILL_WAIT = timedelta(minutes=5)
@@ -69,7 +71,8 @@ ORDER_TIME_TEXT = (
     f"주문 예정: 거래일 {clock_text(ORDER_WINDOW_START)}. 실행기가 "
     f"{clock_text((datetime.combine(date.min, ORDER_WINDOW_START) - PRE_ORDER_WAIT).time())}"
     f"까지 돌면 이 시각에, 늦게 돌면 실행 {PRE_ORDER_WAIT.seconds // 60}분 뒤에 주문하고, "
-    f"그 시각이 {clock_text(ORDER_WINDOW_END)} 뒤면 다음 영업일로 옮깁니다"
+    f"그 시각이 {clock_text(ORDER_WINDOW_END)} 뒤면 다음 영업일로 옮깁니다. "
+    f"새해 첫 거래일은 장이 늦게 열려 {clock_text(NEW_YEAR_ORDER_WINDOW_START)}에 주문합니다"
 )
 
 
@@ -484,7 +487,7 @@ class ReservationService:
         if not self._is_trading_day(today):
             return lines
         start = self._order_start(now)
-        if not now.time() >= MORNING_START or start.time() > ORDER_WINDOW_END:
+        if now.time() < market_open(today) or start.time() > ORDER_WINDOW_END:
             return lines
         ready = []
         for record in self._reservations.list_with_status(PENDING):
@@ -584,7 +587,8 @@ class ReservationService:
         ]
 
     def _order_start(self, now: datetime) -> datetime:
-        return max(now + PRE_ORDER_WAIT, datetime.combine(now.date(), ORDER_WINDOW_START, KST))
+        day = now.date()
+        return max(now + PRE_ORDER_WAIT, datetime.combine(day, order_window_start(day), KST))
 
     def _ensure_monthly(self, now: datetime) -> list[str]:
         if self._monthly_amount <= 0:

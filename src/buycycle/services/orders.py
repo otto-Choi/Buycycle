@@ -18,7 +18,12 @@ from buycycle.core.broker.models import (
 )
 from buycycle.core.db.repository import OrderRecord, OrderRepository
 from buycycle.core.notify import Notifier, NotifyError
-from buycycle.services.trading_hours import KST, ORDER_WINDOW_TEXT, is_order_window
+from buycycle.services.trading_hours import (
+    KST,
+    NEW_YEAR_ORDER_TEXT,
+    ORDER_WINDOW_TEXT,
+    is_order_window,
+)
 
 log = logging.getLogger(__name__)
 
@@ -272,7 +277,9 @@ def ensure_order_window(now: datetime) -> None:
     except ValueError as error:
         raise TradeError(f"휴장일 확인 실패: {error}") from error
     if not open_now:
-        raise TradeError(f"주문은 {ORDER_WINDOW_TEXT}만 낼 수 있습니다 (주말·휴장일 제외)")
+        raise TradeError(
+            f"주문은 {ORDER_WINDOW_TEXT}만 낼 수 있습니다 (주말·휴장일 제외, {NEW_YEAR_ORDER_TEXT})"
+        )
 
 
 def now_kst() -> datetime:

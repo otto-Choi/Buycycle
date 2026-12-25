@@ -152,6 +152,26 @@ def test_evening_plan_then_morning_order_with_ten_minute_wait(
     assert service.list_reservations()[0].status_label == "완료"
 
 
+def test_first_trading_day_of_the_year_orders_after_the_late_open(
+    sessions: sessionmaker[Session],
+) -> None:
+    broker = FakeBroker()
+    clock = Clock(datetime(2026, 12, 30, 9, 0, tzinfo=KST))
+    service, notifier = make(sessions, broker, clock)
+    service.reserve(RebalanceMode.BUY, 1_000_000, date(2027, 1, 4))
+
+    clock.moment = datetime(2027, 1, 4, 9, 55, tzinfo=KST)
+    assert service.run() == []
+    assert notifier.sent == []
+
+    clock.moment = datetime(2027, 1, 4, 10, 0, tzinfo=KST)
+    log = service.run()
+
+    assert "10:30에 주문합니다" in notifier.sent[1]
+    assert clock.slept[0] == 1800
+    assert log[-1] == "예약 1번: 완료 주문 1번 체결 완료, 주문 2번 체결 완료"
+
+
 def test_cancelled_during_the_wait_orders_nothing(sessions: sessionmaker[Session]) -> None:
     broker = FakeBroker(holdings={"069500": 80})
     clock = Clock(FRIDAY_EVENING)

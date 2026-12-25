@@ -25,6 +25,10 @@ def next_trading_day(day: date, extra_closed: Set[date] = frozenset()) -> date:
     raise ValueError(f"{day} 뒤 {MAX_LOOKAHEAD_DAYS}일 안에 영업일이 없습니다")
 
 
+def is_first_trading_day_of_year(day: date, extra_closed: Set[date] = frozenset()) -> bool:
+    return next_trading_day(date(day.year - 1, 12, 31), extra_closed) == day
+
+
 def load_extra_closed(path: Path) -> frozenset[date]:
     if not path.exists():
         return frozenset()
