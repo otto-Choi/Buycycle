@@ -220,6 +220,7 @@ class RebalanceService:
         confirmation: str,
         request_key: str,
         before_send: Callable[[], None] = lambda: None,
+        title: str | None = None,
     ) -> RebalanceResult:
         done = self._orders.find_by_request_key_prefix(f"{request_key}:")
         if done:
@@ -243,7 +244,7 @@ class RebalanceService:
                     f"주문가능금액 {orderable:,}원보다 큽니다"
                 )
         self._alerts.before_order(
-            plan_text(plan, f"리밸런싱 {REBALANCE_MODE_LABELS[mode]} 직전"),
+            plan_text(plan, f"{title or f'리밸런싱 {REBALANCE_MODE_LABELS[mode]}'} 직전"),
             plan.sell_amount + plan.buy_amount,
         )
         self._backup(now)
@@ -293,6 +294,24 @@ class RebalanceService:
                 return self._finish(sells, f"{error}. 판 돈은 현금으로 남습니다")
         bought, cut = self._buy(request_key, buys, plan, before_send)
         return self._finish(sells + bought, cut)
+
+    def top_up(
+        self, left: int, request_key: str, before_send: Callable[[], None]
+    ) -> RebalanceResult | None:
+        amount = min(left, self._orderable_cash())
+        if amount <= 0:
+            return None
+        plan = self.plan(RebalanceMode.BUY, amount)
+        if not plan.buy_amount:
+            return None
+        return self.place(
+            RebalanceMode.BUY,
+            amount,
+            plan.confirmation,
+            request_key,
+            before_send,
+            "남은 돈으로 추가 매수",
+        )
 
     def _buys_after_sells(
         self,

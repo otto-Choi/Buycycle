@@ -750,6 +750,66 @@ def test_monthly_buy_runs_before_a_manual_reservation_on_the_same_day(
     assert first.startswith("예약 2번: 완료") and second.startswith(f"예약 {manual.id}번: 완료")
 
 
+class HoldingBroker(FakeBroker):
+    def buy_market(self, stock_code: str, quantity: int) -> OrderAck:
+        ack = super().buy_market(stock_code, quantity)
+        self.holdings[stock_code] = self.holdings.get(stock_code, 0) + quantity
+        return ack
+
+
+def margin_broker(**changes: Any) -> FakeBroker:
+    return HoldingBroker(
+        holdings={"069500": 80}, cash=1_000_000, slippage=50, buy_margin_percent=110, **changes
+    )
+
+
+def test_money_left_by_a_cut_buys_once_more(sessions: sessionmaker[Session]) -> None:
+    broker = margin_broker()
+    service, notifier = make(sessions, broker, Clock(MONDAY_MORNING), monthly_amount=1_000_000)
+
+    [*_, line] = service.run()
+
+    assert [(code, qty) for code, qty, _ in broker.orders.values()] == [
+        ("360750", 72),
+        ("069500", 25),
+        ("069500", 2),
+    ]
+    assert line.startswith("예약 1번: 완료")
+    assert any("남은 돈으로 추가 매수 직전" in text for text in notifier.sent)
+    assert service.carry_balance() == 1_000_000 - 99 * 10_050
+
+
+def test_unfilled_orders_get_no_extra_buy(sessions: sessionmaker[Session]) -> None:
+    broker = margin_broker(fill_ratio_percent=50)
+    service, notifier = make(sessions, broker, Clock(MONDAY_MORNING), monthly_amount=1_000_000)
+
+    [*_, line] = service.run()
+
+    assert line.startswith("예약 1번: 일부 완료")
+    assert not any("추가 매수" in text for text in notifier.sent)
+
+
+def test_extra_buy_after_the_order_window_carries_the_rest(
+    sessions: sessionmaker[Session],
+) -> None:
+    broker = margin_broker()
+    clock = Clock(MONDAY_MORNING)
+    service, _ = make(sessions, broker, clock, monthly_amount=1_000_000)
+
+    def close_window() -> None:
+        if broker.orders:
+            clock.moment = datetime(2026, 12, 7, 15, 1, tzinfo=KST)
+
+    clock.during_sleep = close_window
+
+    [*_, line] = service.run()
+
+    assert line.startswith("예약 1번: 일부 완료")
+    assert "남은 돈으로 더 사지 못함: 주문은" in line
+    assert len(broker.orders) == 2
+    assert service.carry_balance() == 1_000_000 - 97 * 10_050
+
+
 class Killed(BaseException):
     pass
 

@@ -858,8 +858,30 @@ class ReservationService:
                 log.exception("예약 %s번 주문 단계 오류", record.id)
             return self._fail(lease, error)
         chains, unsettled = self._settle([[order] for order in result.orders], lease)
-        notes = [note for note in [result.note, *unsettled] if note]
+        notes = [result.note, *unsettled]
+        if mode is RebalanceMode.BUY and result.note and self._all_filled(chains):
+            left = (budget or 0) - sum(o.filled_amount for chain in chains for o in chain)
+            try:
+                added = self._rebalance.top_up(
+                    left, self._request_key(record), lambda: lease.renew(self._now())
+                )
+            except LeaseLostError:
+                raise
+            except TradeError as error:
+                notes.append(f"남은 돈으로 더 사지 못함: {error}")
+            except Exception as error:
+                log.exception("예약 %s번 추가 매수 단계 오류", record.id)
+                return self._fail(lease, error)
+            else:
+                if added:
+                    more, unsettled = self._settle([[order] for order in added.orders], lease)
+                    chains += more
+                    notes = [added.note, *unsettled]
+        notes = [note for note in notes if note]
         return self._close(lease, chains, notes, budget, settled=not unsettled)
+
+    def _all_filled(self, chains: list[list[OrderView]]) -> bool:
+        return bool(chains) and all(chain[-1].status == OrderStatus.FILLED for chain in chains)
 
     def _close(
         self,
