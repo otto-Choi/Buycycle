@@ -47,5 +47,5 @@ export function FitTable<T>({
     if (headers.length !== columns.length) return
     setPaddings(headers.map(style => parseFloat(style.paddingLeft) + parseFloat(style.paddingRight)))
   }
-  return <Table {...rest} ref={measurePaddings} data={data as (T & Record<string, unknown>)[]} columns={fitted} />
+  return <Table textOverflow="truncate" {...rest} ref={measurePaddings} data={data as (T & Record<string, unknown>)[]} columns={fitted} />
 }

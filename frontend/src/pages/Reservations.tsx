@@ -24,6 +24,8 @@ type Reservation = Schemas['ReservationView']
 type Resolution = Schemas['Resolution']
 type RunnerStatus = Schemas['RunnerStatus']
 
+const MEMO_LINE = 24
+const SMALL_BUTTON_HEIGHT = 28
 const CANCEL_TEXT = '예약 취소'
 const actionLabels = (r: Reservation) => [...(r.can_cancel ? [CANCEL_TEXT, EDIT_TEXT] : []), ...r.resolutions.map(option => option.label)]
 const isActive = (r: Reservation) => isWaiting(r.status) || r.resolutions.length > 0
@@ -36,7 +38,7 @@ const COLUMNS = [
   { key: 'mode_label', header: '방식' },
   { key: 'amount', header: '금액', align: 'end' as const, renderCell: (r: Reservation) => (r.amount === null ? '' : won(r.amount)) },
   { key: 'status_label', header: '상태', fit: (r: Reservation) => r.status_label, fitAs: 'status' as const, renderCell: (r: Reservation) => <Status tone={reservationTone(r.status)} label={r.status_label} /> },
-  { key: 'message', header: '메모', renderCell: (r: Reservation) => r.message ?? '' },
+  { key: 'message', header: '메모', fit: (r: Reservation) => (r.message ?? '').slice(0, MEMO_LINE) },
 ]
 
 export function Reservations({ info }: { info: Info }) {
@@ -106,7 +108,7 @@ export function Reservations({ info }: { info: Info }) {
       fit: actionLabels,
       fitAs: 'button' as const,
       renderCell: (r: Reservation) => (
-        <HStack gap={1} hAlign="end">
+        <HStack gap={1} hAlign="end" minHeight={SMALL_BUTTON_HEIGHT}>
           {r.can_cancel && (
             <>
               <Button label={`예약 ${r.id}번 수정`} size="sm" onClick={() => setEditing(r)}>

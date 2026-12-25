@@ -2,7 +2,6 @@ import { Button } from '@astryxdesign/core/Button'
 import { HStack } from '@astryxdesign/core/HStack'
 import { Skeleton } from '@astryxdesign/core/Skeleton'
 import { Text } from '@astryxdesign/core/Text'
-import { VStack } from '@astryxdesign/core/VStack'
 import { useToast } from '@astryxdesign/core/Toast'
 import { useState } from 'react'
 import { api, call, stockText, shares, useAction, useOnMount, useStockNames, won, type OrderView } from '../api'
@@ -16,8 +15,8 @@ const ACTIONS = [
   { path: '/api/orders/{order_id}/reorder', label: '재주문', allowed: (o: OrderView) => o.can_reorder },
 ] as const
 
-const MEMO_LINE = 14
-const amount = (value: number | null) => (value === null ? '' : won(value))
+const MEMO_LINE = 10
+const SMALL_BUTTON_HEIGHT = 28
 
 export function Orders() {
   const { error, running, run } = useAction()
@@ -48,24 +47,8 @@ export function Orders() {
     { key: 'created_at', header: '주문 시각', renderCell: (o: OrderView) => o.created_at.slice(5, 16).replace('T', ' ') },
     { key: 'side_label', header: '구분' },
     { key: 'stock_code', header: '종목', fit: (o: OrderView) => stockText(o.stock_code, nameOf(o)), renderCell: (o: OrderView) => <Stock code={o.stock_code} name={nameOf(o)} /> },
-    { key: 'requested_amount', header: '입력 금액', align: 'end' as const, renderCell: (o: OrderView) => amount(o.requested_amount) },
     { key: 'quantity', header: '주문', align: 'end' as const, renderCell: (o: OrderView) => `${shares(o.quantity)} × ${won(o.quoted_price)}` },
-    {
-      key: 'status_label',
-      header: '상태',
-      fit: (o: OrderView) => ((o.message ?? '').length > o.status_label.length ? (o.message ?? '').slice(0, MEMO_LINE) : o.status_label),
-      fitAs: 'status' as const,
-      renderCell: (o: OrderView) => (
-        <VStack gap={0.5}>
-          <Status tone={orderTone(o.status)} label={o.status_label} />
-          {o.message && (
-            <Text type="supporting" color="secondary">
-              {o.message}
-            </Text>
-          )}
-        </VStack>
-      ),
-    },
+    { key: 'status_label', header: '상태', fit: (o: OrderView) => o.status_label, fitAs: 'status' as const, renderCell: (o: OrderView) => <Status tone={orderTone(o.status)} label={o.status_label} /> },
     { key: 'filled_quantity', header: '체결', align: 'end' as const, renderCell: (o: OrderView) => `${shares(o.filled_quantity)} · ${won(o.filled_amount)}` },
     {
       key: 'actions',
@@ -73,7 +56,7 @@ export function Orders() {
       fit: (o: OrderView) => ACTIONS.filter(a => a.allowed(o)).map(a => a.label),
       fitAs: 'button' as const,
       renderCell: (o: OrderView) => (
-        <HStack gap={1}>
+        <HStack gap={1} minHeight={SMALL_BUTTON_HEIGHT}>
           {ACTIONS.filter(a => a.allowed(o)).map(a => (
             <Button
               key={a.label}
@@ -89,6 +72,7 @@ export function Orders() {
       ),
     },
     { key: 'order_no', header: '주문번호', renderCell: (o: OrderView) => o.order_no ?? '' },
+    { key: 'message', header: '메모', fit: (o: OrderView) => (o.message ?? '').slice(0, MEMO_LINE) },
   ]
 
   return (
