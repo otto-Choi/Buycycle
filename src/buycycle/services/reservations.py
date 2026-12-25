@@ -744,7 +744,7 @@ class ReservationService:
                 )
                 return self._result(record, ReservationStatus.DONE, message)
             result = self._rebalance.place(
-                mode, budget, plan.confirmation, f"reservation-{record.id}"
+                mode, budget, plan.confirmation, self._request_key(record)
             )
         except Exception as error:
             if not isinstance(error, TradeError):
@@ -759,6 +759,8 @@ class ReservationService:
             if mode is RebalanceMode.BUY and budget is not None and bought > budget
             else []
         )
+        if not unsettled and not bought and (retried := self._retry_unbought(record, orders)):
+            return retried
         unfilled = [chain for chain in chains if chain[-1].status != OrderStatus.FILLED]
         status = ReservationStatus.PARTIAL if notes or unfilled else ReservationStatus.DONE
         summary = ", ".join(f"주문 {o.id}번 {o.status_label}" for o in orders)
@@ -775,6 +777,29 @@ class ReservationService:
             + "".join(f"\n{note}" for note in [*notes, *overrun, *carry])
         )
         return self._result(record, status, message)
+
+    def _request_key(self, record: ReservationRecord) -> str:
+        key = f"reservation-{record.id}"
+        earlier = self._orders.order_count(f"{key}:")
+        return f"{key}:{earlier}" if earlier else key
+
+    def _retry_unbought(self, record: ReservationRecord, orders: list[OrderView]) -> str | None:
+        retry = self._following(self._now().astimezone(KST).date())
+        if not record.monthly_key or not record.monthly_key.endswith(f"{retry:%Y-%m}"):
+            return None
+        summary = ", ".join(f"주문 {o.id}번 {o.status_label}" for o in orders)
+        message = f"한 주도 사지 못해 {retry}에 다시 합니다: {summary}"
+        if not self._reservations.move(
+            record.id,
+            from_statuses=[ReservationStatus.ORDERING],
+            to_status=ReservationStatus.SCHEDULED,
+            now=self._now(),
+            message=message,
+            trade_date=retry,
+        ):
+            return self._closed_by_other_run(record, message)
+        self._alerts.after(orders_text(f"⚠️ 정기 예약 {record.id}번 {message}", orders))
+        return f"예약 {record.id}번: {message}"
 
     def _month_left(self, record: ReservationRecord, bought: int) -> Carry | None:
         if record.monthly_key is None or record.amount is None:
@@ -877,7 +902,7 @@ class ReservationService:
         return f"예약 {record.id}번: {STATUS_LABELS[status]} {message}".rstrip()
 
     def _placed(self, record: ReservationRecord) -> bool:
-        return self._orders.has_orders(f"reservation-{record.id}:")
+        return self._orders.may_have_traded(f"reservation-{record.id}:")
 
     def _is_trading_day(self, day: date) -> bool:
         try:
