@@ -12,7 +12,7 @@ import { VStack } from '@astryxdesign/core/VStack'
 import { useState } from 'react'
 import { api, call, shares, signedPercent, signedWon, useAction, useOnMount, won, type OrderView, type Schemas } from '../api'
 import { CompositionDonut, GapChart } from '../charts'
-import { compositionParts, label, percent, weightRows } from '../chartData'
+import { compositionParts, percent, weightRows } from '../chartData'
 import { ErrorBanner, Gain, Section, Status, Tile } from '../parts'
 import { FitTable } from '../table'
 import { PerformanceCard } from './Performance'
@@ -36,7 +36,7 @@ const gapText = (line: WeightLine) => `${signedPercent((line.weight - line.targe
 const rateText = (l: WeightLine) => (l.gain ? signedPercent(l.gain.rate) : '-')
 
 const WEIGHT_COLUMNS = [
-  { key: 'stock_code', header: '종목', renderCell: (l: WeightLine) => label(l) },
+  { key: 'name', header: '종목' },
   { key: 'value', header: '평가금액', align: 'end' as const, renderCell: (l: WeightLine) => won(l.value) },
   { key: 'weight', header: '지금', align: 'end' as const, renderCell: (l: WeightLine) => percent(l.weight) },
   { key: 'target_weight', header: '목표', align: 'end' as const, renderCell: (l: WeightLine) => percent(l.target_weight) },
@@ -51,10 +51,12 @@ const WEIGHT_COLUMNS = [
   },
 ]
 
+type RecentOrder = OrderView & { name: string }
+
 const ORDER_COLUMNS = [
   { key: 'created_at', header: '시각', renderCell: (o: OrderView) => o.created_at.slice(5, 16).replace('T', ' ') },
   { key: 'side_label', header: '구분' },
-  { key: 'stock_code', header: '종목' },
+  { key: 'name', header: '종목' },
   { key: 'quantity', header: '수량', align: 'end' as const, renderCell: (o: OrderView) => shares(o.quantity) },
   { key: 'status', header: '상태', fit: (o: OrderView) => o.status_label, fitAs: 'status' as const, renderCell: (o: OrderView) => <Status tone={orderTone(o.status)} label={o.status_label} /> },
 ]
@@ -65,18 +67,20 @@ export function Monthly({
   reservations,
   month,
   isPrivate = false,
+  isLinked = true,
 }: {
   monthlyAmount: number
   carryBalance: number
   reservations: Reservation[]
   month: string
   isPrivate?: boolean
+  isLinked?: boolean
 }) {
   const thisMonth = reservations.find(r => r.monthly && r.trade_date.startsWith(month))
   const next = reservations.filter(r => isWaiting(r.status)).sort((a, b) => a.trade_date.localeCompare(b.trade_date))[0]
   const money = (value: number) => (isPrivate ? HIDDEN : won(value))
   return (
-    <Section title="정기 매수와 예약" link={['예약 거래', '#reservations']}>
+    <Section title="정기 매수와 예약" link={isLinked ? ['예약 거래', '#reservations'] : undefined}>
       <MetadataList>
         <MetadataListItem label="월 금액">{monthlyAmount ? money(monthlyAmount) : '끔'}</MetadataListItem>
         <MetadataListItem label="이월액">{money(carryBalance)}</MetadataListItem>
@@ -139,6 +143,8 @@ export function Home() {
   const total = account?.total_gain ?? null
   const totalRate = total ? total.rate : 0
   const weights = overview ? overview.weights.map(w => ({ ...w, gain: overview.account.gains[w.stock_code] ?? null })) : []
+  const names = new Map(overview?.weights.map(w => [w.stock_code, w.name]))
+  const recent: RecentOrder[] = orders.slice(0, 5).map(o => ({ ...o, name: names.get(o.stock_code) ?? o.stock_code }))
   const gapRows = overview ? weightRows(overview.weights) : []
 
   return (
@@ -207,13 +213,13 @@ export function Home() {
           </Grid>
           <PerformanceCard key={refreshCount} isPrivate={isPrivate} />
           <Divider />
-          <Grid columns={{ minWidth: 440, max: 2, repeat: 'fit' }} gap={4}>
+          <Grid columns={{ minWidth: 600, max: 2, repeat: 'fit' }} gap={4}>
             <Section title="종목별 비중" link={['목표 비중 편집', '#targets']}>
               <FitTable data={weights} columns={isPrivate ? WEIGHT_COLUMNS.filter(c => c.key !== 'value') : WEIGHT_COLUMNS} idKey="stock_code" density="compact" />
             </Section>
             <Section title={open.length ? `최근 주문 (미체결 ${open.length}건)` : '최근 주문'} link={['주문과 체결', '#orders']}>
               {orders.length ? (
-                <FitTable data={orders.slice(0, 5)} columns={isPrivate ? ORDER_COLUMNS.filter(c => c.key !== 'quantity') : ORDER_COLUMNS} idKey="id" density="compact" />
+                <FitTable data={recent} columns={isPrivate ? ORDER_COLUMNS.filter(c => c.key !== 'quantity') : ORDER_COLUMNS} idKey="id" density="compact" />
               ) : (
                 <Text color="secondary">아직 주문이 없습니다.</Text>
               )}

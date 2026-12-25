@@ -3,10 +3,13 @@ import type { Schemas } from './api'
 
 type WeightLine = Schemas['WeightLine']
 
+// 다크 모드의 카드 배경에서 보라만 대비가 3:1에 못 미친다(2.6:1)
+const PURPLE = `light-dark(${dataVars['--color-data-categorical-purple']}, ${dataVars['--color-data-purple-3']})`
+
 export const CATEGORICAL = [
   dataVars['--color-data-categorical-blue'],
   dataVars['--color-data-categorical-orange'],
-  dataVars['--color-data-categorical-purple'],
+  PURPLE,
   dataVars['--color-data-categorical-green'],
   dataVars['--color-data-categorical-pink'],
   dataVars['--color-data-categorical-cyan'],
@@ -22,7 +25,7 @@ export const percent = (weight: number) => `${(weight / 100).toFixed(1)}%`
 export type WeightRow = { key: string; label: string; now: number; after?: number; target: number; value?: number }
 
 export const weightRows = (lines: WeightLine[]): WeightRow[] =>
-  lines.map(line => ({ key: line.stock_code, label: label(line), now: line.weight, target: line.target_weight, value: line.value }))
+  lines.map(line => ({ key: line.stock_code, label: line.name, now: line.weight, target: line.target_weight, value: line.value }))
 
 export type Part = { key: string; name: string; value: number; color: string }
 
@@ -31,7 +34,7 @@ export function compositionParts(lines: WeightLine[], cash: number, rp: number):
   return [
     ...held.map((line, index) => ({
       key: line.stock_code,
-      name: label(line),
+      name: line.name,
       value: line.value,
       color: CATEGORICAL[index % CATEGORICAL.length],
     })),

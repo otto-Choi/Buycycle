@@ -2,6 +2,7 @@ import { Button } from '@astryxdesign/core/Button'
 import { Grid } from '@astryxdesign/core/Grid'
 import { HStack } from '@astryxdesign/core/HStack'
 import { NumberInput } from '@astryxdesign/core/NumberInput'
+import { Skeleton } from '@astryxdesign/core/Skeleton'
 import { TextInput } from '@astryxdesign/core/TextInput'
 import { useToast } from '@astryxdesign/core/Toast'
 import { useState } from 'react'
@@ -20,7 +21,8 @@ const toRows = (weights: Schemas['TargetWeight'][]): Row[] =>
 const blankRow = (): Row => ({ key: newRequestKey(), stock_code: '', percent: 0 })
 const basisPoints = (percent: number) => Math.round(percent * 100)
 const percentText = (points: number) => `${(points / 100).toFixed(2)}%`
-const deleteLabel = (r: Row) => `${r.stock_code || '빈 줄'} 삭제`
+const DELETE_TEXT = '삭제'
+const deleteLabel = (r: Row) => `${r.stock_code || '빈 줄'} ${DELETE_TEXT}`
 const REMAINING = '남은 비중'
 
 function targetParts(rows: Row[], total: number, names: Record<string, string>): Part[] {
@@ -56,7 +58,7 @@ export function Targets() {
     }
   }
 
-  if (!rows) return <Page title="목표 비중"><ErrorBanner message={error} /></Page>
+  if (!rows) return <Page title="목표 비중"><Skeleton height={240} /></Page>
   const total = rows.reduce((sum, r) => sum + basisPoints(r.percent), 0)
   const order = (r: Row) => rows.indexOf(r) + 1
   const columns = [
@@ -95,9 +97,13 @@ export function Targets() {
     {
       key: 'actions',
       header: '',
-      fit: deleteLabel,
+      fit: () => DELETE_TEXT,
       fitAs: 'button' as const,
-      renderCell: (r: Row) => <Button label={deleteLabel(r)} size="sm" variant="destructive" onClick={() => remove(r.key)} />,
+      renderCell: (r: Row) => (
+        <Button label={deleteLabel(r)} size="sm" variant="ghost" onClick={() => remove(r.key)}>
+          {DELETE_TEXT}
+        </Button>
+      ),
     },
   ]
 
@@ -108,7 +114,7 @@ export function Targets() {
         예약 주문)부터 씁니다. 바꾼 이력은 DB에 남습니다.
       </Note>
       <ErrorBanner message={error} />
-      <Grid columns={{ minWidth: 360, max: 2, repeat: 'fit' }} gap={4}>
+      <Grid columns={{ minWidth: 480, max: 2, repeat: 'fit' }} gap={4}>
         <Section title="종목과 비중">
           <FitTable data={rows} columns={columns} idKey="key" density="compact" />
           <Figures
