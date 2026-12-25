@@ -3,10 +3,13 @@ import type { Schemas } from './api'
 
 type WeightLine = Schemas['WeightLine']
 
+// 다크 모드의 카드 배경에서 보라만 대비가 3:1에 못 미친다(2.6:1)
+const PURPLE = `light-dark(${dataVars['--color-data-categorical-purple']}, ${dataVars['--color-data-purple-3']})`
+
 export const CATEGORICAL = [
   dataVars['--color-data-categorical-blue'],
   dataVars['--color-data-categorical-orange'],
-  dataVars['--color-data-categorical-purple'],
+  PURPLE,
   dataVars['--color-data-categorical-green'],
   dataVars['--color-data-categorical-pink'],
   dataVars['--color-data-categorical-cyan'],

@@ -70,7 +70,7 @@ export function GapChart({ rows }: { rows: WeightRow[] }) {
         <XAxis type="number" domain={[-reach, reach]} ticks={[-reach, -reach / 2, 0, reach / 2, reach]} tickFormatter={(gap: number) => `${signedPercent(gap, Number.isInteger(gap) ? 0 : 1)}p`} tick={AXIS_TICK} axisLine={false} tickLine={false} />
         <YAxis yAxisId="name" type="category" dataKey="label" width={labelWidth(rows.map(r => r.label))} tick={NameTick} axisLine={false} tickLine={false} />
         <YAxis yAxisId="detail" type="category" dataKey="detail" orientation="right" width={labelWidth(data.map(r => r.detail))} tick={AXIS_TICK} axisLine={false} tickLine={false} />
-        <Tooltip content={tooltip} cursor={{ fill: 'var(--color-background-muted)' }} />
+        <Tooltip axisId="name" content={tooltip} cursor={{ fill: 'var(--color-background-gray)', stroke: 'none' }} />
         <Legend verticalAlign="top" align="left" height={32} wrapperStyle={LEGEND_TEXT} formatter={legendText} itemSorter={null} />
         <ReferenceLine yAxisId="name" x={0} stroke={NEUTRAL} />
         <Bar yAxisId="name" name="목표보다 많이 들고 있음" dataKey="over" stackId="gap" fill={OVER} barSize={14} radius={[0, 4, 4, 0]} isAnimationActive={false} />
@@ -99,7 +99,7 @@ export function WeightChart({ rows }: { rows: WeightRow[] }) {
       <ComposedChart data={data} layout="vertical" margin={{ top: 0, right: 16, bottom: 0, left: 0 }} barGap={2}>
         <XAxis type="number" domain={[0, max]} ticks={Array.from({ length: max / 10 + 1 }, (_, i) => i * 10)} unit="%" tick={AXIS_TICK} axisLine={false} tickLine={false} />
         <YAxis type="category" dataKey="label" width={labelWidth(rows.map(r => r.label))} tick={NameTick} axisLine={false} tickLine={false} />
-        <Tooltip content={tooltip} cursor={{ fill: 'var(--color-background-muted)' }} />
+        <Tooltip content={tooltip} cursor={{ stroke: 'var(--color-border)' }} />
         <Legend verticalAlign="top" align="left" height={32} wrapperStyle={LEGEND_TEXT} formatter={legendText} itemSorter={null} />
         <Bar name="지금 비중" dataKey="nowPct" fill={CATEGORICAL[0]} barSize={12} radius={[0, 4, 4, 0]} isAnimationActive={false} />
         {hasAfter && (
