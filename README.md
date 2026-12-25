@@ -96,14 +96,15 @@ Buycycle/
 | `uv run buycycle runner [on\|off]` | 예약 실행기 상태 보기, 켜고 끄기 (처음 값: 모의 켜짐, 실전 꺼짐) |
 | `uv run buycycle run-reservations` | 예약 실행 (스케줄러용) |
 
-예약 거래 스케줄러 등록 (Windows, 매일 20시, 평일 9시부터 15시까지 5분마다, 로그온 2분 뒤, 놓친 실행은 켜진 뒤 실행, D-076·D-099). 장중 5분 간격은 텔레그램 명령(`/retry` 등)을 5분 안에 읽기 위해서다. 이미 등록했으면 아래를 다시 실행하면 바뀐다:
+예약 거래 스케줄러 등록 (Windows, 매일 20시, 평일 9시부터 15시까지 20분마다, 로그온 2분 뒤, 놓친 실행은 켜진 뒤 실행, D-076·D-099·D-105). 장중 간격은 텔레그램 명령(`/retry` 등)을 읽고 끊긴 실행을 이어받기 위해서다. `uvw`는 콘솔 창 없이 실행하므로 출력은 `data/logs/buycycle.log`나 화면 `예약 거래`의 `실행기` 카드에서 본다. 이미 등록했으면 아래를 다시 실행하면 바뀐다:
 
 ```powershell
-$action = New-ScheduledTaskAction -Execute (Get-Command uv).Source -Argument "run buycycle run-reservations" -WorkingDirectory "C:\_wb\Buycycle"
+$action = New-ScheduledTaskAction -Execute (Get-Command uvw).Source -Argument "run buycycle run-reservations" -WorkingDirectory "C:\_wb\Buycycle"
 $logon = New-ScheduledTaskTrigger -AtLogOn -User $env:USERNAME
 $logon.Delay = "PT2M"
 $market = New-ScheduledTaskTrigger -Weekly -DaysOfWeek Monday,Tuesday,Wednesday,Thursday,Friday -At 09:00
-$market.Repetition = (New-ScheduledTaskTrigger -Once -At 09:00 -RepetitionInterval (New-TimeSpan -Minutes 5) -RepetitionDuration (New-TimeSpan -Hours 6)).Repetition
+$market.Repetition = (New-ScheduledTaskTrigger -Once -At 09:00 -RepetitionInterval (New-TimeSpan -Minutes 20) -RepetitionDuration (New-TimeSpan -Hours 6)).Repetition
+$market.Repetition.StopAtDurationEnd = $false
 $triggers = @(New-ScheduledTaskTrigger -Daily -At 20:00; $market; $logon)
 $settings = New-ScheduledTaskSettingsSet -StartWhenAvailable -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -ExecutionTimeLimit (New-TimeSpan -Hours 1)
 Register-ScheduledTask -TaskName "Buycycle run-reservations" -Action $action -Trigger $triggers -Settings $settings -Force
