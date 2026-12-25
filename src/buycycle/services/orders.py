@@ -557,8 +557,14 @@ class OrderService:
     def refresh_orders(self, request_key_prefix: str) -> list[OrderView]:
         return [self.refresh_fill(record.id) for record in self._with_reorders(request_key_prefix)]
 
-    def has_orders(self, request_key_prefix: str) -> bool:
-        return bool(self._orders.find_by_request_key_prefix(request_key_prefix))
+    def order_count(self, request_key_prefix: str) -> int:
+        return len(self._orders.find_by_request_key_prefix(request_key_prefix))
+
+    def may_have_traded(self, request_key_prefix: str) -> bool:
+        return any(
+            record.filled_quantity > 0 or isinstance(status_rule(OrderStatus(record.status)), Open)
+            for record in self._with_reorders(request_key_prefix)
+        )
 
     def bought_codes(self, request_key_prefix: str) -> frozenset[str]:
         return frozenset(

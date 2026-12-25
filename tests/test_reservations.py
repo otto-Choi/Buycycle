@@ -11,6 +11,7 @@ from buycycle.core.broker.models import (
     BrokerError,
     OrderAck,
     OrderFill,
+    OrderRejectedError,
     OrderStatusUnknownError,
 )
 from buycycle.core.db.repository import (
@@ -170,6 +171,67 @@ def test_first_trading_day_of_the_year_orders_after_the_late_open(
     assert "10:30에 주문합니다" in notifier.sent[1]
     assert clock.slept[0] == 1800
     assert log[-1] == "예약 1번: 완료 주문 1번 체결 완료, 주문 2번 체결 완료"
+
+
+@dataclass
+class RejectingBroker(FakeBroker):
+    rejecting: bool = True
+
+    def buy_market(self, stock_code: str, quantity: int) -> OrderAck:
+        if self.rejecting:
+            raise OrderRejectedError("장운영시간이 아닙니다")
+        return super().buy_market(stock_code, quantity)
+
+
+def test_monthly_buy_that_bought_nothing_runs_again_the_next_trading_day(
+    sessions: sessionmaker[Session],
+) -> None:
+    broker = RejectingBroker()
+    clock = Clock(MONDAY_MORNING)
+    service, notifier = make(sessions, broker, clock, monthly_amount=1_500_000)
+
+    service.run()
+
+    waiting = service.list_reservations()[0]
+    assert (waiting.trade_date, waiting.status_label) == (date(2026, 12, 8), "예약됨")
+    assert "2026-12-08에 다시 합니다" in notifier.sent[-1]
+    assert "장운영시간이 아닙니다" in notifier.sent[-1]
+    assert service.carry_balance() == 0
+
+    broker.rejecting = False
+    clock.moment = MONDAY_MORNING + timedelta(days=1)
+    service.run()
+
+    assert service.list_reservations()[0].status_label == "완료"
+    assert len(broker.orders) == 2
+    assert service.carry_balance() == 0
+
+
+def test_no_cash_on_the_retry_day_waits_for_another_day(sessions: sessionmaker[Session]) -> None:
+    broker = RejectingBroker()
+    clock = Clock(MONDAY_MORNING)
+    service, _ = make(sessions, broker, clock, monthly_amount=1_500_000)
+    service.run()
+
+    broker.cash = 0
+    clock.moment = MONDAY_MORNING + timedelta(days=1)
+    service.run()
+
+    waiting = service.list_reservations()[0]
+    assert (waiting.trade_date, waiting.status_label) == (date(2026, 12, 9), "예약됨")
+    assert "이체 확인" in (waiting.message or "")
+
+
+def test_monthly_buy_that_bought_nothing_on_the_last_day_is_carried(
+    sessions: sessionmaker[Session],
+) -> None:
+    clock = Clock(datetime(2027, 1, 29, 9, 20, tzinfo=KST))
+    service, _ = make(sessions, RejectingBroker(), clock, monthly_amount=1_500_000)
+
+    service.run()
+
+    assert service.list_reservations()[0].status_label == "일부 완료"
+    assert service.carry_balance() == 1_500_000
 
 
 def test_cancelled_during_the_wait_orders_nothing(sessions: sessionmaker[Session]) -> None:
