@@ -754,13 +754,21 @@ class Killed(BaseException):
     pass
 
 
+@dataclass
 class DyingBroker(FakeBroker):
+    dying: bool = True
+
     def get_orderable_cash(self) -> int:
-        raise Killed
+        if self.dying:
+            raise Killed
+        return super().get_orderable_cash()
 
 
 def run_killed_while_settling(
-    sessions: sessionmaker[Session], broker: FakeBroker, orders_before_death: int = 0
+    sessions: sessionmaker[Session],
+    broker: FakeBroker,
+    resume_at: datetime,
+    orders_before_death: int = 0,
 ) -> tuple[ReservationService, ListNotifier]:
     clock = Clock(MONDAY_MORNING)
     service, notifier = make(sessions, broker, clock, 1_500_000)
@@ -773,12 +781,70 @@ def run_killed_while_settling(
     with pytest.raises(Killed):
         service.run()
     clock.during_sleep = lambda: None
-    clock.moment = datetime(2026, 12, 7, 12, 0, tzinfo=KST)
+    clock.moment = resume_at
     service.run()
     return service, notifier
 
 
-def test_monthly_reservation_left_ordering_by_a_dead_run_retries_the_next_trading_day(
+SAME_DAY = datetime(2026, 12, 7, 9, 50, tzinfo=KST)
+NEXT_DAY = datetime(2026, 12, 8, 12, 0, tzinfo=KST)
+
+
+def test_next_run_finishes_what_a_dead_run_ordered(sessions: sessionmaker[Session]) -> None:
+    broker = FakeBroker(holdings={"069500": 80}, prices={"069500": 7_000})
+    service, notifier = run_killed_while_settling(sessions, broker, SAME_DAY)
+
+    [reservation] = service.list_reservations()
+    bought = sum(qty * price for _, qty, price in broker.orders.values())
+    assert (reservation.status_label, reservation.resolutions) == ("일부 완료", [])
+    assert "이미 낸 주문의 체결만 이어서 확인했습니다" in str(reservation.message)
+    assert len(broker.orders) == 2
+    assert service.carry_balance() == 1_500_000 - bought
+    assert "예약 1번 체결 결과" in notifier.sent[-1]
+
+
+def test_resumed_run_keeps_the_reorder_limit(sessions: sessionmaker[Session]) -> None:
+    broker = FakeBroker(holdings={"069500": 80}, fill_ratio_percent=50)
+    service, _ = run_killed_while_settling(sessions, broker, SAME_DAY, orders_before_death=2)
+
+    codes = [code for code, _, _ in broker.orders.values()]
+    assert {code: codes.count(code) for code in codes} == {"069500": 3, "360750": 3}
+    bought = sum(qty * 50 // 100 * price for _, qty, price in broker.orders.values())
+    assert service.carry_balance() == 1_500_000 - bought
+
+
+@dataclass
+class SleepingBroker(FakeBroker):
+    asleep: Callable[[], object] | None = None
+
+    def get_max_buy_quantity(self, stock_code: str) -> int:
+        if self.orders and self.asleep is not None:
+            asleep, self.asleep = self.asleep, None
+            asleep()
+        return super().get_max_buy_quantity(stock_code)
+
+
+def test_run_that_slept_past_its_lease_sends_no_more_orders(
+    sessions: sessionmaker[Session],
+) -> None:
+    broker = SleepingBroker(holdings={"069500": 80})
+    clock = Clock(MONDAY_MORNING)
+    service, _ = make(sessions, broker, clock, 1_500_000)
+
+    def another_run_takes_over() -> None:
+        clock.moment += timedelta(minutes=20)
+        service.run()
+
+    broker.asleep = another_run_takes_over
+    [*_, line] = service.run()
+
+    assert "다른 실행이 이 예약을 이어받아" in line
+    assert len(broker.orders) == 1
+    [(_, quantity, price)] = broker.orders.values()
+    assert service.carry_balance() == 1_500_000 - quantity * price
+
+
+def test_dead_run_that_ordered_nothing_is_done_again_the_same_day(
     sessions: sessionmaker[Session],
 ) -> None:
     clock = Clock(MONDAY_MORNING)
@@ -787,20 +853,19 @@ def test_monthly_reservation_left_ordering_by_a_dead_run_retries_the_next_tradin
     with pytest.raises(Killed):
         service.run()
 
-    clock.moment = datetime(2026, 12, 7, 11, 0, tzinfo=KST)
+    clock.moment = datetime(2026, 12, 7, 9, 40, tzinfo=KST)
     assert service.run() == []
     assert service.list_reservations()[0].status_label == "주문 중"
 
-    clock.moment = datetime(2026, 12, 7, 11, 31, tzinfo=KST)
-    assert service.run() == [
-        "예약 1번: 주문 전 실패, 2026-12-08에 다시 합니다: 주문 중에 실행이 끊겼습니다"
-    ]
-    [reservation] = service.list_reservations()
-    assert (reservation.trade_date, reservation.status_label) == (date(2026, 12, 8), "예약됨")
-    assert broker.orders == {}
+    broker.dying = False
+    clock.moment = datetime(2026, 12, 7, 9, 41, tzinfo=KST)
+    lines = service.run()
+    assert "산 것이 없어 2026-12-07에 다시 합니다" in lines[0]
+    assert lines[-1].startswith("예약 1번: 완료")
+    assert len(broker.orders) == 2
 
 
-def test_reservation_left_ordering_without_orders_fails_with_nothing_to_confirm(
+def test_dead_run_that_ordered_nothing_moves_to_the_next_day_after_hours(
     sessions: sessionmaker[Session],
 ) -> None:
     clock = Clock(FRIDAY_EVENING)
@@ -809,11 +874,13 @@ def test_reservation_left_ordering_without_orders_fails_with_nothing_to_confirm(
     clock.moment = MONDAY_MORNING
     with pytest.raises(Killed):
         service.run()
-    clock.moment = datetime(2026, 12, 7, 12, 0, tzinfo=KST)
+    clock.moment = datetime(2026, 12, 7, 16, 0, tzinfo=KST)
 
-    assert service.run() == ["예약 1번: 실패 주문 단계에서 멈춤: 주문 중에 실행이 끊겼습니다"]
+    [line] = service.run()
+    assert "산 것이 없어 2026-12-08에 다시 합니다" in line
     assert "resolve-reservation" not in notifier.sent[-1]
-    assert service.list_reservations()[0].resolutions == []
+    [reservation] = service.list_reservations()
+    assert (reservation.trade_date, reservation.status_label) == (date(2026, 12, 8), "예약됨")
     with pytest.raises(TradeError, match="확인할 것이 없습니다"):
         service.resolve(1, Resolution.CARRY)
 
@@ -821,8 +888,8 @@ def test_reservation_left_ordering_without_orders_fails_with_nothing_to_confirm(
 def test_dead_run_after_orders_asks_to_confirm_then_carries_the_rest_once(
     sessions: sessionmaker[Session],
 ) -> None:
-    broker = FakeBroker(holdings={"069500": 80}, prices={"069500": 7_000})
-    service, notifier = run_killed_while_settling(sessions, broker)
+    broker = FakeBroker(holdings={"069500": 80}, prices={"069500": 7_000}, fill_ratio_percent=50)
+    service, notifier = run_killed_while_settling(sessions, broker, NEXT_DAY)
 
     [failed] = service.list_reservations()
     assert failed.status_label == "실패"
@@ -831,7 +898,9 @@ def test_dead_run_after_orders_asks_to_confirm_then_carries_the_rest_once(
         "buycycle resolve-reservation 1 --carry(남은 금액 이월) 또는 --rebuy" in (notifier.sent[-1])
     )
     assert service.carry_balance() == 0
+    assert (len(broker.orders), broker.cancelled) == (2, set())
 
+    broker.fill_ratio_percent = 100
     resolved = service.resolve(1, Resolution.CARRY)
 
     bought = sum(qty * price for _, qty, price in broker.orders.values())
@@ -848,7 +917,7 @@ def test_rebuy_reserves_what_orders_and_reorders_left_unbought_without_carry(
     sessions: sessionmaker[Session],
 ) -> None:
     broker = FakeBroker(holdings={"069500": 80}, fill_ratio_percent=50)
-    service, notifier = run_killed_while_settling(sessions, broker, orders_before_death=2)
+    service, notifier = run_killed_while_settling(sessions, broker, NEXT_DAY, orders_before_death=2)
     assert len(broker.orders) == 4
 
     resolved = service.resolve(1, Resolution.REBUY)
@@ -859,13 +928,13 @@ def test_rebuy_reserves_what_orders_and_reorders_left_unbought_without_carry(
         False,
         RebalanceMode.BUY,
         1_500_000 - bought,
-        date(2026, 12, 8),
+        date(2026, 12, 9),
         "예약됨",
     )
     assert (failed.id, failed.status_label) == (resolved.id, "일부 완료")
     assert "체결이 끝나지 않은 주문" in str(resolved.message)
     assert service.carry_balance() == 0
-    assert f"예약 2번: 2026-12-08 매수만 {1_500_000 - bought:,}원 예약" in notifier.sent[-1]
+    assert f"예약 2번: 2026-12-09 매수만 {1_500_000 - bought:,}원 예약" in notifier.sent[-1]
 
 
 def test_monthly_failure_before_any_order_on_the_last_day_carries_the_month(
@@ -931,10 +1000,10 @@ def test_run_closed_by_a_stale_check_records_no_second_carry(
     [*_, line] = service.run()
 
     assert any("주문 중에 실행이 끊겼습니다" in text for text in other_runs[0])
-    assert service.list_reservations()[0].status_label == "실패"
+    assert service.list_reservations()[0].status_label == "일부 완료"
     assert service.carry_balance() == 0
-    assert "다른 실행이 이 예약을 먼저 끝내 이월은 기록하지 않았습니다" in notifier.sent[-1]
-    assert line.startswith("예약 1번: 완료")
+    assert len([text for text in notifier.sent if "체결 결과" in text]) == 1
+    assert "다른 실행이 이 예약을 이어받아" in line
 
 
 def test_failed_month_counts_in_the_missed_streak(sessions: sessionmaker[Session]) -> None:
@@ -1003,15 +1072,18 @@ def test_failure_closed_by_another_run_is_not_alerted_twice(
     clock = Clock(MONDAY_MORNING)
     service, notifier = make(sessions, FakeBroker(holdings={"069500": 80}), clock, 1_500_000)
 
+    place = RebalanceService.place
+
     def fail_after_another_run(self: RebalanceService, *args: object) -> None:
+        monkeypatch.setattr(RebalanceService, "place", place)
         clock.moment += timedelta(hours=3)
         service.run()
         raise TradeError("늦은 실패")
 
     monkeypatch.setattr(RebalanceService, "place", fail_after_another_run)
 
-    assert "다른 실행이 먼저 끝내 실패로 기록하지 않음. 늦은 실패" in service.run()[-1]
-    assert len([text for text in notifier.sent if "주문 전 실패" in text]) == 1
+    assert "다른 실행이 이 예약을 이어받아 여기서 멈춤. 늦은 실패" in service.run()[-1]
+    assert len([text for text in notifier.sent if "예약 1번 주문 중에 실행이" in text]) == 1
     assert "늦은 실패" not in "".join(notifier.sent)
 
 

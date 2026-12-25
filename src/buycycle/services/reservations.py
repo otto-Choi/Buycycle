@@ -54,9 +54,10 @@ FILL_CHECK_SECONDS = 30
 FILL_WAIT = timedelta(minutes=5)
 CANCEL_WAIT = timedelta(minutes=1)
 MAX_REORDERS = 2
-ORDERING_TIMEOUT = timedelta(hours=2)
+ORDERING_LEASE = timedelta(minutes=10)
 COMMAND_POLL_SECONDS = 15
 RUNNER_OFF_TEXT = "예약 실행기가 꺼져 있어 예약을 실행하지 않음"
+STOPPED_TEXT = "주문 중에 실행이 끊겼습니다"
 RUN_FAILED_TEXT = "예약 실행(run-reservations)이 멈췄습니다"
 CANCEL_COMMAND = re.compile(r"/cancel(?:@\w+)?(?:\s+(\d+))?")
 BUY_COMMAND = re.compile(r"/buy(?:@\w+)?(?:\s+(.*))?")
@@ -144,6 +145,43 @@ class RunnerStatus:
     last_run: list[str]
     monthly_amount: int
     carry_balance: int
+
+
+class LeaseLostError(Exception):
+    pass
+
+
+class Lease:
+    def __init__(
+        self, reservations: ReservationRepository, record: ReservationRecord, held_at: datetime
+    ) -> None:
+        self._reservations = reservations
+        self.record = record
+        self._held_at = held_at
+
+    def renew(self, now: datetime) -> None:
+        if not self.leave(ReservationStatus.ORDERING, now):
+            raise LeaseLostError
+        self._held_at = now
+
+    def leave(
+        self,
+        status: ReservationStatus,
+        now: datetime,
+        message: str | None = None,
+        trade_date: date | None = None,
+        carry: Carry | None = None,
+    ) -> bool:
+        return self._reservations.move(
+            self.record.id,
+            from_statuses=[ReservationStatus.ORDERING],
+            to_status=status,
+            now=now,
+            message=message,
+            trade_date=trade_date,
+            carry=carry,
+            unchanged_since=self._held_at,
+        )
 
 
 @dataclass(frozen=True)
@@ -477,7 +515,7 @@ class ReservationService:
         lines = self.handle_commands()
         if not self._runner.enabled():
             return [*lines, RUNNER_OFF_TEXT]
-        lines += self._close_stale(now) + self._ensure_monthly(now)
+        lines += self._resume_stopped(now) + self._ensure_monthly(now)
         lines += self._reschedule_missed(now)
         if now.time() >= EVENING_START:
             tomorrow = self._following(today)
@@ -579,12 +617,63 @@ class ReservationService:
             )
         return f"텔레그램 {text.split()[0]}: 모르는 명령입니다. {COMMANDS_TEXT}"
 
-    def _close_stale(self, now: datetime) -> list[str]:
-        return [
-            self._fail(record, TradeError("주문 중에 실행이 끊겼습니다"))
-            for record in self._reservations.list_with_status([ReservationStatus.ORDERING])
-            if now - record.updated_at > ORDERING_TIMEOUT
-        ]
+    def _resume_stopped(self, now: datetime) -> list[str]:
+        lines = []
+        for record in self._reservations.list_with_status([ReservationStatus.ORDERING]):
+            if now - record.updated_at <= ORDERING_LEASE:
+                continue
+            lease = Lease(self._reservations, record, record.updated_at)
+            try:
+                lease.renew(self._now())
+                lines.append(self._resume(lease))
+            except LeaseLostError:
+                lines.append(self._closed_by_other_run(record, STOPPED_TEXT))
+        return lines
+
+    def _resume(self, lease: Lease) -> str:
+        record = lease.record
+        now = self._now().astimezone(KST)
+        if not self._placed(record):
+            return self._resume_unplaced(lease, now)
+        chains = self._orders.chains(f"reservation-{record.id}:")
+        day = max(chain[0].created_at.date() for chain in chains)
+        chains = [chain for chain in chains if chain[0].created_at.date() == day]
+        if day == now.date():
+            chains, unsettled = self._settle(chains, lease)
+        else:
+            chains, unsettled = self._check_past_fills(chains)
+        if unsettled:
+            return self._fail(lease, TradeError(f"{STOPPED_TEXT}. {'. '.join(unsettled)}"))
+        note = f"{STOPPED_TEXT}. 이미 낸 주문의 체결만 이어서 확인했습니다"
+        if record.mode == RebalanceMode.BOTH:
+            note += ". 판 돈이 남았으면 '매수만'으로 다시 실행해 주세요"
+        return self._close(lease, chains, [note], self._budget(record))
+
+    def _resume_unplaced(self, lease: Lease, now: datetime) -> str:
+        record = lease.record
+        tried = self._orders.order_count(f"reservation-{record.id}:")
+        retry = self._following(now.date()) if tried else self._next_chance(now)
+        if record.monthly_key and not record.monthly_key.endswith(f"{retry:%Y-%m}"):
+            return self._fail(lease, TradeError(STOPPED_TEXT))
+        message = f"{STOPPED_TEXT}. 산 것이 없어 {retry}에 다시 합니다"
+        if not lease.leave(ReservationStatus.SCHEDULED, self._now(), message, retry):
+            raise LeaseLostError
+        self._alerts.after(f"예약 {record.id}번 {message}")
+        return f"예약 {record.id}번: {message}"
+
+    def _check_past_fills(
+        self, chains: list[list[OrderView]]
+    ) -> tuple[list[list[OrderView]], list[str]]:
+        try:
+            for chain in chains:
+                chain[-1] = self._orders.refresh_fill(chain[-1].id)
+        except TradeError as error:
+            return chains, [str(error)]
+        if any(chain[-1].can_check_fill for chain in chains):
+            return chains, [
+                "지난 거래일에 끝나지 않은 주문이 있습니다. 증권사 앱에서 확인해 주세요"
+            ]
+        return chains, []
 
     def _order_start(self, now: datetime) -> datetime:
         day = now.date()
@@ -726,49 +815,79 @@ class ReservationService:
         ]
 
     def _execute(self, record: ReservationRecord) -> str:
+        held_at = self._now()
         if not self._reservations.move(
             record.id,
             from_statuses=[ReservationStatus.PLAN_SENT],
             to_status=ReservationStatus.ORDERING,
-            now=self._now(),
+            now=held_at,
         ):
             return f"예약 {record.id}번: 취소되었거나 다른 실행이 맡아 주문하지 않음"
+        lease = Lease(self._reservations, record, held_at)
+        try:
+            return self._order(lease)
+        except LeaseLostError:
+            return self._closed_by_other_run(record, "이 실행이 오래 멈춰 있었습니다")
+
+    def _order(self, lease: Lease) -> str:
+        record = lease.record
         mode = RebalanceMode(record.mode)
         budget = self._budget(record)
         try:
             plan = self._rebalance.plan(mode, budget)
             if not plan.sell_amount and not plan.buy_amount:
                 message = "사거나 팔 종목이 없어 주문하지 않았습니다"
-                self._leave_ordering(
-                    record, ReservationStatus.DONE, message, self._month_left(record, 0)
+                lease.leave(
+                    ReservationStatus.DONE,
+                    self._now(),
+                    message,
+                    carry=self._month_left(record, 0),
                 )
                 return self._result(record, ReservationStatus.DONE, message)
             result = self._rebalance.place(
-                mode, budget, plan.confirmation, self._request_key(record)
+                mode,
+                budget,
+                plan.confirmation,
+                self._request_key(record),
+                lambda: lease.renew(self._now()),
             )
+        except LeaseLostError:
+            raise
         except Exception as error:
             if not isinstance(error, TradeError):
                 log.exception("예약 %s번 주문 단계 오류", record.id)
-            return self._fail(record, error)
-        chains, unsettled = self._settle(list(result.orders))
-        orders = [order for chain in chains for order in chain]
+            return self._fail(lease, error)
+        chains, unsettled = self._settle([[order] for order in result.orders], lease)
         notes = [note for note in [result.note, *unsettled] if note]
+        return self._close(lease, chains, notes, budget, settled=not unsettled)
+
+    def _close(
+        self,
+        lease: Lease,
+        chains: list[list[OrderView]],
+        notes: list[str],
+        budget: int | None,
+        settled: bool = True,
+    ) -> str:
+        record = lease.record
+        mode = RebalanceMode(record.mode)
+        orders = [order for chain in chains for order in chain]
         bought = sum(o.filled_amount for o in orders if o.side == Side.BUY)
         overrun = (
             [f"⚠️ 체결 금액 {bought:,}원이 투입 금액 {budget:,}원을 넘었습니다"]
             if mode is RebalanceMode.BUY and budget is not None and bought > budget
             else []
         )
-        if not unsettled and not bought and (retried := self._retry_unbought(record, orders)):
+        if settled and not bought and (retried := self._retry_unbought(lease, orders)):
             return retried
         unfilled = [chain for chain in chains if chain[-1].status != OrderStatus.FILLED]
         status = ReservationStatus.PARTIAL if notes or unfilled else ReservationStatus.DONE
         summary = ", ".join(f"주문 {o.id}번 {o.status_label}" for o in orders)
         message = " ".join([summary, *notes])
-        left = None if unsettled else self._month_left(record, bought)
-        if not self._leave_ordering(record, status, message, left):
-            carry = ["다른 실행이 이 예약을 먼저 끝내 이월은 기록하지 않았습니다"]
-        elif unsettled and record.monthly_key:
+        left = self._month_left(record, bought) if settled else None
+        if not lease.leave(status, self._now(), message, carry=left):
+            raise LeaseLostError
+        if not settled and record.monthly_key:
             carry = ["체결을 알 수 없어 이월은 기록하지 않았습니다"]
         else:
             carry = [self._carry_text()] if left else []
@@ -783,21 +902,15 @@ class ReservationService:
         earlier = self._orders.order_count(f"{key}:")
         return f"{key}:{earlier}" if earlier else key
 
-    def _retry_unbought(self, record: ReservationRecord, orders: list[OrderView]) -> str | None:
+    def _retry_unbought(self, lease: Lease, orders: list[OrderView]) -> str | None:
+        record = lease.record
         retry = self._following(self._now().astimezone(KST).date())
         if not record.monthly_key or not record.monthly_key.endswith(f"{retry:%Y-%m}"):
             return None
         summary = ", ".join(f"주문 {o.id}번 {o.status_label}" for o in orders)
         message = f"한 주도 사지 못해 {retry}에 다시 합니다: {summary}"
-        if not self._reservations.move(
-            record.id,
-            from_statuses=[ReservationStatus.ORDERING],
-            to_status=ReservationStatus.SCHEDULED,
-            now=self._now(),
-            message=message,
-            trade_date=retry,
-        ):
-            return self._closed_by_other_run(record, message)
+        if not lease.leave(ReservationStatus.SCHEDULED, self._now(), message, retry):
+            raise LeaseLostError
         self._alerts.after(orders_text(f"⚠️ 정기 예약 {record.id}번 {message}", orders))
         return f"예약 {record.id}번: {message}"
 
@@ -812,7 +925,8 @@ class ReservationService:
     def _carry_text(self) -> str:
         return f"다음 정기 매수로 이월: {self._carry.balance():,}원"
 
-    def _fail(self, record: ReservationRecord, error: Exception) -> str:
+    def _fail(self, lease: Lease, error: Exception) -> str:
+        record = lease.record
         reason = describe_error(error)
         if isinstance(error, InsufficientCashError):
             reason = f"이체 확인: {reason}"
@@ -821,14 +935,7 @@ class ReservationService:
         placed = self._placed(record)
         if record.monthly_key and not placed and record.monthly_key.endswith(f"{retry:%Y-%m}"):
             message = f"주문 전 실패, {retry}에 다시 합니다: {reason}"
-            if not self._reservations.move(
-                record.id,
-                from_statuses=[ReservationStatus.ORDERING],
-                to_status=ReservationStatus.SCHEDULED,
-                now=self._now(),
-                message=message,
-                trade_date=retry,
-            ):
+            if not lease.leave(ReservationStatus.SCHEDULED, self._now(), message, retry):
                 return self._closed_by_other_run(record, reason)
             self._alerts.after(f"정기 예약 {record.id}번 {message}")
             return f"예약 {record.id}번: {message}"
@@ -838,31 +945,36 @@ class ReservationService:
             message += ". 체결을 알 수 없어 이월은 기록하지 않았습니다"
         elif carry:
             message += f". 그 달 안에 남은 거래일이 없어 월 금액 {carry.amount:,}원 이월"
-        if not self._leave_ordering(record, ReservationStatus.FAILED, message, carry):
+        if not lease.leave(ReservationStatus.FAILED, self._now(), message, carry=carry):
             return self._closed_by_other_run(record, reason)
         hint = f"\n{resolve_hint(record.id, resolution_options(record))}" if placed else ""
         self._alerts.after(f"예약 {record.id}번 실패. {message}{hint}")
         return self._result(record, ReservationStatus.FAILED, message)
 
-    def _settle(self, orders: list[OrderView]) -> tuple[list[list[OrderView]], list[str]]:
-        chains = [[order] for order in orders]
+    def _settle(
+        self, chains: list[list[OrderView]], lease: Lease
+    ) -> tuple[list[list[OrderView]], list[str]]:
         try:
             asked: set[int] = set()
             for round_no in range(MAX_REORDERS + 1):
-                self._poll(chains, FILL_WAIT)
+                self._poll(chains, FILL_WAIT, lease)
                 to_cancel = [c for c in chains if c[-1].can_cancel and c[-1].id not in asked]
                 for chain in to_cancel:
                     asked.add(chain[-1].id)
+                    lease.renew(self._now())
                     chain[-1] = self._orders.cancel(chain[-1].id)
                 if to_cancel:
-                    self._poll(to_cancel, CANCEL_WAIT)
+                    self._poll(to_cancel, CANCEL_WAIT, lease)
                 if round_no == MAX_REORDERS:
                     break
-                to_reorder = [chain for chain in chains if chain[-1].can_reorder]
+                to_reorder = [c for c in chains if c[-1].can_reorder and len(c) <= MAX_REORDERS]
                 if not to_reorder and not any(c[-1].can_check_fill for c in chains):
                     return chains, []
                 for chain in to_reorder:
+                    lease.renew(self._now())
                     chain.append(self._orders.reorder(chain[-1].id))
+        except LeaseLostError:
+            raise
         except Exception as error:
             if not isinstance(error, TradeError):
                 log.exception("체결 확인 단계 오류")
@@ -871,32 +983,17 @@ class ReservationService:
             return chains, ["취소가 확인되지 않은 주문이 있습니다. 증권사 앱에서 확인해 주세요"]
         return chains, []
 
-    def _poll(self, chains: list[list[OrderView]], limit: timedelta) -> None:
+    def _poll(self, chains: list[list[OrderView]], limit: timedelta, lease: Lease) -> None:
         deadline = self._now() + limit
         while any(chain[-1].can_check_fill for chain in chains) and self._now() < deadline:
             self._sleep(FILL_CHECK_SECONDS)
+            lease.renew(self._now())
             for chain in chains:
                 if chain[-1].can_check_fill:
                     chain[-1] = self._orders.refresh_fill(chain[-1].id)
 
-    def _leave_ordering(
-        self,
-        record: ReservationRecord,
-        status: ReservationStatus,
-        message: str,
-        carry: Carry | None = None,
-    ) -> bool:
-        return self._reservations.move(
-            record.id,
-            from_statuses=[ReservationStatus.ORDERING],
-            to_status=status,
-            now=self._now(),
-            message=message,
-            carry=carry,
-        )
-
     def _closed_by_other_run(self, record: ReservationRecord, reason: str) -> str:
-        return f"예약 {record.id}번: 다른 실행이 먼저 끝내 실패로 기록하지 않음. {reason}"
+        return f"예약 {record.id}번: 다른 실행이 이 예약을 이어받아 여기서 멈춤. {reason}"
 
     def _result(self, record: ReservationRecord, status: ReservationStatus, message: str) -> str:
         return f"예약 {record.id}번: {STATUS_LABELS[status]} {message}".rstrip()

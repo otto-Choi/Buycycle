@@ -214,7 +214,12 @@ class RebalanceService:
         return plan
 
     def place(
-        self, mode: RebalanceMode, amount: int | None, confirmation: str, request_key: str
+        self,
+        mode: RebalanceMode,
+        amount: int | None,
+        confirmation: str,
+        request_key: str,
+        before_send: Callable[[], None] = lambda: None,
     ) -> RebalanceResult:
         done = self._orders.find_by_request_key_prefix(f"{request_key}:")
         if done:
@@ -243,7 +248,14 @@ class RebalanceService:
         )
         self._backup(now)
         sells = [
-            self._submit(request_key, Side.SELL, line.stock_code, line.price, line.sell_quantity)
+            self._submit(
+                request_key,
+                Side.SELL,
+                line.stock_code,
+                line.price,
+                line.sell_quantity,
+                before_send,
+            )
             for line in plan.lines
             if line.sell_quantity
         ]
@@ -251,11 +263,11 @@ class RebalanceService:
             return self._finish(sells, "")
         if mode is RebalanceMode.BUY:
             buys = {line.stock_code: (line.price, line.buy_quantity) for line in plan.lines}
-            bought, cut = self._buy(request_key, buys, plan)
+            bought, cut = self._buy(request_key, buys, plan, before_send)
             return self._finish(sells + bought, cut)
         retry = "체결을 확인한 뒤 '매수만'으로 판 돈만큼 다시 실행해 주세요"
         try:
-            sells = self._wait_for_fills(sells)
+            sells = self._wait_for_fills(sells, before_send)
             if any(order.status != OrderStatus.FILLED for order in sells):
                 return self._finish(
                     sells,
@@ -279,7 +291,7 @@ class RebalanceService:
                 )
             except TradeError as error:
                 return self._finish(sells, f"{error}. 판 돈은 현금으로 남습니다")
-        bought, cut = self._buy(request_key, buys, plan)
+        bought, cut = self._buy(request_key, buys, plan, before_send)
         return self._finish(sells + bought, cut)
 
     def _buys_after_sells(
@@ -304,7 +316,11 @@ class RebalanceService:
         return RebalanceResult(tuple(orders), note)
 
     def _buy(
-        self, request_key: str, buys: Mapping[str, tuple[int, int]], plan: RebalancePlan
+        self,
+        request_key: str,
+        buys: Mapping[str, tuple[int, int]],
+        plan: RebalancePlan,
+        before_send: Callable[[], None],
     ) -> tuple[list[OrderView], str]:
         gaps = {line.stock_code: line.weight_before - line.target_weight for line in plan.lines}
         orders: list[OrderView] = []
@@ -315,20 +331,32 @@ class RebalanceService:
             if quantity < planned:
                 cuts.append(f"{code} {planned}주 → {quantity}주")
             if quantity:
-                orders.append(self._submit(request_key, Side.BUY, code, price, quantity))
+                orders.append(
+                    self._submit(request_key, Side.BUY, code, price, quantity, before_send)
+                )
         if not cuts:
             return orders, ""
         return orders, f"주문가능 수량에 맞춰 줄임: {', '.join(cuts)}. 남은 돈은 현금으로 남습니다"
 
     def _submit(
-        self, request_key: str, side: Side, code: str, price: int, quantity: int
+        self,
+        request_key: str,
+        side: Side,
+        code: str,
+        price: int,
+        quantity: int,
+        before_send: Callable[[], None],
     ) -> OrderView:
+        before_send()
         send = self._broker.sell_market if side is Side.SELL else self._broker.buy_market
         order = NewOrder(f"{request_key}:{side.value}:{code}", side, code, None, price, quantity)
         return submit_order(self._orders, self.mode, order, send, self._now)
 
-    def _wait_for_fills(self, orders: list[OrderView]) -> list[OrderView]:
+    def _wait_for_fills(
+        self, orders: list[OrderView], still_mine: Callable[[], None]
+    ) -> list[OrderView]:
         for _ in range(FILL_WAIT_SECONDS // FILL_CHECK_INTERVAL_SECONDS):
+            still_mine()
             orders = [
                 self._fills.refresh_fill(o.id) if waits_for_fill(o.status) else o for o in orders
             ]
