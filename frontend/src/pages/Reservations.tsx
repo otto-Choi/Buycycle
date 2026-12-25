@@ -102,10 +102,11 @@ export function Reservations({ info }: { info: Info }) {
     {
       key: 'actions',
       header: '',
+      align: 'end' as const,
       fit: actionLabels,
       fitAs: 'button' as const,
       renderCell: (r: Reservation) => (
-        <HStack gap={1}>
+        <HStack gap={1} hAlign="end">
           {r.can_cancel && (
             <>
               <Button label={`예약 ${r.id}번 수정`} size="sm" onClick={() => setEditing(r)}>
@@ -181,6 +182,17 @@ export function Reservations({ info }: { info: Info }) {
             </Section>
             <Monthly monthlyAmount={runner.monthly_amount} carryBalance={runner.carry_balance} reservations={reservations} month={month} isLinked={false} />
           </Grid>
+          {unconfirmed.length > 0 && (
+            <Banner
+              status="warning"
+              title="주문이 나간 뒤 실패한 예약이 있습니다"
+              description={`예약 ${unconfirmed.join(', ')}: 주문과 체결에서 결과를 본 뒤 표의 버튼으로 남은 금액을 어떻게 할지 골라 주세요.`}
+            />
+          )}
+          <Section title="진행 중인 예약">
+            <Note>{info.order_time_text}</Note>
+            {active.length ? <FitTable data={active} columns={activeColumns} idKey="id" /> : <Text>진행 중인 예약이 없습니다.</Text>}
+          </Section>
           <Section title="새 예약">
             <ModeAmountFields info={info} value={input} onChange={setInput} />
             <DateInput label="거래일" placeholder="비우면 다음 영업일" format="system_date" width={FORM_WIDTH} value={tradeDate} onChange={setTradeDate} hasClear />
@@ -192,17 +204,6 @@ export function Reservations({ info }: { info: Info }) {
                 <Lines text={reserved.plan_text} />
               </Banner>
             )}
-          </Section>
-          {unconfirmed.length > 0 && (
-            <Banner
-              status="warning"
-              title="주문이 나간 뒤 실패한 예약이 있습니다"
-              description={`예약 ${unconfirmed.join(', ')}: 주문과 체결에서 결과를 본 뒤 표의 버튼으로 남은 금액을 어떻게 할지 골라 주세요.`}
-            />
-          )}
-          <Section title="진행 중인 예약">
-            <Note>{info.order_time_text}</Note>
-            {active.length ? <FitTable data={active} columns={activeColumns} idKey="id" /> : <Text>진행 중인 예약이 없습니다.</Text>}
           </Section>
           {finished.length > 0 && (
             <Collapsible trigger={`끝난 예약 (${finished.length}건)`} defaultIsOpen={false}>

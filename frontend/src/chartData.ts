@@ -22,7 +22,7 @@ export const percent = (weight: number) => `${(weight / 100).toFixed(1)}%`
 export type WeightRow = { key: string; label: string; now: number; after?: number; target: number; value?: number }
 
 export const weightRows = (lines: WeightLine[]): WeightRow[] =>
-  lines.map(line => ({ key: line.stock_code, label: label(line), now: line.weight, target: line.target_weight, value: line.value }))
+  lines.map(line => ({ key: line.stock_code, label: line.name, now: line.weight, target: line.target_weight, value: line.value }))
 
 export type Part = { key: string; name: string; value: number; color: string }
 
@@ -31,7 +31,7 @@ export function compositionParts(lines: WeightLine[], cash: number, rp: number):
   return [
     ...held.map((line, index) => ({
       key: line.stock_code,
-      name: label(line),
+      name: line.name,
       value: line.value,
       color: CATEGORICAL[index % CATEGORICAL.length],
     })),

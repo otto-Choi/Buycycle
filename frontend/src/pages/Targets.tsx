@@ -114,7 +114,7 @@ export function Targets() {
         예약 주문)부터 씁니다. 바꾼 이력은 DB에 남습니다.
       </Note>
       <ErrorBanner message={error} />
-      <Grid columns={{ minWidth: 360, max: 2, repeat: 'fit' }} gap={4}>
+      <Grid columns={{ minWidth: 480, max: 2, repeat: 'fit' }} gap={4}>
         <Section title="종목과 비중">
           <FitTable data={rows} columns={columns} idKey="key" density="compact" />
           <Figures

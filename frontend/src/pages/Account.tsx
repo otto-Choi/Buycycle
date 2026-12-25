@@ -3,9 +3,9 @@ import { HStack } from '@astryxdesign/core/HStack'
 import { Skeleton } from '@astryxdesign/core/Skeleton'
 import { Text } from '@astryxdesign/core/Text'
 import { useState, type ReactNode } from 'react'
-import { api, call, newRequestKey, gainText, shares, signedPercent, signedWon, useAction, useOnMount, useStockNames, won, type OrderView, type Schemas } from '../api'
+import { api, call, stockText, newRequestKey, gainText, shares, useAction, useOnMount, useStockNames, won, type OrderView, type Schemas } from '../api'
 import { percent } from '../chartData'
-import { ErrorBanner, Figures, Gain, Note, OrderResults, Page, Section } from '../parts'
+import { ErrorBanner, Figures, Gain, Note, OrderResults, Page, Section, Stock } from '../parts'
 import { FitTable } from '../table'
 import { TradeDialog, type TradeTarget } from './Trade'
 
@@ -24,8 +24,8 @@ type SellLine = Schemas['SellLine']
 
 const NOT_HELD = '-'
 const fetchedText = (summary: Summary) => new Date(summary.fetched_at).toLocaleString('ko-KR', { dateStyle: 'short', timeStyle: 'short' })
-const profitLabel = (r: Row) => (r.gain ? signedWon(r.gain.profit) : NOT_HELD)
-const rateLabel = (r: Row) => (r.gain ? signedPercent(r.gain.rate) : NOT_HELD)
+const gainLabel = (r: Row) => (r.gain ? gainText(r.gain) : NOT_HELD)
+const heldLabel = (r: Row) => (r.sellable_quantity < r.quantity ? `${shares(r.quantity)} (매도가능 ${shares(r.sellable_quantity)})` : shares(r.quantity))
 
 function rowsOf(summary: Summary, targets: Schemas['TargetWeight'][], names: Record<string, string>): Row[] {
   const weights = new Map(targets.map(t => [t.stock_code, t.weight]))
@@ -48,10 +48,6 @@ function totals(total: Schemas['Gain'] | null | undefined): [string, ReactNode][
     ['매입금액', won(total.purchase)],
     ['평가손익', <Gain key="profit" value={total.profit} label={gainText(total)} />],
   ]
-}
-
-function GainCell({ row, label, tone }: { row: Row; label: (r: Row) => string; tone: (gain: Schemas['Gain']) => number }) {
-  return row.gain ? <Gain value={tone(row.gain)} label={label(row)} /> : NOT_HELD
 }
 
 export function Account() {
@@ -77,16 +73,13 @@ export function Account() {
   const rows = summary ? rowsOf(summary, targets, names) : []
   const title = (r: Row) => (r.name === r.stock_code ? r.stock_code : `${r.name} (${r.stock_code})`)
   const columns = [
-    { key: 'stock_code', header: '종목' },
-    { key: 'name', header: '이름' },
+    { key: 'stock_code', header: '종목', fit: (r: Row) => stockText(r.stock_code, r.name), renderCell: (r: Row) => <Stock code={r.stock_code} name={r.name} /> },
     { key: 'target', header: '목표', align: 'end' as const, renderCell: (r: Row) => (r.target === null ? NOT_HELD : percent(r.target)) },
-    { key: 'quantity', header: '보유 수량', align: 'end' as const, renderCell: (r: Row) => shares(r.quantity) },
-    { key: 'sellable_quantity', header: '매도가능수량', align: 'end' as const, renderCell: (r: Row) => shares(r.sellable_quantity) },
+    { key: 'quantity', header: '보유 수량', align: 'end' as const, renderCell: heldLabel },
     { key: 'price', header: '현재가', align: 'end' as const, renderCell: (r: Row) => (r.price === null ? NOT_HELD : won(r.price)) },
     { key: 'value', header: '평가금액', align: 'end' as const, renderCell: (r: Row) => won(r.value) },
     { key: 'purchase', header: '매입금액', align: 'end' as const, renderCell: (r: Row) => (r.gain ? won(r.gain.purchase) : NOT_HELD) },
-    { key: 'profit', header: '평가손익', align: 'end' as const, fit: profitLabel, fitAs: 'token' as const, renderCell: (r: Row) => <GainCell row={r} label={profitLabel} tone={gain => gain.profit} /> },
-    { key: 'rate', header: '수익률', align: 'end' as const, fit: rateLabel, fitAs: 'token' as const, renderCell: (r: Row) => <GainCell row={r} label={rateLabel} tone={gain => gain.rate} /> },
+    { key: 'profit', header: '평가손익', align: 'end' as const, fit: gainLabel, fitAs: 'token' as const, renderCell: (r: Row) => (r.gain ? <Gain value={r.gain.profit} label={gainLabel(r)} /> : NOT_HELD) },
     {
       key: 'actions',
       header: '',
@@ -138,8 +131,7 @@ export function Account() {
 }
 
 const SELL_COLUMNS = [
-  { key: 'stock_code', header: '종목' },
-  { key: 'name', header: '이름' },
+  { key: 'stock_code', header: '종목', fit: (l: SellLine) => stockText(l.stock_code, l.name), renderCell: (l: SellLine) => <Stock code={l.stock_code} name={l.name} /> },
   { key: 'held_quantity', header: '보유 수량', align: 'end' as const, renderCell: (l: SellLine) => shares(l.held_quantity) },
   { key: 'sellable_quantity', header: '매도가능수량', align: 'end' as const, renderCell: (l: SellLine) => shares(l.sellable_quantity) },
   { key: 'price', header: '현재가', align: 'end' as const, renderCell: (l: SellLine) => won(l.price) },

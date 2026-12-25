@@ -4,10 +4,9 @@ import { Card } from '@astryxdesign/core/Card'
 import { HStack } from '@astryxdesign/core/HStack'
 import { Text } from '@astryxdesign/core/Text'
 import { useState } from 'react'
-import { DEFAULT_MODE_AMOUNT, api, call, requestAmount, newRequestKey, shares, useAction, won, type Info, type OrderView, type Schemas } from '../api'
+import { DEFAULT_MODE_AMOUNT, api, call, stockText, requestAmount, newRequestKey, shares, useAction, won, type Info, type OrderView, type Schemas } from '../api'
 import { WeightChart } from '../charts'
-import { label } from '../chartData'
-import { FormCard, ErrorBanner, Figures, ModeAmountFields, Note, OrderResults, Page } from '../parts'
+import { FormCard, ErrorBanner, Figures, ModeAmountFields, Note, OrderResults, Page, Stock } from '../parts'
 import { FitTable } from '../table'
 
 type RebalanceLine = Schemas['RebalanceLine']
@@ -19,8 +18,7 @@ type Plan = Awaited<ReturnType<typeof fetchPlan>>
 const percent = (weight: number) => `${(weight / 100).toFixed(2)}%`
 
 const COLUMNS = [
-  { key: 'stock_code', header: '종목' },
-  { key: 'name', header: '이름' },
+  { key: 'stock_code', header: '종목', fit: (l: RebalanceLine) => stockText(l.stock_code, l.name), renderCell: (l: RebalanceLine) => <Stock code={l.stock_code} name={l.name} /> },
   { key: 'price', header: '현재가', align: 'end' as const, renderCell: (l: RebalanceLine) => won(l.price) },
   { key: 'held_quantity', header: '보유 수량', align: 'end' as const, renderCell: (l: RebalanceLine) => shares(l.held_quantity) },
   { key: 'sellable_quantity', header: '매도가능수량', align: 'end' as const, renderCell: (l: RebalanceLine) => shares(l.sellable_quantity) },
@@ -84,7 +82,7 @@ export function Rebalance({ info }: { info: Info }) {
             <WeightChart
               rows={plan.plan.lines.map(l => ({
                 key: l.stock_code,
-                label: label(l),
+                label: l.name,
                 now: l.weight_before,
                 after: l.weight_after,
                 target: l.target_weight,

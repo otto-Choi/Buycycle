@@ -25,6 +25,18 @@ export function Page({ title, actions, children }: { title: string; actions?: Re
   )
 }
 
+export function Stock({ code, name }: { code: string; name: string }) {
+  if (name === code) return code
+  return (
+    <HStack gap={2} vAlign="center">
+      <Text>{name}</Text>
+      <Text type="supporting" color="secondary">
+        {code}
+      </Text>
+    </HStack>
+  )
+}
+
 export function ErrorBanner({ message }: { message: string | null }) {
   return message ? <Banner status="error" title={message} /> : null
 }

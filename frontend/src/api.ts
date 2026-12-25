@@ -62,6 +62,8 @@ export function signedPercent(rate: number, digits = 2) {
 
 export const gainText = (gain: Schemas['Gain']) => `${signedWon(gain.profit)} (${signedPercent(gain.rate)})`
 
+export const stockText = (code: string, name: string) => (name === code ? code : `${name} ${code}`)
+
 export const shares = (value: number) => `${value.toLocaleString('ko-KR')}주`
 
 export function useOnMount(task: () => unknown) {

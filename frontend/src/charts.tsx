@@ -3,6 +3,7 @@ import { Text } from '@astryxdesign/core/Text'
 import { VStack } from '@astryxdesign/core/VStack'
 import { Bar, BarChart, CartesianGrid, Cell, ComposedChart, Label, Legend, Line, LineChart, Pie, PieChart, ReferenceLine, ResponsiveContainer, Scatter, Tooltip, XAxis, YAxis } from 'recharts'
 import { signedPercent, won } from './api'
+import { textWidth } from './measure'
 import { CATEGORICAL, NEUTRAL, OVER, UNDER, percent, type Part, type PerformanceRow, type WeightRow } from './chartData'
 
 const AXIS_TICK = { fontSize: 'var(--font-size-sm)', fill: 'var(--color-text-secondary)' }
@@ -35,12 +36,24 @@ function TargetTick(props: { cx?: number; cy?: number }) {
   return <rect x={cx - 1.5} y={cy - 11} width={3} height={22} rx={1.5} fill={NEUTRAL} />
 }
 
+const LABEL_GAP = 16
+const MAX_LABEL_WIDTH = 240
+const labelWidth = (labels: string[]) => Math.min(MAX_LABEL_WIDTH, Math.ceil(Math.max(0, ...labels.map(label => textWidth(label, 'chart')))) + LABEL_GAP)
+
+function NameTick({ x = 0, y = 0, payload }: { x?: number | string; y?: number | string; payload?: { value: string } }) {
+  return (
+    <text x={x} y={y} dy="0.35em" textAnchor="end" {...AXIS_TICK}>
+      {payload?.value}
+    </text>
+  )
+}
+
 const signed = (weight: number) => `${signedPercent(weight / 100, 1)}p`
 
 export function GapChart({ rows }: { rows: WeightRow[] }) {
   const data = rows.map(row => {
     const gapPct = (row.now - row.target) / 100
-    return { ...row, gapPct, over: gapPct > 0 ? gapPct : null, under: gapPct < 0 ? gapPct : null, detail: `지금 ${percent(row.now)} · 목표 ${percent(row.target)}` }
+    return { ...row, gapPct, over: gapPct > 0 ? gapPct : null, under: gapPct < 0 ? gapPct : null, detail: signed(row.now - row.target) }
   })
   const reach = Math.ceil(Math.max(10, ...data.map(r => Math.abs(r.gapPct))) / 10) * 10
 
@@ -55,8 +68,8 @@ export function GapChart({ rows }: { rows: WeightRow[] }) {
     <ResponsiveContainer width="100%" height={rows.length * 44 + 72}>
       <BarChart data={data} layout="vertical" margin={{ top: 0, right: 8, bottom: 0, left: 0 }}>
         <XAxis type="number" domain={[-reach, reach]} ticks={[-reach, -reach / 2, 0, reach / 2, reach]} tickFormatter={(gap: number) => `${signedPercent(gap, Number.isInteger(gap) ? 0 : 1)}p`} tick={AXIS_TICK} axisLine={false} tickLine={false} />
-        <YAxis yAxisId="name" type="category" dataKey="label" width={160} tick={AXIS_TICK} axisLine={false} tickLine={false} />
-        <YAxis yAxisId="detail" type="category" dataKey="detail" orientation="right" width={190} tick={AXIS_TICK} axisLine={false} tickLine={false} />
+        <YAxis yAxisId="name" type="category" dataKey="label" width={labelWidth(rows.map(r => r.label))} tick={NameTick} axisLine={false} tickLine={false} />
+        <YAxis yAxisId="detail" type="category" dataKey="detail" orientation="right" width={labelWidth(data.map(r => r.detail))} tick={AXIS_TICK} axisLine={false} tickLine={false} />
         <Tooltip content={tooltip} cursor={{ fill: 'var(--color-background-muted)' }} />
         <Legend verticalAlign="top" align="left" height={32} wrapperStyle={LEGEND_TEXT} formatter={legendText} itemSorter={null} />
         <ReferenceLine yAxisId="name" x={0} stroke={NEUTRAL} />
@@ -85,7 +98,7 @@ export function WeightChart({ rows }: { rows: WeightRow[] }) {
     <ResponsiveContainer width="100%" height={rows.length * (hasAfter ? 56 : 44) + 56}>
       <ComposedChart data={data} layout="vertical" margin={{ top: 0, right: 16, bottom: 0, left: 0 }} barGap={2}>
         <XAxis type="number" domain={[0, max]} ticks={Array.from({ length: max / 10 + 1 }, (_, i) => i * 10)} unit="%" tick={AXIS_TICK} axisLine={false} tickLine={false} />
-        <YAxis type="category" dataKey="label" width={160} tick={AXIS_TICK} axisLine={false} tickLine={false} />
+        <YAxis type="category" dataKey="label" width={labelWidth(rows.map(r => r.label))} tick={NameTick} axisLine={false} tickLine={false} />
         <Tooltip content={tooltip} cursor={{ fill: 'var(--color-background-muted)' }} />
         <Legend verticalAlign="top" align="left" height={32} wrapperStyle={LEGEND_TEXT} formatter={legendText} itemSorter={null} />
         <Bar name="지금 비중" dataKey="nowPct" fill={CATEGORICAL[0]} barSize={12} radius={[0, 4, 4, 0]} isAnimationActive={false} />
@@ -123,7 +136,7 @@ export function CompositionDonut({
     <ResponsiveContainer width="100%" height={200}>
       <PieChart>
         <Tooltip content={tooltip} />
-        <Legend layout="vertical" verticalAlign="middle" align="right" wrapperStyle={LEGEND_TEXT} formatter={legendText} />
+        <Legend layout="vertical" verticalAlign="middle" align="right" wrapperStyle={LEGEND_TEXT} formatter={legendText} itemSorter={null} />
         <Pie
           data={named}
           dataKey="value"

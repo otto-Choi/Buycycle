@@ -1,5 +1,6 @@
 import { proportional, Table, type TableColumn, type TableProps } from '@astryxdesign/core/Table'
 import { useMemo, useState } from 'react'
+import { textWidth } from './measure'
 
 const STATUS_DOT_AND_GAP = 16
 const SMALL_BUTTON_PADDING = 24
@@ -10,27 +11,6 @@ const EXTRA = { text: 0, status: STATUS_DOT_AND_GAP, button: SMALL_BUTTON_PADDIN
 export type FitColumn<T> = TableColumn<T & Record<string, unknown>> & {
   fit?: (row: T) => string | string[]
   fitAs?: keyof typeof EXTRA
-}
-
-let context: CanvasRenderingContext2D | null = null
-
-function tableFont(): string {
-  const probe = document.createElement('span')
-  probe.style.font = '600 var(--font-size-base) var(--font-family-body, inherit)'
-  document.body.append(probe)
-  const style = getComputedStyle(probe)
-  const font = `${style.fontWeight} ${style.fontSize} ${style.fontFamily}`
-  probe.remove()
-  return font
-}
-
-function textWidth(text: string): number {
-  if (!context) {
-    context = document.createElement('canvas').getContext('2d')
-    if (!context) return text.length * 16
-    context.font = tableFont()
-  }
-  return context.measureText(text).width
 }
 
 function cellWidth<T>(column: FitColumn<T>, row: T): number {
