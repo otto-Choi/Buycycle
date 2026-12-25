@@ -573,6 +573,17 @@ class OrderService:
             if record.side == Side.BUY and record.filled_quantity > 0
         )
 
+    def chains(self, request_key_prefix: str) -> list[list[OrderView]]:
+        chains = []
+        for record in self._orders.find_by_request_key_prefix(request_key_prefix):
+            chain = [record]
+            while (
+                reorder := self._orders.find_by_request_key(f"reorder-{chain[-1].id}")
+            ) is not None:
+                chain.append(reorder)
+            chains.append([view(r) for r in chain])
+        return chains
+
     def _with_reorders(self, request_key_prefix: str) -> list[OrderRecord]:
         records = self._orders.find_by_request_key_prefix(request_key_prefix)
         for record in records:
