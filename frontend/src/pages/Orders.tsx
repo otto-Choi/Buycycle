@@ -1,10 +1,11 @@
 import { Button } from '@astryxdesign/core/Button'
 import { HStack } from '@astryxdesign/core/HStack'
+import { Skeleton } from '@astryxdesign/core/Skeleton'
 import { Text } from '@astryxdesign/core/Text'
 import { useToast } from '@astryxdesign/core/Toast'
-import { VStack } from '@astryxdesign/core/VStack'
 import { useState } from 'react'
 import { api, call, shares, useAction, useOnMount, useStockNames, won, type OrderView } from '../api'
+import { label } from '../chartData'
 import { ErrorBanner, Page, Status } from '../parts'
 import { FitTable } from '../table'
 import { orderTone } from '../status'
@@ -15,6 +16,7 @@ const ACTIONS = [
   { path: '/api/orders/{order_id}/reorder', label: '재주문', allowed: (o: OrderView) => o.can_reorder },
 ] as const
 
+const MEMO_LINE = 20
 const amount = (value: number | null) => (value === null ? '' : won(value))
 
 export function Orders() {
@@ -44,21 +46,18 @@ export function Orders() {
     { key: 'id', header: '번호' },
     { key: 'created_at', header: '주문 시각', renderCell: (o: OrderView) => o.created_at.slice(5, 16).replace('T', ' ') },
     { key: 'side_label', header: '구분' },
-    { key: 'stock_code', header: '종목' },
-    { key: 'name', header: '이름', renderCell: (o: OrderView) => names[o.stock_code] ?? o.stock_code },
+    { key: 'stock_code', header: '종목', renderCell: (o: OrderView) => label({ stock_code: o.stock_code, name: names[o.stock_code] ?? o.stock_code }) },
     { key: 'requested_amount', header: '입력 금액', align: 'end' as const, renderCell: (o: OrderView) => amount(o.requested_amount) },
     { key: 'quantity', header: '주문', align: 'end' as const, renderCell: (o: OrderView) => `${shares(o.quantity)} × ${won(o.quoted_price)}` },
-    { key: 'order_no', header: '주문번호', renderCell: (o: OrderView) => o.order_no ?? '' },
     { key: 'status_label', header: '상태', fit: (o: OrderView) => o.status_label, fitAs: 'status' as const, renderCell: (o: OrderView) => <Status tone={orderTone(o.status)} label={o.status_label} /> },
     { key: 'filled_quantity', header: '체결', align: 'end' as const, renderCell: (o: OrderView) => `${shares(o.filled_quantity)} · ${won(o.filled_amount)}` },
-    { key: 'message', header: '메모', renderCell: (o: OrderView) => o.message ?? '' },
     {
       key: 'actions',
       header: '',
-      fit: (o: OrderView) => ACTIONS.filter(a => a.allowed(o)).map(a => `주문 ${o.id}번 ${a.label}`).reduce((a, b) => (b.length > a.length ? b : a), ''),
+      fit: (o: OrderView) => ACTIONS.filter(a => a.allowed(o)).map(a => a.label),
       fitAs: 'button' as const,
       renderCell: (o: OrderView) => (
-        <VStack gap={1}>
+        <HStack gap={1}>
           {ACTIONS.filter(a => a.allowed(o)).map(a => (
             <Button
               key={a.label}
@@ -66,19 +65,21 @@ export function Orders() {
               size="sm"
               isLoading={running === `${a.label}-${o.id}`}
               onClick={() => act(o, a)}
-            />
+            >
+              {a.label}
+            </Button>
           ))}
-        </VStack>
+        </HStack>
       ),
     },
+    { key: 'order_no', header: '주문번호', renderCell: (o: OrderView) => o.order_no ?? '' },
+    { key: 'message', header: '메모', fit: (o: OrderView) => (o.message ?? '').slice(0, MEMO_LINE), renderCell: (o: OrderView) => o.message ?? '' },
   ]
 
   return (
-    <Page title="주문과 체결">
-      <HStack>
-        <Button label="새로 고침" isLoading={running === 'list'} onClick={load} />
-      </HStack>
+    <Page title="주문과 체결" actions={<Button label="새로 고침" isLoading={running === 'list'} onClick={load} />}>
       <ErrorBanner message={error} />
+      {!orders && !error && <Skeleton height={240} />}
       {orders &&
         (orders.length ? (
           <FitTable data={orders} columns={columns} idKey="id" density="compact" />

@@ -13,10 +13,13 @@ import { VStack } from '@astryxdesign/core/VStack'
 import type { ReactNode } from 'react'
 import type { Info, ModeAmount, OrderView, RebalanceMode } from './api'
 
-export function Page({ title, children }: { title: string; children: ReactNode }) {
+export function Page({ title, actions, children }: { title: string; actions?: ReactNode; children: ReactNode }) {
   return (
     <VStack gap={4}>
-      <Heading level={2}>{title}</Heading>
+      <HStack hAlign="between" vAlign="center" gap={3} wrap="wrap">
+        <Heading level={2}>{title}</Heading>
+        {actions}
+      </HStack>
       {children}
     </VStack>
   )
@@ -90,6 +93,14 @@ export function AmountInput(props: AmountInputProps) {
   return <NumberInput {...props} isIntegerOnly formatValue={amount => amount.toLocaleString('ko-KR')} />
 }
 
+export const FORM_WIDTH = 480
+
+const AMOUNT_HELP: Record<RebalanceMode, string> = {
+  buy: '매수에 쓸 금액입니다.',
+  sell: '매도할 금액입니다. 0이면 목표를 넘친 몫만 팝니다.',
+  both: '추가로 넣을 금액입니다. 0이면 지금 자산 안에서 맞추고, 음수면 그만큼 인출합니다.',
+}
+
 export function ModeAmountFields({
   info,
   value,
@@ -100,7 +111,7 @@ export function ModeAmountFields({
   onChange: (value: ModeAmount) => void
 }) {
   return (
-    <VStack gap={3}>
+    <VStack gap={3} maxWidth={FORM_WIDTH}>
       <SegmentedControl
         label="방식"
         value={value.mode}
@@ -112,7 +123,7 @@ export function ModeAmountFields({
       </SegmentedControl>
       <AmountInput
         label="금액(원)"
-        description="매수만은 매수 금액, 매도만은 매도 금액(0이면 넘친 몫만), 매수+매도는 추가 투자(음수면 인출)"
+        description={AMOUNT_HELP[value.mode]}
         value={value.amount}
         step={100_000}
         onChange={amount => onChange({ ...value, amount })}

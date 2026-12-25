@@ -15,7 +15,7 @@ import type { ISODateString } from '@astryxdesign/core/Calendar'
 import { useState } from 'react'
 import { DEFAULT_MODE_AMOUNT, api, call, requestAmount, useAction, useOnMount, won, type Info, type Schemas } from '../api'
 import { EDIT_TEXT, EditReservation } from '../editReservation'
-import { ErrorBanner, Lines, ModeAmountFields, Note, Section, Status } from '../parts'
+import { ErrorBanner, FORM_WIDTH, Lines, ModeAmountFields, Note, Section, Status } from '../parts'
 import { isWaiting, reservationTone } from '../status'
 import { FitTable } from '../table'
 import { Monthly } from './Home'
@@ -102,10 +102,10 @@ export function Reservations({ info }: { info: Info }) {
     {
       key: 'actions',
       header: '',
-      fit: (r: Reservation) => actionLabels(r).reduce((a, b) => (b.length > a.length ? b : a), ''),
+      fit: actionLabels,
       fitAs: 'button' as const,
       renderCell: (r: Reservation) => (
-        <VStack gap={1}>
+        <HStack gap={1}>
           {r.can_cancel && (
             <>
               <Button label={`예약 ${r.id}번 수정`} size="sm" onClick={() => setEditing(r)}>
@@ -133,7 +133,7 @@ export function Reservations({ info }: { info: Info }) {
               {option.label}
             </Button>
           ))}
-        </VStack>
+        </HStack>
       ),
     },
   ]
@@ -179,11 +179,11 @@ export function Reservations({ info }: { info: Info }) {
                 {runner.last_run_at && <Lines text={runner.last_run.join('\n') || '할 일이 없습니다.'} />}
               </VStack>
             </Section>
-            <Monthly monthlyAmount={runner.monthly_amount} carryBalance={runner.carry_balance} reservations={reservations} month={month} />
+            <Monthly monthlyAmount={runner.monthly_amount} carryBalance={runner.carry_balance} reservations={reservations} month={month} isLinked={false} />
           </Grid>
           <Section title="새 예약">
             <ModeAmountFields info={info} value={input} onChange={setInput} />
-            <DateInput label="거래일" placeholder="비우면 다음 영업일" format="system_date" value={tradeDate} onChange={setTradeDate} hasClear />
+            <DateInput label="거래일" placeholder="비우면 다음 영업일" format="system_date" width={FORM_WIDTH} value={tradeDate} onChange={setTradeDate} hasClear />
             <HStack>
               <Button label="예약" variant="primary" isLoading={running === 'reserve'} onClick={reserve} />
             </HStack>

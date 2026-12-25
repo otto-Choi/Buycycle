@@ -1,5 +1,6 @@
 import { Button } from '@astryxdesign/core/Button'
 import { HStack } from '@astryxdesign/core/HStack'
+import { Skeleton } from '@astryxdesign/core/Skeleton'
 import { Text } from '@astryxdesign/core/Text'
 import { useState, type ReactNode } from 'react'
 import { api, call, newRequestKey, gainText, shares, signedPercent, signedWon, useAction, useOnMount, useStockNames, won, type OrderView, type Schemas } from '../api'
@@ -105,12 +106,17 @@ export function Account() {
   ]
 
   return (
-    <Page title="잔고">
-      <HStack gap={3} vAlign="center">
-        {summary && <Text color="secondary">마지막 조회: {fetchedText(summary)}</Text>}
-        <Button label="새로 조회" variant="primary" isLoading={running === 'refresh'} onClick={refresh} />
-      </HStack>
+    <Page
+      title="잔고"
+      actions={
+        <HStack gap={3} vAlign="center">
+          {summary && <Text color="secondary">마지막 조회: {fetchedText(summary)}</Text>}
+          <Button label="새로 조회" isLoading={running === 'refresh'} onClick={refresh} />
+        </HStack>
+      }
+    >
       <ErrorBanner message={error} />
+      {!summary && !error && <Skeleton height={240} />}
       {summary && (
         <>
           <Figures

@@ -65,18 +65,20 @@ export function Monthly({
   reservations,
   month,
   isPrivate = false,
+  isLinked = true,
 }: {
   monthlyAmount: number
   carryBalance: number
   reservations: Reservation[]
   month: string
   isPrivate?: boolean
+  isLinked?: boolean
 }) {
   const thisMonth = reservations.find(r => r.monthly && r.trade_date.startsWith(month))
   const next = reservations.filter(r => isWaiting(r.status)).sort((a, b) => a.trade_date.localeCompare(b.trade_date))[0]
   const money = (value: number) => (isPrivate ? HIDDEN : won(value))
   return (
-    <Section title="정기 매수와 예약" link={['예약 거래', '#reservations']}>
+    <Section title="정기 매수와 예약" link={isLinked ? ['예약 거래', '#reservations'] : undefined}>
       <MetadataList>
         <MetadataListItem label="월 금액">{monthlyAmount ? money(monthlyAmount) : '끔'}</MetadataListItem>
         <MetadataListItem label="이월액">{money(carryBalance)}</MetadataListItem>

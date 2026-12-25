@@ -42,7 +42,7 @@ export function GapChart({ rows }: { rows: WeightRow[] }) {
     const gapPct = (row.now - row.target) / 100
     return { ...row, gapPct, over: gapPct > 0 ? gapPct : null, under: gapPct < 0 ? gapPct : null, detail: `지금 ${percent(row.now)} · 목표 ${percent(row.target)}` }
   })
-  const reach = Math.ceil(Math.max(5, ...data.map(r => Math.abs(r.gapPct))) / 5) * 5
+  const reach = Math.ceil(Math.max(10, ...data.map(r => Math.abs(r.gapPct))) / 10) * 10
 
   const tooltip = ({ active, payload }: Hovered<(typeof data)[number]>) => {
     const row = payload?.[0]?.payload
@@ -56,7 +56,7 @@ export function GapChart({ rows }: { rows: WeightRow[] }) {
       <BarChart data={data} layout="vertical" margin={{ top: 0, right: 8, bottom: 0, left: 0 }}>
         <XAxis type="number" domain={[-reach, reach]} ticks={[-reach, -reach / 2, 0, reach / 2, reach]} tickFormatter={(gap: number) => `${signedPercent(gap, Number.isInteger(gap) ? 0 : 1)}p`} tick={AXIS_TICK} axisLine={false} tickLine={false} />
         <YAxis yAxisId="name" type="category" dataKey="label" width={160} tick={AXIS_TICK} axisLine={false} tickLine={false} />
-        <YAxis yAxisId="detail" type="category" dataKey="detail" orientation="right" width={170} tick={AXIS_TICK} axisLine={false} tickLine={false} />
+        <YAxis yAxisId="detail" type="category" dataKey="detail" orientation="right" width={190} tick={AXIS_TICK} axisLine={false} tickLine={false} />
         <Tooltip content={tooltip} cursor={{ fill: 'var(--color-background-muted)' }} />
         <Legend verticalAlign="top" align="left" height={32} wrapperStyle={LEGEND_TEXT} formatter={legendText} itemSorter={null} />
         <ReferenceLine yAxisId="name" x={0} stroke={NEUTRAL} />
