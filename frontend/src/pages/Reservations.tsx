@@ -15,7 +15,7 @@ import type { ISODateString } from '@astryxdesign/core/Calendar'
 import { useState } from 'react'
 import { DEFAULT_MODE_AMOUNT, api, call, requestAmount, useAction, useOnMount, won, type Info, type Schemas } from '../api'
 import { EDIT_TEXT, EditReservation } from '../editReservation'
-import { ErrorBanner, Lines, ModeAmountFields, Note, Section, Status } from '../parts'
+import { ErrorBanner, FORM_WIDTH, Lines, ModeAmountFields, Note, Section, Status } from '../parts'
 import { isWaiting, reservationTone } from '../status'
 import { FitTable } from '../table'
 import { Monthly } from './Home'
@@ -24,6 +24,8 @@ type Reservation = Schemas['ReservationView']
 type Resolution = Schemas['Resolution']
 type RunnerStatus = Schemas['RunnerStatus']
 
+const MEMO_LINE = 24
+const SMALL_BUTTON_HEIGHT = 28
 const CANCEL_TEXT = '예약 취소'
 const actionLabels = (r: Reservation) => [...(r.can_cancel ? [CANCEL_TEXT, EDIT_TEXT] : []), ...r.resolutions.map(option => option.label)]
 const isActive = (r: Reservation) => isWaiting(r.status) || r.resolutions.length > 0
@@ -36,7 +38,7 @@ const COLUMNS = [
   { key: 'mode_label', header: '방식' },
   { key: 'amount', header: '금액', align: 'end' as const, renderCell: (r: Reservation) => (r.amount === null ? '' : won(r.amount)) },
   { key: 'status_label', header: '상태', fit: (r: Reservation) => r.status_label, fitAs: 'status' as const, renderCell: (r: Reservation) => <Status tone={reservationTone(r.status)} label={r.status_label} /> },
-  { key: 'message', header: '메모', renderCell: (r: Reservation) => r.message ?? '' },
+  { key: 'message', header: '메모', fit: (r: Reservation) => (r.message ?? '').slice(0, MEMO_LINE) },
 ]
 
 export function Reservations({ info }: { info: Info }) {
@@ -102,10 +104,11 @@ export function Reservations({ info }: { info: Info }) {
     {
       key: 'actions',
       header: '',
-      fit: (r: Reservation) => actionLabels(r).reduce((a, b) => (b.length > a.length ? b : a), ''),
+      align: 'end' as const,
+      fit: actionLabels,
       fitAs: 'button' as const,
       renderCell: (r: Reservation) => (
-        <VStack gap={1}>
+        <HStack gap={1} hAlign="end" minHeight={SMALL_BUTTON_HEIGHT}>
           {r.can_cancel && (
             <>
               <Button label={`예약 ${r.id}번 수정`} size="sm" onClick={() => setEditing(r)}>
@@ -133,7 +136,7 @@ export function Reservations({ info }: { info: Info }) {
               {option.label}
             </Button>
           ))}
-        </VStack>
+        </HStack>
       ),
     },
   ]
@@ -179,20 +182,8 @@ export function Reservations({ info }: { info: Info }) {
                 {runner.last_run_at && <Lines text={runner.last_run.join('\n') || '할 일이 없습니다.'} />}
               </VStack>
             </Section>
-            <Monthly monthlyAmount={runner.monthly_amount} carryBalance={runner.carry_balance} reservations={reservations} month={month} />
+            <Monthly monthlyAmount={runner.monthly_amount} carryBalance={runner.carry_balance} reservations={reservations} month={month} isLinked={false} />
           </Grid>
-          <Section title="새 예약">
-            <ModeAmountFields info={info} value={input} onChange={setInput} />
-            <DateInput label="거래일" placeholder="비우면 다음 영업일" format="system_date" value={tradeDate} onChange={setTradeDate} hasClear />
-            <HStack>
-              <Button label="예약" variant="primary" isLoading={running === 'reserve'} onClick={reserve} />
-            </HStack>
-            {reserved && (
-              <Banner status="success" title={reserved.description}>
-                <Lines text={reserved.plan_text} />
-              </Banner>
-            )}
-          </Section>
           {unconfirmed.length > 0 && (
             <Banner
               status="warning"
@@ -203,6 +194,18 @@ export function Reservations({ info }: { info: Info }) {
           <Section title="진행 중인 예약">
             <Note>{info.order_time_text}</Note>
             {active.length ? <FitTable data={active} columns={activeColumns} idKey="id" /> : <Text>진행 중인 예약이 없습니다.</Text>}
+          </Section>
+          <Section title="새 예약">
+            <ModeAmountFields info={info} value={input} onChange={setInput} />
+            <DateInput label="거래일" placeholder="비우면 다음 영업일" format="system_date" width={FORM_WIDTH} value={tradeDate} onChange={setTradeDate} hasClear />
+            <HStack>
+              <Button label="예약" variant="primary" isLoading={running === 'reserve'} onClick={reserve} />
+            </HStack>
+            {reserved && (
+              <Banner status="success" title={reserved.description}>
+                <Lines text={reserved.plan_text} />
+              </Banner>
+            )}
           </Section>
           {finished.length > 0 && (
             <Collapsible trigger={`끝난 예약 (${finished.length}건)`} defaultIsOpen={false}>
